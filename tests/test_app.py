@@ -191,6 +191,17 @@ def test_wish_and_library_file_whitelist(client, tmp_path, monkeypatch):
     assert client.get("/library/a-b/../../settings.json").status_code == 404
 
 
+def test_names_need_a_letter_or_digit_and_wishes_lose_invisible_characters(client, tmp_path, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: ["vid1"])
+    for name in ("...", "🎤🎤", "- -", "​​"):
+        assert client.post("/api/queue", json={"name": name, "device": "d1", "song_id": "a-b"}).json["error"] == "bad_name"
+    assert client.post("/api/queue", json={"name": "Zoë 🎤", "device": "d1", "song_id": "a-b"}).status_code == 200
+    r = client.post("/api/wish", json={"text": "Ab​ba - Water‮loo", "name": "Ben", "device": "d2"})
+    assert r.json["song"]["title"] == "Abba - Waterloo"
+    assert (tmp_path / "wishes.txt").read_text(encoding="utf-8") == "Abba - Waterloo\n"
+
+
 def test_songs_made_while_running_show_up(client, tmp_path):
     assert ready_shelf(client) == ["a-b"]
     (tmp_path / "library" / "c-d").mkdir()

@@ -59,10 +59,15 @@ def write_json(path, data, indent=None):
             pass
 
 
+def visible(s):
+    """Words as they show: no control or invisible characters (right-to-left overrides, zero-width spaces), and any
+    run of spaces or line breaks as one space."""
+    return " ".join("".join(c for c in str(s or "") if c.isspace() or unicodedata.category(c) not in ("Cc", "Cf")).split())
+
+
 def clean_name(s):
-    # no control or invisible characters (right-to-left overrides, zero-width spaces): names must read as they show
-    s = "".join(c for c in str(s or "") if unicodedata.category(c) not in ("Cc", "Cf")).strip()[:24]
-    if not s:
+    s = visible(s)[:24].strip()
+    if not any(c.isalnum() for c in s):  # "..." or "🎤🎤" can't be called up to the mic
         raise QueueError("bad_name")
     return s
 
@@ -1242,7 +1247,7 @@ def create_app(root):
     def api_wish():
         b = body()
         device = guest_device(required=True) or b.get("device", "")
-        text = " ".join(re.sub("[–—]", "-", str(b.get("text", ""))).split())[:120]  # "ABBA – Waterloo" -> "ABBA - Waterloo"
+        text = visible(re.sub("[–—]", "-", str(b.get("text", ""))))[:120]  # "ABBA – Waterloo" -> "ABBA - Waterloo"
         if not text or text.startswith("RETIME "):  # that's a command to the song maker, for staff only
             return jsonify(error="empty"), 400
         with lock:

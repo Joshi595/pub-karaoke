@@ -941,6 +941,8 @@ def create_app(root):
 
     @app.before_request
     def ingress_policy():
+        if not public_request() and not local_host(request.host):  # the PC-only listener: localhost or an address
+            return jsonify(error="forbidden"), 403
         if public_request() and (request.path in ("/tv", "/print", "/api/next", "/api/done")
                                  or request.path.startswith("/library/")):
             return jsonify(error="forbidden"), 403

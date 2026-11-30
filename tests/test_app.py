@@ -585,6 +585,16 @@ def test_a_staff_phone_unlocked_tonight_rides_out_a_lockout(client):
     assert client.post("/api/admin/pause", json={"paused": False}, headers={"X-Staff": "x" * 43}).status_code == 403
 
 
+def test_the_pc_only_listener_answers_only_to_local_names(client):
+    rebound = {"Host": "evil.example:5000"}  # a website pointing its name at this PC (DNS rebinding)
+    assert client.get("/api/state", headers=rebound).status_code == 403
+    assert client.get("/admin", headers=rebound).status_code == 403
+    assert client.get("/api/state", headers={"Host": "192.168.1.20:5000"}).status_code == 200
+    assert client.get("/api/state", headers=rebound, environ_base={"karaoke.public": True}).status_code == 200  # guests: any name
+    phone = internet("203.0.113.5")  # cloudflared passes the internet address's name along
+    assert client.get("/api/state", environ_base=phone["environ_base"], headers={**phone["headers"], **rebound}).status_code == 200
+
+
 def test_many_wrong_pins_on_the_wifi_close_pin_entry_for_phones_but_not_the_pc(client, capsys):
     for i in range(60):  # one guess each from many addresses on the venue's Wi-Fi
         client.post("/api/admin/check", headers={"X-Pin": "0000"}, environ_base={"REMOTE_ADDR": f"10.0.1.{i}"})

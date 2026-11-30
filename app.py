@@ -1320,15 +1320,15 @@ def create_app(root):
                     raise QueueError("unknown_song")
             party.check(b.get("name"), "", text, device)  # fail fast, before the slow YouTube search
             hopeless = text in gave_up()  # tried tonight and couldn't be made
-            wishes = root / "wishes.txt"
-            known = wishes.read_text(encoding="utf-8").splitlines() if wishes.exists() else []
-            if not hopeless and text not in known and len(known) < 1000:
-                with wishes.open("a", encoding="utf-8") as f:
-                    f.write(text + "\n")  # the nightly maker run picks it up even if tonight's attempt fails
         yt = lookup_videos(text, refuse=hopeless or not party.can_make)
         with lock:
             entry = party.add(b.get("name"), device, "", wish=text, yt=yt, video=hopeless, address=wifi_address())
             out = view(entry, device)
+            wishes = root / "wishes.txt"  # accepted: the nightly maker run picks it up even if tonight's attempt fails
+            known = wishes.read_text(encoding="utf-8").splitlines() if wishes.exists() else []
+            if not hopeless and text.casefold() not in {k.casefold() for k in known} and len(known) < 1000:
+                with wishes.open("a", encoding="utf-8") as f:
+                    f.write(text + "\n")
         if not hopeless:
             hurry()
         wake.set()

@@ -243,6 +243,15 @@ def test_names_need_a_letter_or_digit_and_wishes_lose_invisible_characters(clien
     assert (tmp_path / "wishes.txt").read_text(encoding="utf-8") == "Abba - Waterloo\n"
 
 
+def test_wishes_txt_keeps_accepted_wishes_once_whatever_the_case(client, tmp_path, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [] if "Nowhere" in text else ["v1"])
+    assert client.post("/api/wish", json={"text": "Nowhere - Song", "name": "Anna", "device": "d1"}).json["error"] == "no_video"
+    assert client.post("/api/wish", json={"text": "Abba - Waterloo", "name": "Anna", "device": "d1"}).status_code == 200
+    assert client.post("/api/wish", json={"text": "ABBA - WATERLOO", "name": "Ben", "device": "d2"}).status_code == 200
+    assert (tmp_path / "wishes.txt").read_text(encoding="utf-8") == "Abba - Waterloo\n"
+
+
 def test_songs_made_while_running_show_up(client, tmp_path):
     assert ready_shelf(client) == ["a-b"]
     (tmp_path / "library" / "c-d").mkdir()
@@ -687,7 +696,7 @@ def test_guests_cant_send_commands_to_the_song_maker(client):
 
 def test_a_wish_is_remembered_once(client, tmp_path, monkeypatch):
     import app
-    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: ["v1"])
     for name in ("Anna", "Ben"):
         client.post("/api/wish", json={"name": name, "device": name, "text": "Nobody - Unknown Song"})
     assert (tmp_path / "wishes.txt").read_text(encoding="utf-8").splitlines() == ["Nobody - Unknown Song"]

@@ -674,8 +674,14 @@ def create_app(root):
     def progress():
         return int(making.get("pct", 0))  # actual milestones; GPU-based estimates mislead on a CPU
 
-    def storage():
-        used, free = library_gb(library), shutil.disk_usage(root).free / 1e9
+    measured = [0.0, 0.0, 0.0]  # when, library GB, free GB
+
+    def storage(fresh=False):
+        """fresh: measure now (the song maker, before it fills the disk further). Picks and the staff page take a
+        measurement up to 15 s old: walking a big library on every pick is slow."""
+        if fresh or not measured[0] or time.monotonic() - measured[0] > 15:
+            measured[:] = [time.monotonic(), library_gb(library), shutil.disk_usage(root).free / 1e9]
+        used, free = measured[1], measured[2]
         return {"library_gb": round(used, 2), "free_gb": round(free, 2),
                 "blocked": used >= settings["library_max_gb"] or free < settings["min_free_gb"]}
 
@@ -756,7 +762,7 @@ def create_app(root):
         """Guests' songs first (in singing order), then songs staff want re-timed, then this pub's favourites."""
         given_up = gave_up()
         e = next_to_make(party, given_up)
-        if storage()["blocked"]:
+        if storage(fresh=True)["blocked"]:
             if retimes:  # timing existing files is still useful; do not download another recording
                 slug = retimes.pop(0)
                 return {"wish": f"RETIME {slug}", "catalog": None, "retime": slug}

@@ -191,6 +191,15 @@ def test_wish_and_library_file_whitelist(client, tmp_path, monkeypatch):
     assert client.get("/library/a-b/../../settings.json").status_code == 404
 
 
+def test_the_disk_is_measured_once_in_a_while_not_on_every_pick(client, monkeypatch):
+    import app
+    walks = []
+    monkeypatch.setattr(app, "library_gb", lambda library: walks.append(1) or 1.0)
+    for _ in range(3):
+        assert client.get("/api/admin/health", headers={"X-Pin": "9999"}).json["storage"]["library_gb"] == 1.0
+    assert len(walks) == 1
+
+
 def test_a_body_too_large_answers_in_json(client):
     r = client.post("/api/queue", data=json.dumps({"name": "x" * 70_000}), content_type="application/json")
     assert r.status_code == 413 and r.json["error"] == "too_large"

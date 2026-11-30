@@ -558,7 +558,14 @@ def create_app(root):
     # Edited by hand: a value of the wrong kind ("2" instead of 2, a broken night) falls back to its default with a
     # warning, instead of breaking every pick or every page. The staff page's own rules decide what is valid.
     for k in EDITABLE:
-        if k in settings:
+        if isinstance(EDITABLE[k], dict) and isinstance(settings.get(k), dict):  # a group: one bad value falls back alone
+            for sub, v in list(settings[k].items()):
+                try:
+                    settings[k][sub] = merge_settings({}, {sub: v}, EDITABLE[k])[sub]
+                except QueueError:
+                    print(f"warning: '{k}.{sub}' in settings.json is not valid; using the default until it is fixed", flush=True)
+                    del settings[k][sub]
+        elif k in settings:
             try:
                 settings[k] = merge_settings(settings, {k: settings[k]})[k]
             except QueueError:

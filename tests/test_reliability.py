@@ -294,6 +294,16 @@ def test_a_library_backup_with_a_mistyped_free_space_setting_still_runs(tmp_path
     assert (tmp_path / "backups" / "library" / "test-ready" / "song.json").exists()
 
 
+def test_one_bad_display_value_falls_back_alone(tmp_path, capsys):
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "999999", "display": {"layout": "scroll", "size": "XXL", "dots": False}}))
+    web = app.create_app(tmp_path)
+    try:
+        display = web.test_client().get("/api/state").json["display"]
+        assert (display["layout"], display["size"], display["dots"]) == ("scroll", "L", False)
+        assert "display.size" in capsys.readouterr().out
+    finally: web.config["shutdown"]()
+
+
 def recover_from(public, address):
     return public.post("/api/guest/recover", json={"code": "x"}, environ_base={"REMOTE_ADDR": address}).json["error"]
 

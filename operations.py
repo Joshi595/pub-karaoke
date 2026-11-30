@@ -112,7 +112,8 @@ def backup_library(root):
     library, mirror = root / "library", root / "backups" / "library"
     settings_path = root / "settings.json"
     settings = json.loads(settings_path.read_text(encoding="utf-8-sig")) if settings_path.exists() else {}
-    reserve = max(1, settings.get("min_free_gb", 5)) * 1e9
+    free_gb = settings.get("min_free_gb", 5)
+    reserve = max(1, free_gb if isinstance(free_gb, (int, float)) else 5) * 1e9  # a mistyped setting keeps the default
     for src in library.rglob("*"):
         if not src.is_file() or src.is_symlink() or src.name.endswith(".tmp"):
             continue

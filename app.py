@@ -1600,8 +1600,9 @@ def create_app(root):
                     snapped = False
                     maintenance_status.update(last_success=time.time(), error="")
                     write_json(backup_marker, {"at": maintenance_status["last_success"]})
-            except (OSError, ValueError) as err:
-                maintenance_status["error"] = str(err)
+            except Exception as err:  # whatever it was, staff see it on the staff page and the job tries again later
+                maintenance_status["error"] = str(err) or type(err).__name__
+                print(f"Backup failed: {maintenance_status['error']}", flush=True)
             stopping.wait(300)
 
     def shutdown():

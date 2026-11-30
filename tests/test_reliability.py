@@ -238,6 +238,26 @@ def test_a_song_list_in_another_shape_does_not_stop_the_app(tmp_path, capsys, cs
     finally: web.config["shutdown"]()
 
 
+def test_the_backup_job_reports_any_error_and_carries_on(venue, monkeypatch):
+    web, local, _ = venue
+    def broken(root):
+        raise RuntimeError("something nobody expected")
+    monkeypatch.setattr(app, "backup_library", broken)
+    web.config["start_maintenance"]()
+    until = time.monotonic() + 5
+    while time.monotonic() < until and not local.get("/api/admin/health", headers={"X-Pin": "999999"}).json["backup"]["error"]:
+        time.sleep(0.05)
+    assert "something nobody expected" in local.get("/api/admin/health", headers={"X-Pin": "999999"}).json["backup"]["error"]
+
+
+def test_a_library_backup_with_a_mistyped_free_space_setting_still_runs(tmp_path):
+    from operations import backup_library
+    song(tmp_path / "library" / "test-ready")
+    (tmp_path / "settings.json").write_text(json.dumps({"min_free_gb": "lots"}))
+    backup_library(tmp_path)
+    assert (tmp_path / "backups" / "library" / "test-ready" / "song.json").exists()
+
+
 def recover_from(public, address):
     return public.post("/api/guest/recover", json={"code": "x"}, environ_base={"REMOTE_ADDR": address}).json["error"]
 

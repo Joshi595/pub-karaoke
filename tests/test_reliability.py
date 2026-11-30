@@ -225,6 +225,19 @@ def test_submission_rate_limit(venue):
     assert results == [200] * 5 + [429]
 
 
+@pytest.mark.parametrize("csv_text", ["Id;Song;Singer\n1;Ready;Test\n", "Id;Title;Artist;Year;Styles;Languages;Duo;Explicit\n1;Only;Three\n",
+                                      b"\xff\xfe\x00broken"])
+def test_a_song_list_in_another_shape_does_not_stop_the_app(tmp_path, capsys, csv_text):
+    song(tmp_path / "library" / "test-ready")
+    path = tmp_path / "library" / "karafuncatalog.csv"
+    path.write_bytes(csv_text) if isinstance(csv_text, bytes) else path.write_text(csv_text)
+    web = app.create_app(tmp_path)
+    try:
+        assert "song list" in capsys.readouterr().out
+        assert [s["slug"] for s in web.test_client().get("/api/browse?shelf=ready").json["songs"]] == ["test-ready"]
+    finally: web.config["shutdown"]()
+
+
 def recover_from(public, address):
     return public.post("/api/guest/recover", json={"code": "x"}, environ_base={"REMOTE_ADDR": address}).json["error"]
 

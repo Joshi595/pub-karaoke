@@ -605,7 +605,13 @@ def create_app(root):
         return r
 
     csv_file, starter = library / "karafuncatalog.csv", root / "starter-songs.txt"
-    catalog = Catalog(csv_file if csv_file.exists() else None, starter.read_text(encoding="utf-8") if starter.exists() else "")
+    starter_text = starter.read_text(encoding="utf-8") if starter.exists() else ""
+    try:
+        catalog = Catalog(csv_file if csv_file.exists() else None, starter_text)
+    except Exception as e:  # KaraFun changed its columns, or a half download: the night goes on with the starter list
+        print(f"The song list {csv_file} could not be read ({type(e).__name__}: {e}); guests get the starter list. "
+              f"Save it again from {KARAFUN_LIST}", flush=True)
+        catalog = Catalog(None, starter_text)
     if not csv_file.exists():
         print(f"Guests can only find the starter list: for ~90,000 songs, save the CSV from {KARAFUN_LIST} as {csv_file}", flush=True)
     status_file, history_file = root / "catalog-status.json", root / "history.json"

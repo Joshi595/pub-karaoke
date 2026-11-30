@@ -875,7 +875,7 @@ def create_app(root):
     wrong_pins = {}  # device address -> (failures, locked_until)
     # A staff phone that unlocked tonight holds a random token instead of the PIN. It works until the night rolls over,
     # however many wrong PINs a prankster with the TV's QR code sends meanwhile: lockouts only slow down PIN guesses.
-    staff_tokens = {}  # sha256 digest -> the night it was issued for
+    staff_tokens = {}  # sha256 digest -> (the night it was issued for, the Wi-Fi address it was issued to, or None: internet)
     internet_fails = []  # when wrong PINs came in over the internet link, for the last 10 minutes
 
     # Over the internet link every request arrives from cloudflared on this laptop, and Cloudflare's header names the
@@ -1013,12 +1013,16 @@ def create_app(root):
             player.update(id=pid, seen=now)
             return True
 
+    # A staff token works only the way it was issued: from the same address on the venue's Wi-Fi (copied off one
+    # phone it opens nothing on another), or over the internet link, where a phone's address changes as it moves.
+    staff_bond = lambda: (party.event_date, None if via_internet() else request.remote_addr)
+
     def admin(fn):
         @wraps(fn)
         def wrapped(*a, **kw):
             with lock:  # the counts below are shared by 16 server threads
                 token = request.headers.get("X-Staff", "")
-                if 32 <= len(token) <= 128 and staff_tokens.get(token_digest(token)) == party.event_date:
+                if 32 <= len(token) <= 128 and staff_tokens.get(token_digest(token)) == staff_bond():
                     return fn(*a, **kw)
                 who, now = client_ip(), time.time()
                 for address in [address for address, record in wrong_pins.items() if now - record[2] > 600]:
@@ -1269,12 +1273,12 @@ def create_app(root):
     @admin
     def admin_check():
         """The PIN was right: this phone gets tonight's staff token, so it needn't keep the PIN."""
-        for digest in [d for d, night in staff_tokens.items() if night != party.event_date]:  # last night's
+        for digest in [d for d, (night, _) in staff_tokens.items() if night != party.event_date]:  # last night's
             staff_tokens.pop(digest)
         if len(staff_tokens) >= 200:  # staff phones per night: plenty
             staff_tokens.pop(next(iter(staff_tokens)))
         token = secrets.token_urlsafe(32)
-        staff_tokens[token_digest(token)] = party.event_date
+        staff_tokens[token_digest(token)] = staff_bond()
         return jsonify(ok=True, token=token)
 
     @app.post("/api/admin/event")

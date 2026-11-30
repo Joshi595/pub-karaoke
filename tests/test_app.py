@@ -585,6 +585,20 @@ def test_a_staff_phone_unlocked_tonight_rides_out_a_lockout(client):
     assert client.post("/api/admin/pause", json={"paused": False}, headers={"X-Staff": "x" * 43}).status_code == 403
 
 
+def test_a_staff_token_only_works_the_way_it_was_issued(client):
+    wifi = {"REMOTE_ADDR": "10.0.0.9"}
+    token = client.post("/api/admin/check", headers={"X-Pin": "9999"}, environ_base=wifi).json["token"]
+    pause = lambda **kw: client.post("/api/admin/pause", json={"paused": False}, **kw).status_code
+    assert pause(headers={"X-Staff": token}, environ_base=wifi) == 200
+    assert pause(headers={"X-Staff": token}, environ_base={"REMOTE_ADDR": "10.0.0.66"}) == 403  # copied off the Wi-Fi
+    phone = internet("203.0.113.5")
+    assert pause(environ_base=phone["environ_base"], headers={**phone["headers"], "X-Staff": token}) == 403
+    online = client.post("/api/admin/check", environ_base=phone["environ_base"], headers={**phone["headers"], "X-Pin": "9999"}).json["token"]
+    other = internet("198.51.100.7")  # a phone moving between mobile masts keeps its token
+    assert pause(environ_base=other["environ_base"], headers={**other["headers"], "X-Staff": online}) == 200
+    assert pause(headers={"X-Staff": online}, environ_base=wifi) == 403
+
+
 def test_a_pin_with_odd_characters_is_just_wrong(client):
     assert client.post("/api/admin/check", headers={"X-Pin": "ü"}).status_code == 403
 

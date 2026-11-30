@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import hashlib
 import hmac
 import json
+import os
 from pathlib import Path
 import secrets
 import socket
@@ -41,7 +42,10 @@ class Pairing:
             if not self.host_key.exists():
                 key = asyncssh.generate_private_key("ssh-ed25519")
                 pending = self.host_key.with_suffix(".tmp")
-                key.write_private_key(pending)
+                pending.unlink(missing_ok=True)
+                # readable by this account only, from the moment it exists (Windows: LOCALAPPDATA is already private)
+                with os.fdopen(os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                    f.write(key.export_private_key())
                 pending.replace(self.host_key)
             token = secrets.token_hex(24)
             state = self.read()
@@ -121,7 +125,7 @@ def running_link(root, port):
 
     def run():
         try:
-            server = loop.run_until_complete(listen(pairing, port, "0.0.0.0"))  # private venue firewall rule
+            server = loop.run_until_complete(listen(pairing, port, "0.0.0.0"))  # the laptop at the TV, over the Wi-Fi  # nosec B104
             started.set_result(True)
             loop.run_forever()
             server.close()
@@ -138,8 +142,9 @@ def running_link(root, port):
     thread.start()
     try:
         started.result()
-    except OSError as err:  # port taken: the laptop at the TV can't link, but guests and staff must still get in
-        print(f"TV link not started ({err}); the laptop at the TV can't connect until the port is free", flush=True)
+    except (OSError, ValueError) as err:  # port taken or a broken key file: the laptop at the TV can't link, but
+        # guests and staff must still get in (a crash here would only restart the app into the same crash)
+        print(f"TV link not started ({err}); the laptop at the TV can't connect until this is fixed", flush=True)
         yield
         return
     try:

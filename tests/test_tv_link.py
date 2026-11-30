@@ -1,10 +1,24 @@
 """The paired TV link: a one-time ticket pairs one laptop key, which may then reach the TV port and nothing else."""
 import asyncio
+import os
 
 import asyncssh
 import pytest
 
-from tv_link import Pairing, listen
+from tv_link import Pairing, listen, running_link
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows keeps it private by its folder (LOCALAPPDATA), not file modes")
+def test_the_host_key_is_readable_by_its_owner_only(tmp_path):
+    pairing = Pairing(tmp_path); pairing.issue()
+    assert pairing.host_key.stat().st_mode & 0o077 == 0
+
+
+def test_a_broken_host_key_does_not_stop_the_app(tmp_path, capsys):
+    (tmp_path / ".pub-tv").mkdir(); (tmp_path / ".pub-tv" / "host_key").write_text("half a key")
+    with running_link(tmp_path, 5000):
+        pass  # guests and a local TV carry on
+    assert "TV link not started" in capsys.readouterr().out
 
 
 def test_pairing_then_tv_port_only(tmp_path):

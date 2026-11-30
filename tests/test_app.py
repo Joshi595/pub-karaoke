@@ -585,6 +585,14 @@ def test_a_staff_phone_unlocked_tonight_rides_out_a_lockout(client):
     assert client.post("/api/admin/pause", json={"paused": False}, headers={"X-Staff": "x" * 43}).status_code == 403
 
 
+def test_many_wrong_pins_on_the_wifi_close_pin_entry_for_phones_but_not_the_pc(client, capsys):
+    for i in range(60):  # one guess each from many addresses on the venue's Wi-Fi
+        client.post("/api/admin/check", headers={"X-Pin": "0000"}, environ_base={"REMOTE_ADDR": f"10.0.1.{i}"})
+    assert capsys.readouterr().out.count("Wrong staff PIN") == 60
+    assert client.post("/api/admin/check", headers={"X-Pin": "9999"}, environ_base={"REMOTE_ADDR": "10.0.0.7"}).status_code == 429
+    assert client.post("/api/admin/check", headers={"X-Pin": "9999"}).status_code == 200  # the PC itself
+
+
 def test_a_staff_token_only_works_the_way_it_was_issued(client):
     wifi = {"REMOTE_ADDR": "10.0.0.9"}
     token = client.post("/api/admin/check", headers={"X-Pin": "9999"}, environ_base=wifi).json["token"]

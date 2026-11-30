@@ -876,7 +876,7 @@ def create_app(root):
     # A staff phone that unlocked tonight holds a random token instead of the PIN. It works until the night rolls over,
     # however many wrong PINs a prankster with the TV's QR code sends meanwhile: lockouts only slow down PIN guesses.
     staff_tokens = {}  # sha256 digest -> (the night it was issued for, the Wi-Fi address it was issued to, or None: internet)
-    internet_fails = []  # when wrong PINs came in over the internet link, for the last 10 minutes
+    internet_fails, wifi_fails = [], []  # when wrong PINs came in over the internet link / the Wi-Fi, last 10 minutes
 
     # Over the internet link every request arrives from cloudflared on this laptop, and Cloudflare's header names the
     # phone. Only requests from this laptop may carry it: a phone on the Wi-Fi could fake it to dodge the lockout.
@@ -1029,9 +1029,11 @@ def create_app(root):
                     wrong_pins.pop(address, None)
                 fails, until, _ = wrong_pins.get(who, (0, 0, now))
                 internet_fails[:] = [t for t in internet_fails if now - t < 600]
-                # many addresses guessing at once (one attacker can have thousands): the internet way in closes for
-                # all for a while; staff on the laptop or the venue's own Wi-Fi aren't affected
-                if now < until or (via_internet() and len(internet_fails) >= 30):
+                wifi_fails[:] = [t for t in wifi_fails if now - t < 600]
+                # many addresses guessing at once (one attacker can have thousands): that way in closes for all for a
+                # while, the internet link after 30 wrong PINs in 10 minutes, the Wi-Fi after 60. The PC itself never.
+                pc = not via_internet() and from_laptop(request.remote_addr)
+                if now < until or (via_internet() and len(internet_fails) >= 30) or (not pc and len(wifi_fails) >= 60):
                     return jsonify(error="locked"), 429
                 pin = str(settings["pin"]).strip()
                 # an empty PIN would let in anyone who sends none; 1234 won't do on the internet
@@ -1044,6 +1046,9 @@ def create_app(root):
                     wrong_pins[who] = (0, now + 60, now) if fails >= 5 else (fails, 0, now)
                     if via_internet():
                         internet_fails.append(now)
+                    elif not pc:
+                        wifi_fails.append(now)
+                    print(f"Wrong staff PIN from {who}{' (internet link)' if via_internet() else ''}", flush=True)
                     return jsonify(error="forbidden"), 403
                 wrong_pins.pop(who, None)
                 return fn(*a, **kw)

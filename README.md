@@ -288,3 +288,7 @@ Pull requests are welcome. Please run the tests first.
 ## License
 
 [MIT](LICENSE). The bundled third-party files keep their own licenses, listed in [static/vendor/LICENSES.md](static/vendor/LICENSES.md).
+
+## Also by the author
+
+[JobGambit](https://github.com/Joshi595/JobGambit): finds jobs and writes a CV and cover letter for each one with the AI plan you already pay for. Runs on your own computer, MIT.

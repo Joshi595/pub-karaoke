@@ -49,9 +49,11 @@ function startSong(bufs, offset = 0) {
   startedAt = when - offset;
 }
 function stopAudio() { sources.forEach(s => { try { s.stop(); } catch (e) {} }); sources = []; }
-// /tv?demo=<theme>[&layout=..&highlight=..&size=..]: preview a look with fake lyrics, no audio
-const PARAMS = new URLSearchParams(location.search), DEMO = PARAMS.get("demo");
-const songTime = () => DEMO ? (performance.now() / 1000) % 24 : ctx.currentTime - startedAt;
+// /tv?demo=<theme>[&layout=..&highlight=..&size=..&t=<seconds>]: preview a look with fake lyrics, no audio.
+// t= stops the demo clock at that moment, for tests and screenshots.
+const PARAMS = new URLSearchParams(location.search), DEMO = PARAMS.get("demo"), DEMO_LENGTH = 52;
+const FROZEN = PARAMS.has("t") ? Number(PARAMS.get("t")) || 0 : null;
+const songTime = () => DEMO ? FROZEN ?? (performance.now() / 1000) % DEMO_LENGTH : ctx.currentTime - startedAt;
 // Where the singer is in the song as the room hears it: the sound reaches the speakers a little after the audio clock
 // (sound card), while the TV shows a frame a little late (screen delay, set once with the sync test), plus the
 // staff's per-song nudge. Positive = lyrics earlier.
@@ -65,7 +67,7 @@ function measureBeat() {
   let sum = 0;
   for (const v of samples) { const x = (v - 128) / 128; sum += x * x; }
   level = Math.max(Math.min(1, Math.sqrt(sum / samples.length) * 3), level * 0.92);
-  if (DEMO) level = Math.max(0, Math.sin(performance.now() / 1000 * Math.PI * 2 * 2)) ** 3;  // a fake 120 bpm pulse
+  if (DEMO) level = Math.max(0, Math.sin(songTime() * Math.PI * 2 * 2)) ** 3;  // a fake 120 bpm pulse
 }
 const beat = () => level;
 
@@ -566,14 +568,18 @@ function unlock() {
 ["click", "keydown"].forEach(ev => addEventListener(ev, () => { if (!unlocked) unlock(); }));
 
 function startDemo(name) {
-  // each word: when it's sung and for how long; "Nacht" and "again" are held notes
+  // each word: when it's sung and for how long; "Nacht" and "again" are held notes. The song has what real ones have:
+  // a hook that comes back, an instrumental gap over 10 s, and one line long enough to wrap.
   const line = (start, text, hold = {}) => {
     let t = start;
     const words = text.split(" ").map(w => { const len = hold[w] || 0.4; const word = { w, t, e: t + len }; t += len + 0.12; return word; });
     return { start, end: t, text, words };
   };
+  const hook = "Hold on to the night";
   lyrics = [line(2, "Sing it loud for the whole room"), line(5.6, "Every word lights up in time"), line(9.2, "Atemlos durch die Nacht", { Nacht: 2.2 }),
-            line(18, "After the gap the dots count in"), line(21.2, "And round we go again", { again: 1.6 })];
+            line(13.6, hook), line(28, "After the gap the dots count in"),
+            line(32, "This line is long on purpose so that it has to wrap onto two lines on a narrow screen"),
+            line(42.4, hook), line(45.6, "And round we go again", { again: 1.6 })];
   current = { name: "Anna", artist: "Demo Artist", title: `Theme: ${name}` };
   $("barSinger").textContent = "Anna"; $("barSong").textContent = `Demo Artist – Theme: ${name}`; $("barNext").textContent = "Next / Als Nächstes: Ben";
   titleUntil = 0;

@@ -193,6 +193,22 @@ def test_reduced_motion_stops_background_animation(browser, stage):
     finally: p.close()
 
 
+def test_demo_clock_can_be_frozen_inside_a_long_gap(browser, stage):
+    _, local, _ = stage
+    p = browser.new_page(reduced_motion="reduce")
+    try:
+        p.goto(local + "/tv?demo=cover&t=20")
+        wait_js(p, "look && !document.getElementById('gap').hidden")
+        p.wait_for_timeout(300)
+        assert p.evaluate("songTime()") == 20
+        assert p.evaluate("Math.max(...lyrics.slice(1).map((l, i) => l.start - lyrics[i].end))") > 10
+        texts = p.evaluate("lyrics.map(l => l.text)")
+        assert len(texts) > len(set(texts))  # a hook line that comes back
+        assert p.evaluate("Math.max(...lyrics.map(l => l.words.length))") >= 15  # one line long enough to wrap
+        assert p.evaluate("DEMO_LENGTH > lyrics.at(-1).end")
+    finally: p.close()
+
+
 def test_pages_pass_automated_accessibility_checks(browser, stage):
     """axe-core, the open-source engine behind most accessibility audits: no serious or critical problems."""
     from axe_playwright_python.sync_playwright import Axe

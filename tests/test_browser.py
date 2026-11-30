@@ -174,6 +174,22 @@ def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     finally: staff.close()
 
 
+def test_adding_a_night_changes_nothing_tonight(browser, stage):
+    from datetime import date, timedelta
+    web, _, public = stage
+    staff = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        staff.locator("#panel").wait_for(state="visible")
+        everyday = staff.evaluate("state.look.look")
+        staff.evaluate("document.getElementById('addNight').closest('details').open = true")
+        staff.locator("#addNight").click()
+        wait_js(staff, "state?.nights?.length === 1")
+        assert staff.evaluate("state.nights[0]") == {"date": (date.today() + timedelta(days=1)).isoformat(), "look": everyday, "yearly": True}
+        assert staff.evaluate("state.look.night") == ""
+    finally: staff.close()
+
+
 def test_skip_during_audio_loading_keeps_next_singer(browser, stage):
     web, local, _ = stage
     c = web.test_client()

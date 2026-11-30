@@ -288,7 +288,7 @@ function renderLogos() {
 
 // Special nights: a row each; every change saves the whole list, like the song lists.
 const saveNights = list => saveSetting("nights", list, true);
-const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); };
+const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); };
 function renderNights() {
   const a = document.activeElement, box = $("nights");
   if ((box.contains(a) && a.tagName !== "BUTTON") || box.querySelector("[data-armed]")) return;  // mid-change
@@ -424,7 +424,8 @@ $("accent").onchange = async e => {
 $("accentReset").onclick = () => saveSetting("accent", "", true);
 $("tonightLook").onchange = e => admin("tonight", { look: e.target.value }).then(ok => ok && toast(t().saved, true));
 $("everywhere").onchange = e => saveSetting("theme", e.target.checked ? "venue" : "auto");
-$("addNight").onclick = () => saveNights([...state.nights, { date: today(), look: "halloween", yearly: true }]);
+// a new night changes nothing tonight: tomorrow, in the everyday look, until staff pick its date and look
+$("addNight").onclick = () => saveNights([...state.nights, { date: tomorrow(), look: state.look.look, yearly: true }]);
 $("logoFile").onchange = e => {
   const f = e.target.files[0];
   e.target.value = "";  // picking the same file again must still count

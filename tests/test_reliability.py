@@ -225,6 +225,23 @@ def test_submission_rate_limit(venue):
     assert results == [200] * 5 + [429]
 
 
+def recover_from(public, address):
+    return public.post("/api/guest/recover", json={"code": "x"}, environ_base={"REMOTE_ADDR": address}).json["error"]
+
+
+def test_a_full_rate_table_makes_room_instead_of_refusing_everyone(venue, monkeypatch):
+    monkeypatch.setattr(app, "RATE_TABLE", 3)
+    _, _, public = venue
+    assert [recover_from(public, f"10.0.0.{i}") for i in range(5)] == ["bad_recovery"] * 5
+
+
+def test_ipv6_addresses_are_limited_by_their_network(venue):
+    _, _, public = venue  # one phone network hands out a whole /64: ten recovery tries per minute for all of it
+    tries = [recover_from(public, f"2001:db8:0:1::{i:x}") for i in range(11)]
+    assert tries == ["bad_recovery"] * 10 + ["busy"]
+    assert recover_from(public, "2001:db8:0:2::1") == "bad_recovery"
+
+
 def test_worker_timeout_restarts_and_allows_the_next_song(tmp_path, monkeypatch):
     import subprocess
     from test_app import FAKE_MAKER

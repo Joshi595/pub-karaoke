@@ -27,6 +27,7 @@ from operations import backup, backup_library, completed_song, from_backups, pro
 
 NEW_NIGHT_AFTER = 12 * 3600
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
+RATE_TABLE = 4096  # addresses and phones the rate limits remember at once
 MAKER_PY = Path(".venv-maker", "Scripts", "python.exe") if os.name == "nt" else Path(".venv-maker", "bin", "python")
 
 
@@ -451,6 +452,15 @@ def local_host(host):
         return True
     except ValueError:
         return name == "localhost"
+
+
+def address_block(key):
+    """An IPv6 phone gets a whole /64 network to pick addresses from: the network counts as one address."""
+    try:
+        ip = ipaddress.ip_address(key)
+    except ValueError:
+        return key  # a phone's id, not an address
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else key
 
 
 def lan_ip():
@@ -897,10 +907,12 @@ def create_app(root):
             expired = [k for k, (_, until) in limits.items() if until <= now]
             for k in expired:
                 limits.pop(k, None)
-            k = (bucket, key)
+            k = (bucket, address_block(key))
             used, until = limits.get(k, (0, now + seconds))
-            if used >= count or (k not in limits and len(limits) >= 4096):
+            if used >= count:
                 raise QueueError("busy")
+            if k not in limits and len(limits) >= RATE_TABLE:  # full: forget the one that would be forgotten first
+                limits.pop(min(limits, key=lambda old: limits[old][1]))
             limits[k] = (used + 1, until)
 
     def guest_device(required=False):

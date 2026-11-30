@@ -99,9 +99,11 @@ class Party:
         if self.day() != self.event_date and not self.now_playing:
             self.new_event()
 
-    def add(self, name, device, song_id, wish=None, yt=(), catalog=None, video=False):
+    def add(self, name, device, song_id, wish=None, yt=(), catalog=None, video=False, address=None):
         """A wish is a song not in the library yet: it plays from the library once made, else from YouTube (yt ids).
-        catalog: its id in the song list. video: it can't be made (no timed lyrics), so it plays from YouTube."""
+        catalog: its id in the song list. video: it can't be made (no timed lyrics), so it plays from YouTube.
+        address: the phone's address on the venue's Wi-Fi, so staff can take off every song a prankster's phone
+        picked, whatever guest tickets it used."""
         if not wish and (not isinstance(song_id, str) or song_id not in self.songs):
             raise QueueError("unknown_song")
         name = self.check(name, song_id, wish, device)
@@ -113,6 +115,8 @@ class Party:
             entry["catalog"] = catalog
         if video:
             entry["video"] = True
+        if address:
+            entry["address"] = address
         self.queue.append(entry)
         self.save()
         return entry
@@ -146,6 +150,15 @@ class Party:
         if not staff and e["device"] != device:
             raise QueueError("forbidden")
         self.queue.remove(e)
+        self.save()
+
+    @staticmethod
+    def same_phone(a, b):
+        return a["device"] == b["device"] or bool(a.get("address")) and a.get("address") == b.get("address")
+
+    def remove_phone(self, entry_id):
+        e = self._find(entry_id)
+        self.queue = [x for x in self.queue if not self.same_phone(x, e)]
         self.save()
 
     def pin(self, entry_id):
@@ -899,6 +912,8 @@ def create_app(root):
     via_internet = lambda: request.remote_addr in ("127.0.0.1", "::1") and ("Cf-Connecting-Ip" in request.headers or "Cf-Ray" in request.headers)
     public_request = lambda: bool(request.environ.get("karaoke.public")) or via_internet()
     client_ip = lambda: (via_internet() and request.headers.get("Cf-Connecting-Ip")) or request.remote_addr
+    # Over the internet link many phones can share one address (mobile networks), so only Wi-Fi addresses group picks.
+    wifi_address = lambda: None if via_internet() else address_block(request.remote_addr)
 
     guests_file = root / "guests.json"
     guests = read_json(guests_file, {})
@@ -1036,12 +1051,15 @@ def create_app(root):
     # phone it opens nothing on another), or over the internet link, where a phone's address changes as it moves.
     staff_bond = lambda: (party.event_date, None if via_internet() else request.remote_addr)
 
+    def staff_token_ok():
+        token = request.headers.get("X-Staff", "")
+        return 32 <= len(token) <= 128 and staff_tokens.get(token_digest(token)) == staff_bond()
+
     def admin(fn):
         @wraps(fn)
         def wrapped(*a, **kw):
             with lock:  # the counts below are shared by 16 server threads
-                token = request.headers.get("X-Staff", "")
-                if 32 <= len(token) <= 128 and staff_tokens.get(token_digest(token)) == staff_bond():
+                if staff_token_ok():
                     return fn(*a, **kw)
                 who, now = client_ip(), time.time()
                 for address in [address for address, record in wrong_pins.items() if now - record[2] > 600]:
@@ -1171,7 +1189,12 @@ def create_app(root):
         if "X-Player" in request.headers and not public_request() and from_laptop(request.remote_addr):
             tv_player()  # the TV's heartbeat: it keeps the queue while it's showing
         with lock:
-            return jsonify(queue=[view(e, device) for e in party.upcoming()], now_playing=playing(device),
+            queue = [view(e, device) for e in party.upcoming()]
+            if staff_token_ok():  # staff see how many songs each phone has waiting; guests never learn who shares one
+                for v in queue:
+                    e = party._find(v["id"])
+                    v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
+            return jsonify(queue=queue, now_playing=playing(device),
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
                            wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"]},
@@ -1192,7 +1215,7 @@ def create_app(root):
             with lock:
                 if not isinstance(b.get("song_id"), str) or not allowed_song(slug=b["song_id"]):
                     raise QueueError("unknown_song")
-                return jsonify(view(party.add(name, device, b.get("song_id")), device))
+                return jsonify(view(party.add(name, device, b.get("song_id"), address=wifi_address()), device))
         clean_name(name)
         refresh_library()
         with lock:
@@ -1200,7 +1223,7 @@ def create_app(root):
             if not row or not allowed_song(cid=cid):
                 raise QueueError("unknown_song")
             if row["status"] == "ready":
-                entry = party.add(name, device, row["slug"], catalog=row["id"])
+                entry = party.add(name, device, row["slug"], catalog=row["id"], address=wifi_address())
                 remember_pick(row["id"])
                 return jsonify(view(entry, device))
             text = f"{row['artist']} - {row['title']}"
@@ -1224,11 +1247,11 @@ def create_app(root):
             if not yt:
                 raise QueueError("no_video")
             with lock:
-                entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], video=True)
+                entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], video=True, address=wifi_address())
                 remember_pick(row["id"])
                 return jsonify(view(entry, device))
         with lock:
-            entry = party.add(name, device, "", wish=text, catalog=row["id"])
+            entry = party.add(name, device, "", wish=text, catalog=row["id"], address=wifi_address())
             remember_pick(row["id"])
             out = view(entry, device)
         hurry()  # outside the lock: the TV and the other phones don't wait for a process to end
@@ -1270,7 +1293,7 @@ def create_app(root):
         if hopeless and not yt:
             raise QueueError("no_video")
         with lock:
-            entry = party.add(b.get("name"), device, "", wish=text, yt=yt, video=hopeless)
+            entry = party.add(b.get("name"), device, "", wish=text, yt=yt, video=hopeless, address=wifi_address())
             out = view(entry, device)
         if not hopeless:
             hurry()
@@ -1367,7 +1390,11 @@ def create_app(root):
     @app.post("/api/admin/remove")
     @admin
     def admin_remove():
-        party.remove(body().get("id"), staff=True)
+        b = body()
+        if b.get("phone"):  # every song the phone that picked this one has waiting
+            party.remove_phone(b.get("id"))
+        else:
+            party.remove(b.get("id"), staff=True)
         return jsonify(ok=True)
 
     def level():

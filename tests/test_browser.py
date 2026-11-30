@@ -160,6 +160,20 @@ def test_staff_controls_and_pause_restart(browser, stage):
     finally: tv.close(); staff.close()
 
 
+def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
+    web, _, public = stage
+    for name in ("Prank", "Prank Two", "Prank Three"):
+        web.test_client().post("/api/queue", json={"name": name, "device": "one-phone", "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        button = staff.get_by_role("button", name="All 3 from this phone").first.element_handle()
+        button.click(); button.click()  # the second tap on the same button, now saying "Tap again"
+        wait_js(staff, "state?.queue.length === 0")
+        assert not staff.evaluate("document.documentElement.scrollWidth > innerWidth")
+    finally: staff.close()
+
+
 def test_skip_during_audio_loading_keeps_next_singer(browser, stage):
     web, local, _ = stage
     c = web.test_client()

@@ -39,7 +39,7 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .queue li::before { content: counter(q); color: var(--muted); font-weight: 700; font-size: 1.2rem; grid-row: span 2; }
 .queue .name { font-weight: 700; }
 .queue .song { color: var(--muted); }
-.queue .acts { grid-column: 2; display: flex; gap: 8px; margin-top: 6px; }
+.queue .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .queue .acts .btn { flex: 0 1 auto; min-height: 44px; padding: 0 16px; }
 .pinned { color: var(--accent); font-size: .9rem; }
 .empty { color: var(--muted); }

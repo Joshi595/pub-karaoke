@@ -191,6 +191,20 @@ def test_wish_and_library_file_whitelist(client, tmp_path, monkeypatch):
     assert client.get("/library/a-b/../../settings.json").status_code == 404
 
 
+def test_staff_remove_every_song_from_one_phone_at_once(client):
+    def pick(name, device, address):
+        return client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"}, environ_base={"REMOTE_ADDR": address}).json["id"]
+    first = pick("P1", "d1", "10.0.0.5"); pick("P2", "d1", "10.0.0.5"); pick("P3", "d1", "10.0.0.5")
+    pick("P4", "d2", "10.0.0.5")  # the same phone with a fresh guest ticket
+    pick("Real", "d3", "10.0.0.6")
+    token = client.post("/api/admin/check", headers={"X-Pin": "9999"}).json["token"]
+    staff_view = {e["name"]: e["phone_songs"] for e in client.get("/api/state", headers={"X-Staff": token}).json["queue"]}
+    assert staff_view == {"P1": 4, "P2": 4, "P3": 4, "P4": 4, "Real": 1}
+    assert "phone_songs" not in client.get("/api/state").json["queue"][0]  # guests don't learn who shares a phone
+    assert client.post("/api/admin/remove", json={"id": first, "phone": True}, headers={"X-Staff": token}).status_code == 200
+    assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Real"]
+
+
 def test_names_need_a_letter_or_digit_and_wishes_lose_invisible_characters(client, tmp_path, monkeypatch):
     import app
     monkeypatch.setattr(app, "karaoke_videos", lambda text: ["vid1"])

@@ -4,7 +4,7 @@ const T = {
         nobody: "Nobody is singing", idle: "The TV will start the next song by itself.",
         skip: "Skip", skipSure: "Tap again to skip", restart: "Start again", restartSure: "Tap again to start over", pause: "Pause", resume: "Resume",
         help: "Help vocals", helpNote: "The original singer, quietly underneath. Saved for this song.", volume: "Volume",
-        upNext: "Up next", empty: "Nobody is waiting.", playNext: "Play next", remove: "Remove", removeSure: "Tap again",
+        upNext: "Up next", empty: "Nobody is waiting.", playNext: "Play next", remove: "Remove", removeSure: "Tap again", removePhone: n => `All ${n} from this phone`,
         pinnedNote: "Plays next", offline: "Can't reach the karaoke laptop.",
         lyricsTiming: "Lyrics timing", earlier: "Earlier", later: "Later", inTime: "as made",
         nudged: s => `${Math.abs(s).toFixed(1)} s ${s > 0 ? "earlier" : "later"}`,
@@ -53,7 +53,7 @@ const T = {
         nobody: "Gerade singt niemand", idle: "Der Fernseher startet den nächsten Song von selbst.",
         skip: "Überspringen", skipSure: "Nochmal tippen zum Überspringen", restart: "Von vorn", restartSure: "Nochmal tippen: von vorn", pause: "Pause", resume: "Weiter",
         help: "Hilfsgesang", helpNote: "Der Originalgesang, leise im Hintergrund. Wird für diesen Song gespeichert.", volume: "Lautstärke",
-        upNext: "Als Nächstes", empty: "Niemand wartet.", playNext: "Als Nächstes", remove: "Entfernen", removeSure: "Nochmal tippen",
+        upNext: "Als Nächstes", empty: "Niemand wartet.", playNext: "Als Nächstes", remove: "Entfernen", removeSure: "Nochmal tippen", removePhone: n => `Alle ${n} von diesem Handy`,
         pinnedNote: "Kommt als Nächstes", offline: "Keine Verbindung zum Karaoke-Laptop.",
         lyricsTiming: "Text-Timing", earlier: "Früher", later: "Später", inTime: "wie erstellt",
         nudged: s => `${Math.abs(s).toFixed(1).replace(".", ",")} s ${s > 0 ? "früher" : "später"}`,
@@ -246,7 +246,7 @@ function render() {
   $("preview").href = `/tv?${q}`;
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
   if (document.querySelector(".queue [data-armed]")) return; // don't redraw under a pending second tap
-  const key = JSON.stringify([lang, t().remove, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist])]);
+  const key = JSON.stringify([lang, t().remove, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs])]);
   if ($("queue").dataset.key === key) return;
   $("queue").dataset.key = key;
   $("queue").replaceChildren(...(state.queue.length ? state.queue.map(e => {
@@ -259,6 +259,11 @@ function render() {
     const rm = el("button", "btn", t().remove); rm.type = "button";
     rm.onclick = () => confirmTap(rm, t().removeSure, () => admin("remove", { id: e.id }));
     acts.append(up, rm);
+    if (e.phone_songs > 1) {  // one phone picked several: a prankster's whole batch goes in one go
+      const all = el("button", "btn", t().removePhone(e.phone_songs)); all.type = "button";
+      all.onclick = () => confirmTap(all, t().removeSure, () => admin("remove", { id: e.id, phone: true }));
+      acts.append(all);
+    }
     const song = el("span", "song", `${e.song.title}, ${e.song.artist}`); song.translate = false;
     li.append(name, song, acts);
     return li;
@@ -311,7 +316,7 @@ async function poll() {
   if (poll.active) return;
   poll.active = true;
   try {
-    const response = await fetch("/api/state", { signal: timeout(5000) });
+    const response = await fetch("/api/state", { headers: { "X-Staff": staff }, signal: timeout(5000) });  // staff also see songs per phone
     if (!response.ok) throw new Error("state");
     state = await response.json(); render();
     $("connection").hidden = true;

@@ -238,6 +238,42 @@ def test_a_song_list_in_another_shape_does_not_stop_the_app(tmp_path, capsys, cs
     finally: web.config["shutdown"]()
 
 
+def test_a_new_song_waiting_for_a_slow_search_does_not_hold_up_the_tv(venue, monkeypatch, tmp_path):
+    import catalog
+    web, local, public = venue
+    searching, release = threading.Event(), threading.Event()
+    real = catalog.Catalog.search
+    def slow(self, *a, **kw):
+        searching.set(); release.wait(10)
+        return real(self, *a, **kw)
+    monkeypatch.setattr(catalog.Catalog, "search", slow)
+    with ThreadPoolExecutor(3) as pool:
+        first = pool.submit(public.get, "/api/search?q=ready")
+        assert searching.wait(5)
+        song(tmp_path / "library" / "test-new", "New")  # made meanwhile: the next search loads the library again
+        second = pool.submit(public.get, "/api/search?q=new")
+        time.sleep(0.3)
+        state = pool.submit(local.get, "/api/state")
+        try:
+            assert state.result(timeout=2).status_code == 200
+        finally:
+            release.set()
+        assert first.result().status_code == second.result().status_code == 200
+
+
+def test_the_library_is_read_once_however_many_phones_search(venue, monkeypatch, tmp_path):
+    web, _, public = venue
+    reads, real = [], app.load_songs
+    def counted(library):
+        reads.append(1); time.sleep(0.3)
+        return real(library)
+    monkeypatch.setattr(app, "load_songs", counted)
+    song(tmp_path / "library" / "test-new", "New")
+    with ThreadPoolExecutor(4) as pool:
+        assert {r.status_code for r in pool.map(lambda q: public.get(f"/api/search?q={q}"), "abcd")} == {200}
+    assert len(reads) == 1
+
+
 def test_the_backup_job_reports_any_error_and_carries_on(venue, monkeypatch):
     web, local, _ = venue
     def broken(root):

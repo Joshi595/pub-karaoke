@@ -621,6 +621,7 @@ def create_app(root):
     # Searching ~90,000 songs takes a while: it has its own lock, so the TV and the other phones never wait for it.
     # Order: `lock` then `catalog_lock`, never the other way round.
     catalog_lock = threading.Lock()
+    refreshing = threading.Lock()  # one library reload at a time; phones asking meanwhile search the songs as they are
 
     def refresh_library(force=False):
         """Songs made beside the app (its own maker, the nightly run) show up without a restart; deleted ones go."""
@@ -632,15 +633,24 @@ def create_app(root):
                                  for e in os.scandir(d.path) if e.name in LIBRARY_FILES and e.is_file()))
         except OSError:
             return  # a concurrent atomic replacement will be picked up on the next poll
-        if force or found != seen[0]:
-            # the disk is read outside the queue lock: a slow disk must not hold up the TV and the guests' phones
+        if not (force or found != seen[0]) or not refreshing.acquire(blocking=force):
+            return
+        try:
+            if not force and found == seen[0]:
+                return  # another phone's reload finished while this one checked
+            # the disk is read outside the queue lock: a slow disk must not hold up the TV and the guests' phones.
+            # The two locks are taken one after the other, never together: a slow search holding `catalog_lock`
+            # must not keep the queue lock (and with it the TV) waiting.
             fresh = load_songs(library)
             lines = {slug: lyric_lines(library / slug) for slug in fresh}
-            with lock, catalog_lock:
+            with lock:
                 seen[0] = found
                 songs.clear()
                 songs.update(fresh)
-                catalog.set_library(songs, lines)
+            with catalog_lock:
+                catalog.set_library(fresh, lines)
+        finally:
+            refreshing.release()
 
     refresh_library()
     filters = lambda: {"hide_explicit": settings["hide_explicit"], "langs": settings["languages"] or None}

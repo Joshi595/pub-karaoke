@@ -191,6 +191,24 @@ def test_wish_and_library_file_whitelist(client, tmp_path, monkeypatch):
     assert client.get("/library/a-b/../../settings.json").status_code == 404
 
 
+def test_a_body_too_large_answers_in_json(client):
+    r = client.post("/api/queue", data=json.dumps({"name": "x" * 70_000}), content_type="application/json")
+    assert r.status_code == 413 and r.json["error"] == "too_large"
+
+
+def test_only_the_tv_may_load_youtube(client):
+    assert "youtube" in client.get("/tv").headers["Content-Security-Policy"]
+    for page in ("/", "/admin", "/print", "/api/state"):
+        assert "youtube" not in client.get(page).headers["Content-Security-Policy"], page
+
+
+def test_each_staff_action_leaves_one_log_line(client, capsys):
+    pin = {"X-Pin": "9999"}
+    client.post("/api/admin/pause", json={"paused": True}, headers={**pin}, environ_base={"REMOTE_ADDR": "10.0.0.9"})
+    client.get("/api/admin/health", headers=pin)  # looking is not an action
+    assert capsys.readouterr().out.splitlines() == ["Staff action from 10.0.0.9: pause"]
+
+
 def test_staff_remove_every_song_from_one_phone_at_once(client):
     def pick(name, device, address):
         return client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"}, environ_base={"REMOTE_ADDR": address}).json["id"]

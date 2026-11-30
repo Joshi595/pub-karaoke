@@ -47,9 +47,9 @@ def serve(root):
         sockets.append(bind_exclusive(guest_port, "0.0.0.0"))  # venue Wi-Fi guest ingress only  # nosec B104
         application = create_app(root)
         for wsgi, sock in ((application, sockets[0]), (PublicIngress(application), sockets[1])):
-            # bodies over 2 MB (the logo, at most 1 MB, is the largest) are refused before waitress buffers them to disk
+            # bodies over 1.1 MB (the logo, at most 1 MB, is the largest) are refused before waitress buffers them to disk
             servers.append(create_server(wsgi, sockets=[sock], threads=16, connection_limit=500,
-                                         channel_timeout=30, ident="", max_request_body_size=2_000_000))
+                                         channel_timeout=30, ident="", max_request_body_size=1_100_000))
         def cleanup():
             application.config["shutdown"]()
             for server in servers:

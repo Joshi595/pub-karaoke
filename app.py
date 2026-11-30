@@ -588,9 +588,11 @@ def create_app(root):
     @app.after_request
     def security_headers(r):
         """The pages run only their own scripts (and YouTube's player on the TV), and no other site may frame them."""
+        tv = request.path == "/tv"
+        scripts = "'self' https://www.youtube.com" if tv else "'self'"
+        frames = "https://www.youtube.com https://www.youtube-nocookie.com" if tv else "'none'"
         r.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self' https://www.youtube.com; "
-            "frame-src https://www.youtube.com https://www.youtube-nocookie.com; img-src 'self' data:; "
+            f"default-src 'self'; script-src {scripts}; frame-src {frames}; img-src 'self' data:; "
             "style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
             "form-action 'self'; object-src 'none'")
         r.headers["X-Content-Type-Options"] = "nosniff"
@@ -1060,7 +1062,7 @@ def create_app(root):
         def wrapped(*a, **kw):
             with lock:  # the counts below are shared by 16 server threads
                 if staff_token_ok():
-                    return fn(*a, **kw)
+                    return staff_action(fn, *a, **kw)
                 who, now = client_ip(), time.time()
                 for address in [address for address, record in wrong_pins.items() if now - record[2] > 600]:
                     wrong_pins.pop(address, None)
@@ -1088,8 +1090,13 @@ def create_app(root):
                     print(f"Wrong staff PIN from {who}{' (internet link)' if via_internet() else ''}", flush=True)
                     return jsonify(error="forbidden"), 403
                 wrong_pins.pop(who, None)
-                return fn(*a, **kw)
+                return staff_action(fn, *a, **kw)
         return wrapped
+
+    def staff_action(fn, *a, **kw):
+        if request.method != "GET":  # what staff did and from where, in the server window; looking isn't doing
+            print(f"Staff action from {client_ip()}: {request.path.removeprefix('/api/admin/')}", flush=True)
+        return fn(*a, **kw)
 
     laptop = {"127.0.0.1", "::1"}
 
@@ -1127,13 +1134,14 @@ def create_app(root):
 
     @app.errorhandler(404)
     @app.errorhandler(405)
+    @app.errorhandler(413)
     @app.errorhandler(500)
     def api_http_error(e):
         """Phones and the TV read every /api/ answer as JSON, failures too."""
         if not request.path.startswith("/api/"):
             return e
         status = getattr(e, "code", 500)
-        return jsonify(error={404: "not_found", 405: "bad_request"}.get(status, "error")), status
+        return jsonify(error={404: "not_found", 405: "bad_request", 413: "too_large"}.get(status, "error")), status
 
     for page in ("admin", "tv", "print"):
         app.add_url_rule(f"/{page}", page, lambda page=page: send_from_directory(static, f"{page}.html"))

@@ -226,6 +226,12 @@ class Party:
         self.save()
         return True
 
+    @staticmethod
+    def sound(e):
+        """A queue entry as this app writes it."""
+        return (isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("id", "name", "device", "song_id"))
+                and isinstance(e.get("at"), (int, float)) and isinstance(e.get("pinned"), bool))
+
     SAVED = ("queue", "turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open")
 
     def save(self):
@@ -243,6 +249,10 @@ class Party:
             return p
         for k in cls.SAVED:
             setattr(p, k, state.get(k, getattr(p, k)))
+        # a damaged entry (a hand edit, a disk error) is dropped; everyone else keeps their place
+        p.queue = [e for e in p.queue if cls.sound(e)] if isinstance(p.queue, list) else []
+        p.now_playing = p.now_playing if cls.sound(p.now_playing) else None
+        p.turns = p.turns if isinstance(p.turns, dict) else {}
         if "event_date" not in state:
             p.event_date = tonight(datetime.fromtimestamp(state.get("saved_at", now()), ZoneInfo("Europe/Berlin"))).isoformat()
         p.rollover()

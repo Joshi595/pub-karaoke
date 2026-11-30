@@ -120,6 +120,18 @@ def test_pin_goes_first():
     p = mk(); p.add("Anna", "d1", "s1"); e = p.add("Ben", "d2", "s2")
     p.pin(e["id"]); assert p.upcoming()[0]["id"] == e["id"]
 
+def test_a_damaged_queue_entry_is_dropped_and_the_rest_kept(tmp_path):
+    f = tmp_path / "state.json"
+    p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s2")
+    saved = json.loads(f.read_text(encoding="utf-8"))
+    saved["queue"] += [{"name": 5}, "junk", {**saved["queue"][0], "id": None}, {**saved["queue"][0], "at": "soon"}]
+    saved["now_playing"] = {"name": "half"}
+    f.write_text(json.dumps(saved), encoding="utf-8")
+    q = Party.load(f, dict(SONGS), 2, now=lambda: 1060.0)
+    assert [e["name"] for e in q.queue] == ["Anna", "Ben"] and q.now_playing is None
+    assert [e["name"] for e in q.upcoming()] == ["Anna", "Ben"] and q.next()["name"] == "Anna"
+
+
 def test_save_load_and_new_night(tmp_path):
     f = tmp_path / "state.json"
     clock = [1000.0]

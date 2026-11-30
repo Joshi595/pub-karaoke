@@ -42,7 +42,8 @@ def stage(tmp_path):
     for html in Path("static").glob("*.html"): shutil.copy2(html, tmp_path / "static" / html.name)
     folder = tmp_path / "library" / "test-track"; folder.mkdir(parents=True)
     (folder / "song.json").write_text(json.dumps({"artist": "Test", "title": "Track", "duration": 1.5, "theme": "cover"}))
-    (folder / "lyrics.json").write_text("[]")
+    (folder / "lyrics.json").write_text(json.dumps([{"start": 0.2, "end": 1.2, "text": "Test words", "words": [
+        {"w": "Test", "t": 0.2, "e": 0.6}, {"w": "words", "t": 0.7, "e": 1.1}]}]))
     # Audio decoding is content-based: synthetic WAV stems exercise the Web Audio lifecycle without shipped music.
     for name in ("instrumental.m4a", "vocals.m4a"):
         with wave.open(str(folder / name), "wb") as w:
@@ -209,6 +210,27 @@ def test_demo_clock_can_be_frozen_inside_a_long_gap(browser, stage):
     finally: p.close()
 
 
+@pytest.mark.parametrize("layout", ["classic", "scroll", "bigline", "ball"])
+def test_each_lyric_screen_stays_on_screen_and_marks_sung_words(browser, stage, layout):
+    _, local, _ = stage
+    p = browser.new_page(viewport={"width": 1280, "height": 720}, reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(local + f"/tv?demo=cover&layout={layout}&t=36")  # halfway through the long line, the next one shown
+        wait_js(p, "document.querySelector('#lines .line.now .w.done')")
+        p.wait_for_timeout(300)  # the scroll screen's slide
+        shown = ".line.now" if layout == "scroll" else ".line.now, .line.next:not(:empty)"
+        boxes = p.evaluate(f"""[...document.querySelectorAll('#lines :is({shown})')].map(l => {{
+            const r = l.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }})""")
+        bar = p.evaluate("document.querySelector('#singing .bottom').getBoundingClientRect().top")
+        assert len(boxes) == (1 if layout == "scroll" else 2)
+        for left, top, right, bottom in boxes:
+            assert left >= 0 and top >= 0 and right <= 1280 and bottom <= bar, (layout, (left, top, right, bottom), bar)
+        assert p.evaluate("document.querySelectorAll('#lines .line.now .w.on').length") == 1
+        assert not errors
+    finally: p.close()
+
+
 def test_pages_pass_automated_accessibility_checks(browser, stage):
     """axe-core, the open-source engine behind most accessibility audits: no serious or critical problems."""
     from axe_playwright_python.sync_playwright import Axe
@@ -216,6 +238,7 @@ def test_pages_pass_automated_accessibility_checks(browser, stage):
     web.test_client().post("/api/queue", json={"name": "Ana", "song_id": "test-track"})
     p = browser.new_page(reduced_motion="reduce")
     problems = []
+    p.on("pageerror", lambda e: problems.append(f"{p.url} script error: {e}"))
     for url in (public + "/", public + "/admin", local + "/tv", local + "/print"):
         p.goto(url); p.wait_for_timeout(1500)
         for v in Axe().run(p).response["violations"]:

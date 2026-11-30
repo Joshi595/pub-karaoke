@@ -276,6 +276,14 @@ def test_guests_pick_from_the_whole_list(pub, client):
     assert [s["title"] for s in client.get("/api/browse?shelf=here").json["songs"]] == ["Zombie", "B", "No Lyrics"]
 
 
+def test_without_a_song_maker_a_pick_needs_a_video_first(pub, client, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])  # it would never play: say so now, not never
+    assert client.post("/api/queue", json={"name": "Ben", "device": "d2", "catalog_id": "k2"}).json["error"] == "no_video"
+    assert client.post("/api/wish", json={"text": "X - Y", "name": "Cara", "device": "d3"}).json["error"] == "no_video"
+    assert client.get("/api/state").json["queue"] == []
+
+
 def test_staff_song_care(pub, client):
     lib = pub / "library"
     (lib / "c-d").mkdir()

@@ -963,11 +963,18 @@ def create_app(root):
         finally:
             lookup_slots.release()
 
-    def lookup_videos(text):
+    def lookup_videos(text, refuse=False):
+        """refuse: the pick can only play as a video, so the guest hears now that none was found ("no_video") or that
+        both lookups are busy ("busy", try again), instead of a song that never plays."""
         try:
-            return cached_lookup(("video", text), lambda: karaoke_videos(text))
+            yt = cached_lookup(("video", text), lambda: karaoke_videos(text))
         except QueueError:
+            if refuse:
+                raise
             return []
+        if refuse and not yt:
+            raise QueueError("no_video")
+        return yt
 
     def allowed_song(cid=None, slug=None):
         i = catalog.by_id.get(str(cid)) if cid else catalog.by_slug.get(slug)
@@ -1251,20 +1258,19 @@ def create_app(root):
         if known:  # can't be made: the guest may still sing along to a YouTube karaoke video
             if not b.get("video"):
                 raise QueueError("no_lyrics")
-            yt = lookup_videos(text)
-            if not yt:
-                raise QueueError("no_video")
+            yt = lookup_videos(text, refuse=True)
             with lock:
                 entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], video=True, address=wifi_address())
                 remember_pick(row["id"])
                 return jsonify(view(entry, device))
+        yt = [] if party.can_make else lookup_videos(text, refuse=True)  # no song maker here: it plays from YouTube
         with lock:
-            entry = party.add(name, device, "", wish=text, catalog=row["id"], address=wifi_address())
+            entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], address=wifi_address())
             remember_pick(row["id"])
             out = view(entry, device)
         hurry()  # outside the lock: the TV and the other phones don't wait for a process to end
         wake.set()
-        if video_slots.acquire(blocking=False):
+        if not yt and video_slots.acquire(blocking=False):
             threading.Thread(target=find_videos, args=(text,), daemon=True).start()
         return jsonify(out)
 
@@ -1297,9 +1303,7 @@ def create_app(root):
             if not hopeless and text not in known and len(known) < 1000:
                 with wishes.open("a", encoding="utf-8") as f:
                     f.write(text + "\n")  # the nightly maker run picks it up even if tonight's attempt fails
-        yt = lookup_videos(text)
-        if hopeless and not yt:
-            raise QueueError("no_video")
+        yt = lookup_videos(text, refuse=hopeless or not party.can_make)
         with lock:
             entry = party.add(b.get("name"), device, "", wish=text, yt=yt, video=hopeless, address=wifi_address())
             out = view(entry, device)

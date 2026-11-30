@@ -183,5 +183,5 @@ sound-device quality, YouTube availability at this venue or AI throughput on a d
    complete song through the mixer while the PC makes another. Unplug the laptop's network while a song loads, and
    reboot the laptop mid-song: the singer must keep their turn both times.
 
-Run automated tests with `python -m pytest -q --ignore=test_browser.py`. For browser checks install
-`requirements-test.txt`, run `python -m playwright install chromium`, then `python -m pytest -q test_browser.py`.
+Run automated tests with `python -m pytest -q --ignore=tests/test_browser.py`. For browser checks install
+`requirements-test.txt`, run `python -m playwright install chromium`, then `python -m pytest -q tests/test_browser.py`.

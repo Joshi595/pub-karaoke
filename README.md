@@ -262,9 +262,9 @@ python -m venv .venv
 
 The tests need no graphics card, songs or network.
 
-For tests without browser tooling use `python -m pytest -q --ignore=test_browser.py`. Browser regressions use
+For tests without browser tooling use `python -m pytest -q --ignore=tests/test_browser.py`. Browser regressions use
 synthetic audio: install `requirements-test.txt`, run `python -m playwright install chromium`, then
-`python -m pytest -q test_browser.py`; it includes axe-core accessibility checks of every page. Both suites run in CI,
+`python -m pytest -q tests/test_browser.py`; it includes axe-core accessibility checks of every page. Both suites run in CI,
 as do `pipx run ruff check .` (settings in `pyproject.toml`), `node --check` on every page script and PSScriptAnalyzer
 on the PowerShell installers. See the dedicated-PC guide for actual TV/audio and CPU/GPU checks that still need a
 rehearsal at the venue.
@@ -275,7 +275,7 @@ rehearsal at the venue.
 | `catalog.py` | Search and song lists. |
 | `make_songs.py` | The song maker. |
 | `static/` | The pages. `looks.css` holds the looks; `themes.js` holds the TV's song backgrounds. A look with a backdrop of the same name (`halloween`) shows it for every song: a new holiday look is one palette, one backdrop and its name in `LOOKS` and `THEME_NAMES`. |
-| `test_*.py` | The tests. |
+| `tests/` | The tests. |
 
 Pull requests are welcome. Please run the tests first.
 

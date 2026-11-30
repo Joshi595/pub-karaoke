@@ -11,4 +11,8 @@ select = ["E9", "F", "B"]
 ignore = ["B905"]  # zip() of lists that are equal by construction
 
 [tool.ruff.lint.per-file-ignores]
-"test_make_songs.py" = ["F403", "F405"]  # tests the maker's whole namespace on purpose
+"tests/test_make_songs.py" = ["F403", "F405"]  # tests the maker's whole namespace on purpose
+
+[tool.pytest.ini_options]
+pythonpath = ["."]  # the tests import the app's modules from the folder above
+testpaths = ["tests"]

@@ -311,7 +311,7 @@ def test_real_server_keeps_public_and_private_listeners_separate(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"pin": "999999", "port": ports[0], "guest_port": ports[1],
         "internet_link": False, "auto_download": False, "wifi_password": "private"}))
     code = "import sys; from pathlib import Path; from run_karaoke import serve; serve(Path(sys.argv[1]))"
-    p = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], cwd=Path(__file__).parent,
+    p = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], cwd=Path(__file__).parents[1],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **process_options())
     local, public = [f"http://127.0.0.1:{port}" for port in ports]
     def read(base, path):
@@ -426,12 +426,12 @@ def test_the_windows_package_carries_the_whole_app(tmp_path):
     import zipfile
     spec = importlib.util.spec_from_file_location("package", Path("windows/package.py"))
     package = importlib.util.module_from_spec(spec); spec.loader.exec_module(package)
-    modules = {p.name for p in Path(".").glob("*.py") if not p.name.startswith("test_")}
+    modules = {p.name for p in Path(".").glob("*.py")}
     assert modules <= set(package.FILES)  # a new module left out would break every venue that updates
     package.build(Path(".").resolve(), tmp_path)
     zipped = (tmp_path / "pub-karaoke-windows.zip").read_bytes()
     names = zipfile.ZipFile(tmp_path / "pub-karaoke-windows.zip").namelist()
     assert {"app.py", "static/look.js", "static/vendor/p5.min.js", "windows/pub-pc.ps1"} <= set(names)
-    assert not any(n.startswith(("test_", "library/", "backups/")) or n == "settings.json" for n in names)
+    assert not any(n.startswith(("tests/", "library/", "backups/")) or n == "settings.json" for n in names)
     marker = (tmp_path / "Setup-Pub-PC.bat").read_text(encoding="ascii").splitlines()[-1].split()
     assert marker[:2] == ["#", "PUBPACKAGE"] and marker[2] == hashlib.sha256(zipped).hexdigest()

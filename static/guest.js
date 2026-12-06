@@ -6,14 +6,13 @@ const T = {
     shelves: "Song lists",
     shelf: { ready: "Ready now", here: "Popular here", top: "Top hits", classics: "Crowd favourites", irish: "Irish", german: "German",
              schlager: "Schlager", "80s": "80s", rock: "Rock", country: "Country", duets: "Duets" },
-    badge: { ready: "Ready", make: "~3 min", making: "Getting ready", video: "Video", duet: "Duet", mine: "On your list" },
+    badge: { ready: "Ready", making: "Getting ready", video: "Video", duet: "Duet", mine: "On your list" },
     songCount: n => n === 1 ? "1 song" : `${n} songs`,
     more: "Show more", back: "All lists",
     shelfEmpty: { ready: "Nothing made yet. Search for a song and we'll get it ready.", here: "Nobody has picked a song here yet. Be the first!" },
     mine: "Your songs",
     next: "You're next!", before: n => n === 1 ? "1 song before this one" : `${n} songs before this one`, place: "in line",
     onNow: "You're on! Grab the mic.", now: "now",
-    makingPct: p => `Getting your song ready… ${p}%`, waitingMake: "Your song gets made next.",
     whenReady: "You sing as soon as it's ready.", videoTicket: "Plays as a karaoke video.",
     remove: "Remove",
     stageOn: (n, s) => [`On stage: `, n, `, singing ${s}.`],
@@ -45,14 +44,13 @@ const T = {
     shelves: "Songlisten",
     shelf: { ready: "Sofort singbar", here: "Beliebt hier", top: "Top-Hits", classics: "Publikumslieblinge", irish: "Irisch", german: "Deutsch",
              schlager: "Schlager", "80s": "80er", rock: "Rock", country: "Country", duets: "Duette" },
-    badge: { ready: "Bereit", make: "~3 Min.", making: "Wird vorbereitet", video: "Video", duet: "Duett", mine: "Auf deiner Liste" },
+    badge: { ready: "Bereit", making: "Wird vorbereitet", video: "Video", duet: "Duett", mine: "Auf deiner Liste" },
     songCount: n => n === 1 ? "1 Song" : `${n} Songs`,
     more: "Mehr zeigen", back: "Alle Listen",
     shelfEmpty: { ready: "Noch nichts fertig. Such einen Song, wir machen ihn bereit.", here: "Hier hat noch niemand einen Song gewählt. Fang du an!" },
     mine: "Meine Songs",
     next: "Du bist als Nächstes dran!", before: n => n === 1 ? "Noch 1 Song davor" : `Noch ${n} Songs davor`, place: "Platz",
     onNow: "Du bist dran! Schnapp dir das Mikro.", now: "jetzt",
-    makingPct: p => `Dein Song wird vorbereitet… ${p} %`, waitingMake: "Dein Song wird als Nächstes vorbereitet.",
     whenReady: "Du bist dran, sobald er fertig ist.", videoTicket: "Läuft als Karaoke-Video.",
     remove: "Entfernen",
     stageOn: (n, s) => [`Auf der Bühne: `, n, ` mit ${s}.`],
@@ -80,6 +78,10 @@ const T = {
   },
 };
 
+Object.assign(T.en, { makingMin: n => `Being prepared: about ${n} min.`, waitingMin: n => `Waiting to be prepared: about ${n} min.`,
+  singReady: "Sing a ready song while you wait", badgeMake: n => `About ${n} min to prepare` });
+Object.assign(T.de, { makingMin: n => `Wird vorbereitet: noch ca. ${n} Min.`, waitingMin: n => `Wartet auf die Vorbereitung: ca. ${n} Min.`,
+  singReady: "Solange einen fertigen Song singen", badgeMake: n => `Ca. ${n} Min. Vorbereitung` });
 Object.assign(T.en, { playingNow: title => `Playing now: ${title}`, singThis: "Sing this next" });
 Object.assign(T.de, { playingNow: title => `Läuft gerade: ${title}`, singThis: "Das als Nächstes singen" });
 Object.assign(T.en, { reconnect: "Connection lost. Retrying… If the address changed, scan the TV again.",
@@ -96,7 +98,6 @@ Object.assign(T.en.err, { bad_request: "Please check your entry and try again.",
 Object.assign(T.de.err, { bad_request: "Bitte die Eingabe prüfen und erneut versuchen.", storage_full: "Songspeicher voll. Einen fertigen Song wählen oder das Personal fragen.",
   busy: "Gerade viele Anfragen. Bitte in ein paar Sekunden erneut versuchen.", guest_required: "Bitte neu laden, um dein Ticket zu verbinden.",
   bad_recovery: "Dieser Code ist ungültig oder abgelaufen.", event_closed: "Songwünsche sind geschlossen. Bitte das Personal fragen." });
-T.en.badge.make = "Needs preparation"; T.de.badge.make = "Noch vorzubereiten";  // not "Wird vorbereitet": that's "making"
 T.de.place = "in der Reihe";
 Object.assign(T.en, { loading: "Loading songs…", removeSure: "Tap again to remove", copy: "Copy code",
   copied: "Copied. Keep it somewhere safe.", copyManual: "Selected: copy it with your phone's menu." });
@@ -107,7 +108,6 @@ T.en.wishText = "Request a song. You can sing once it is ready.";
 T.de.wishText = "Song wünschen. Du kannst singen, sobald er fertig ist.";
 T.en.wished = "Added! Your song is queued for preparation. Watch the screen for your name.";
 T.de.wished = "Eingetragen! Dein Song wartet auf die Vorbereitung. Achte auf deinen Namen am Bildschirm.";
-T.en.waitingMake = "Waiting for preparation."; T.de.waitingMake = "Wartet auf die Vorbereitung.";
 
 const $ = id => document.getElementById(id);
 const store = {
@@ -210,7 +210,7 @@ function songRow(s, q) {
   info.append(title, by);
   if (s.lyric) info.append(el("span", "lyr", `♪ “${s.lyric}”`));
   const badges = el("span", "badges"), status = mine ? "mine" : s.status;
-  badges.append(el("span", `badge ${status}`, t().badge[status]));
+  badges.append(el("span", `badge ${status}`, status === "make" ? t().badgeMake(state?.making_minutes || 6) : t().badge[status]));
   if (s.duo) badges.append(el("span", "badge duet", t().badge.duet));
   b.append(info, badges);
   b.onclick = () => pick(s);
@@ -321,7 +321,7 @@ function renderState() {
   $("meText").textContent = name ? t().singingAs(name) : "";
   $("eventClosed").hidden = state.event?.open !== false;
 
-  const key = JSON.stringify([lang, t().next, np && np.mine && np.id, state.queue.map((e, i) => e.mine && [e.id, i, e.status, e.pct, e.song.title])]);
+  const key = JSON.stringify([lang, t().next, np && np.mine && np.id, state.queue.map((e, i) => e.mine && [e.id, i, e.status, e.pct, e.make_min, e.song.title])]);
   if (key !== renderState.tickets && !$("ticketList").querySelector("[data-armed]")) {
     renderState.tickets = key;
     const tickets = [];
@@ -363,8 +363,13 @@ function ticket(e, count, when, on) {
   song.translate = by.translate = false;
   card.append(song, by, el("p", "when", when));
   if (!on && (e.status === "making" || e.status === "waiting")) {
-    card.append(el("p", "ready", `${e.status === "making" ? t().makingPct(e.pct || 0) : t().waitingMake} ${t().whenReady}`));
+    const n = e.make_min || state?.making_minutes || 6;  // measured on this PC
+    card.append(el("p", "ready", `${e.status === "making" ? t().makingMin(n) : t().waitingMin(n)} ${t().whenReady}`));
     if (e.status === "making") { const bar = el("div", "bar"), fill = el("i"); fill.style.width = `${e.pct || 0}%`; bar.append(fill); card.append(bar); }
+    const go = el("button", "link singReady", t().singReady);
+    go.type = "button";
+    go.onclick = () => { $("q").value = ""; openShelf("ready"); $("songs").scrollIntoView({ block: "start" }); };
+    card.append(go);
   }
   if (!on && e.status === "video") card.append(el("p", "ready", t().videoTicket));
   return card;

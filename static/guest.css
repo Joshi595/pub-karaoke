@@ -58,6 +58,7 @@ header .banner.live .logo { margin: 0; }
 .ticket .ready { margin: 2px 0 0; font-size: .9rem; }
 .ticket .bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 15%, transparent); margin-top: 6px; overflow: hidden; }
 .ticket .bar i { display: block; height: 100%; background: currentColor; }
+.ticket .singReady { color: inherit; padding: 0; font-weight: 700; text-align: left; }  /* on the paper, not in the accent */
 .ticket .remove { position: absolute; right: 10px; top: 8px; background: none; border: 0; color: var(--danger); font-weight: 700; min-height: 44px; padding: 0 8px; }
 .ticket.on { background: var(--accent); color: var(--on-accent); }
 .ticket .remove + .song { padding-right: 84px; }

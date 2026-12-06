@@ -39,7 +39,11 @@ body { font-family: var(--body-font); }
 .lineup ol { margin: 0; padding: 0 0 0 1.2em; font-size: 3.4vh; line-height: 1.5; }
 .lineup li span { opacity: .75; }
 .lineup .free { font-size: 3.4vh; margin: 0; opacity: .85; }
-.lineup .prep { font-size: 3vh; margin: 2vh 0 0; color: var(--accent); }
+.lineup .prep { font-size: 3.2vh; margin: 2vh 0 0; color: var(--accent); }
+.lineup .prep[hidden] { display: none; }
+.lineup .prep p { margin: 0; }
+.lineup .prep .bar { height: 1vh; margin-top: 1vh; background: #ffffff33; border-radius: 1vh; overflow: hidden; }
+.lineup .prep .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
 .lineup .later { opacity: .6; font-size: .8em; }
 /* music between singers: in the line-up panel, so the join code and the names keep their sizes */
 .singalong { margin-top: 2vh; }

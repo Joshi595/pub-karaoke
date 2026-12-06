@@ -3,11 +3,13 @@ import hmac
 import calendar
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
 import shutil
 import socket
+import statistics
 import subprocess
 import threading
 import time
@@ -718,6 +720,39 @@ def create_app(root):
     def progress():
         return int(making.get("pct", 0))  # actual milestones; GPU-based estimates mislead on a CPU
 
+    # How long songs take to make on this PC, newest last: the waits phones and the TV show come from these.
+    times_file = root / "work" / "make-times.json"
+    make_times = read_json(times_file, [])
+    make_times = [t for t in make_times if isinstance(t, dict) and number(0, 86400)(t.get("seconds")) is not None]         if isinstance(make_times, list) else []
+
+    def make_estimate():
+        """Seconds to make one song: the median of the last ten made here, 6 minutes until three have been."""
+        recent = [t["seconds"] for t in make_times[-10:]]
+        return statistics.median(recent) if len(recent) >= 3 else 360
+
+    def end_stage():
+        """The stage the maker was in is over: add its time (holding `lock`)."""
+        now, stage = time.time(), making.get("stage", "starting")
+        stages = making.setdefault("stages", {})
+        stages[stage] = round(stages.get(stage, 0) + now - making.get("stage_at", making.get("started", now)), 1)
+        making["stage_at"] = now
+
+    def make_waits():
+        """Minutes until each wish is made, by wish: what is left of the guest's song being made now, then one measured
+        making time for each song after it, in singing order (the order the maker takes them)."""
+        est, by_wish = make_estimate(), {}
+        guest_job = making.get("started") and not making.get("prefetch") and not making.get("retime")  # a prefetch stops for a guest
+        left = total = max(60, est - (time.time() - making["started"])) if guest_job else 0
+        for e in party.upcoming():
+            w = e.get("wish")
+            if w and w not in by_wish and not party.ready(e) and not e.get("video"):
+                if making.get("wish") == w and guest_job:
+                    by_wish[w] = left
+                else:
+                    total += est
+                    by_wish[w] = total
+        return {w: max(1, math.ceil(s / 60)) for w, s in by_wish.items()}
+
     measured, measuring = [0.0, 0.0, 0.0], threading.Lock()  # when, library GB, free GB
 
     def measure():
@@ -812,6 +847,7 @@ def create_app(root):
             if kind == "STAGE":
                 stage, _, pct = rest.partition(" ")
                 with lock:
+                    end_stage()
                     making.update(stage=stage, pct=int(pct) if pct.isdigit() else 0, since=time.time())
             elif kind in ("SLUG", "FAIL"):
                 return (rest, "") if kind == "SLUG" else (None, rest)
@@ -856,6 +892,13 @@ def create_app(root):
         # the venv's python.exe is a launcher with the real interpreter as its child: end both
         stop_process(p)
 
+    def record_time(seconds, stages=None):
+        """A made song's time on this PC, kept for the next estimate (holding `lock`)."""
+        make_times.append({"at": int(time.time()), "seconds": seconds, "stages": stages or {}})
+        del make_times[:-20]
+        times_file.parent.mkdir(exist_ok=True)
+        write_json(times_file, make_times)
+
     def maker_loop():
         while not stopping.is_set():
             try:
@@ -892,6 +935,8 @@ def create_app(root):
         with lock:
             interrupted = making.get("interrupted")
             elapsed = round(time.time() - making.get("started", time.time()), 1)
+            end_stage()
+            stages = making.get("stages", {})
             making.clear()
             if interrupted:
                 return print(f"Paused {wish!r}: a guest's song goes first", flush=True)
@@ -899,6 +944,8 @@ def create_app(root):
                 return print(f"Re-timed: {job['retime']}" if slug else f"Couldn't re-time {job['retime']}: {why}", flush=True)
             if slug in songs:
                 worker_status.update(last_error="", last_finished=time.time())
+                if not job.get("retime"):
+                    record_time(elapsed, stages)
                 print(f"Prepared in {elapsed}s", flush=True)
                 party.made(wish, slug)
                 return print(f"Ready: {slug}", flush=True)
@@ -1350,7 +1397,11 @@ def create_app(root):
         with lock:
             if party.synctest and time.monotonic() > synctest_until[0]:
                 party.synctest = False
-            queue = [view(e, device) for e in party.upcoming()]
+            waits, upcoming = make_waits(), party.upcoming()
+            queue = [view(e, device) for e in upcoming]
+            for v, e in zip(queue, upcoming):
+                if v["status"] in ("making", "waiting"):
+                    v["make_min"] = waits.get(e.get("wish"), math.ceil(make_estimate() / 60))
             if staff_token_ok():  # staff see how many songs each phone has waiting; guests never learn who shares one
                 for v in queue:
                     e = party._find(v["id"])
@@ -1364,6 +1415,7 @@ def create_app(root):
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],
                            songs_per_singer=settings["songs_per_singer"], nudge=party.nudge, synctest=party.synctest,
                            display={**DEFAULT_DISPLAY, **settings.get("display", {})}, maker={**making, "pct": progress()} if making else {},
+                           making_minutes=math.ceil(make_estimate() / 60),
                            idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb")})

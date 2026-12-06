@@ -385,7 +385,11 @@ ${w.password}` : w.name; }
   $("prep").hidden = !none;
   // German: "Hans' Song", "Annas Song"
   const deOf = /[sßxz]$/i.test(head?.name || "") ? `${head?.name}'` : `${head?.name}s`;
-  if (none) $("prep").textContent = `Getting ${head.name}'s song ready… ${head.pct || 0}% / ${deOf} Song wird vorbereitet… ${head.pct || 0} %`;
+  if (none) {  // the wait is measured on this PC
+    const n = head.make_min || state.making_minutes || 6, en = n === 1 ? "1 minute" : `${n} minutes`, de = n === 1 ? "1 Minute" : `${n} Minuten`;
+    $("prepText").textContent = `${head.name}'s song is being made: about ${en} / ${deOf} Song wird gemacht: noch etwa ${de}`;
+    $("prepBar").style.width = `${head.status === "making" ? head.pct || 0 : 0}%`;
+  }
 }
 function renderBar() {
   if (!current) return;

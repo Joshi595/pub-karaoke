@@ -348,3 +348,26 @@ def test_a_guest_can_sing_the_song_that_is_playing_between_singers(browser, stag
         assert [(e["name"], e["song_id"]) for e in web.config["party"].queue] == [("Mia", "test-track")]
         assert not errors
     finally: ctx.close()
+
+
+def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
+    web, local, public = stage
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    party = web.config["party"]
+    party.can_make = True                                                # a song maker, idle for the test
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    tv = browser.new_page(viewport={"width": 1366, "height": 768})
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        wait_js(p, "guestToken && state")
+        token = p.evaluate("guestToken")
+        r = ctx.request.post(public + "/api/wish", headers={"X-Guest-Token": token}, data={"name": "Mia", "text": "Some - Song"})
+        assert r.ok
+        wait_js(p, "document.querySelector('#ticketList .ready')?.textContent.includes('about 6 min')")
+        p.locator("#ticketList .singReady").click()
+        wait_js(p, "view.kind === 'shelf' && view.shelf === 'ready'")
+        tv.goto(local + "/tv")
+        wait_js(tv, "document.getElementById('prep').textContent.includes(\"Mia's song is being made: about 6 minutes\")")
+        assert not errors
+    finally: ctx.close(); tv.close()

@@ -1219,3 +1219,76 @@ def test_staff_see_when_the_tv_cannot_make_a_sound_yet(client):
     assert client.get("/api/admin/health", headers=PIN).json["tv"]["sound"] is False
     client.get("/api/state", headers={**tv, "X-Sound": "on"})
     assert client.get("/api/admin/health", headers=PIN).json["tv"]["sound"] is True
+
+
+# ---------------------------------------------------------------- an honest wait while a song is made (R1.5)
+
+TIMED_MAKER = r'''
+import json, pathlib, re, sys, time
+for line in sys.stdin:
+    slug = re.sub(r"[^a-z0-9]+", "-", line.strip().lower()).strip("-")
+    for stage, pct in (("download", 10), ("separate", 40), ("timing", 80)):
+        print(f"STAGE {stage} {pct}", flush=True)
+        time.sleep(0.3)
+    folder = pathlib.Path("library") / slug
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "song.json").write_text(json.dumps({"artist": "Good", "title": "Song"}))
+    (folder / "lyrics.json").write_text("[]")
+    for stem in ("instrumental.m4a", "vocals.m4a"):
+        (folder / stem).write_bytes(b"fixture audio")
+    print("SLUG " + slug, flush=True)
+'''
+
+
+def test_each_made_song_records_how_long_each_stage_took(tmp_path, monkeypatch):
+    import subprocess, sys, time as clock
+    import app
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))
+    (tmp_path / "make_songs.py").write_text(TIMED_MAKER)
+    maker = tmp_path / app.MAKER_PY
+    maker.parent.mkdir(parents=True)
+    maker.write_text("")
+    real = subprocess.Popen
+    monkeypatch.setattr(app.subprocess, "Popen", lambda args, **kw: real(
+        [sys.executable, *args[1:]] if str(args[0]) == str(maker) else args, **kw))
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    web = app.create_app(tmp_path)
+    c = web.test_client()
+    assert c.get("/api/state").json["making_minutes"] == 6                   # nothing measured yet on this PC
+    assert c.post("/api/wish", json={"text": "Good - Song", "name": "Anna", "device": "a"}).status_code == 200
+    deadline = clock.time() + 20
+    while clock.time() < deadline and c.get("/api/state").json["queue"][0]["status"] != "ready":
+        clock.sleep(0.2)
+    times = json.loads((tmp_path / "work" / "make-times.json").read_text(encoding="utf-8"))
+    assert len(times) == 1 and 0.8 <= times[0]["seconds"] < 10
+    assert {k: v >= 0.25 for k, v in times[0]["stages"].items() if k != "starting"} == {"download": True, "separate": True, "timing": True}
+    web.config["shutdown"]()
+
+
+def test_the_wait_for_a_song_follows_the_measured_making_times(tmp_path, monkeypatch):
+    import app
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))
+    (tmp_path / "work").mkdir()
+    seconds = [600, 600, 240, 300, 180, 200]
+    (tmp_path / "work" / "make-times.json").write_text(json.dumps([{"at": 1, "seconds": s, "stages": {}} for s in seconds] + ["junk"]))
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    web = app.create_app(tmp_path)
+    web.config["party"].can_make = True                                      # a song maker, idle for the test
+    c = web.test_client()
+    st = c.get("/api/state").json
+    assert st["making_minutes"] == 5                                         # median of 600 600 240 300 180 200 = 270 s
+    for name, wish in (("Anna", "Some - Song"), ("Ben", "Other - Song"), ("Cara", "Some - Song")):
+        assert c.post("/api/wish", json={"text": wish, "name": name, "device": name}).status_code == 200
+    queue = c.get("/api/state").json["queue"]
+    assert [(e["name"], e["status"], e["make_min"]) for e in queue] == [("Anna", "waiting", 5), ("Ben", "waiting", 9), ("Cara", "waiting", 5)]
+    assert all(isinstance(e["make_min"], int) for e in queue)
+    web.config["shutdown"]()
+
+
+def test_two_measured_songs_are_not_enough_for_an_estimate(tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999"}))
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "make-times.json").write_text(json.dumps([{"seconds": 60}, {"seconds": 60}]))
+    web = create_app(tmp_path)
+    assert web.test_client().get("/api/state").json["making_minutes"] == 6
+    web.config["shutdown"]()

@@ -46,17 +46,18 @@
     <div class="alerts" id="alerts" aria-live="polite" hidden><ul></ul></div>
 
     <section class="col stage" aria-labelledby="stageTitle">
-      <div class="stagehead"><h2 id="stageTitle" data-t="onStage"></h2><span class="phase" id="phase" hidden></span></div>
+      <div class="stagehead"><h2 id="stageTitle" data-t="onStage"></h2><span class="phase" id="phase" role="status" hidden></span></div>
       <div aria-live="polite">
         <p class="who" id="who"></p>
         <p class="what" id="what"></p>
       </div>
+      <p class="pausednote" id="pausedNote" role="status" hidden></p>
       <div class="playhead" id="playhead" hidden>
         <progress class="meter" id="songProgress" data-tl="progressLabel"></progress><span id="timeLeft"></span>
       </div>
       <div class="buttons">
-        <button type="button" class="btn" id="skip" data-t="skip"></button>
-        <button type="button" class="btn" id="restart" data-t="restart"></button>
+        <button type="button" class="btn quiet" id="skip" data-t="skip"></button>
+        <button type="button" class="btn quiet" id="restart" data-t="restart"></button>
         <button type="button" class="btn" id="pause"></button>
         <button type="button" class="btn" id="defer" data-t="comeBack"></button>
       </div>
@@ -64,6 +65,7 @@
         <p id="askText"></p>
         <div class="buttons"><button type="button" class="btn main" id="askYes"></button><button type="button" class="btn" id="askNo" data-t="cancel"></button></div>
       </div>
+      <details class="sound" id="soundBox"><summary data-t="soundLyrics"></summary>
       <div class="slider">
         <label for="help" data-t="help"></label><output id="helpOut" for="help"></output>
         <input id="help" type="range" min="0" max="100" step="5">
@@ -76,25 +78,27 @@
       <div class="nudge" role="group" aria-labelledby="nudgeLabel">
         <span id="nudgeLabel" data-t="lyricsTiming"></span><output id="nudgeOut"></output>
         <div class="buttons">
-          <button type="button" class="btn" id="earlier" data-t="earlier"></button>
-          <button type="button" class="btn" id="later" data-t="later"></button>
-          <button type="button" class="btn" id="asMade" data-t="asMade"></button>
+          <button type="button" class="btn quiet" id="earlier" data-t="earlier"></button>
+          <button type="button" class="btn quiet" id="later" data-t="later"></button>
+          <button type="button" class="btn quiet" id="asMade" data-t="asMade"></button>
         </div>
         <small data-t="nudgeNote"></small>
       </div>
+      </details>
     </section>
 
     <section class="col order" aria-labelledby="nextTitle">
       <div class="orderhead"><h2 id="nextTitle"></h2><button type="button" class="btn" id="addOpen" data-t="addSinger"></button></div>
       <ol class="queue" id="queue"></ol>
+      <div class="undo" id="undo" role="status"><span id="undoText"></span> <button type="button" class="btn" id="undoBtn" data-t="undo" hidden></button></div>
     </section>
 
     <section class="col night" aria-labelledby="eventTitle">
       <h2 id="eventTitle" data-t="eventTitle"></h2>
       <p id="eventStatus" role="status"></p>
       <div class="buttons">
-        <button class="btn" type="button" id="eventToggle"></button>
-        <button class="btn" type="button" id="newEvent" data-t="newEvent"></button>
+        <button class="btn quiet" type="button" id="eventToggle"></button>
+        <button class="btn quiet" type="button" id="newEvent" data-t="newEvent"></button>
       </div>
       <section class="making" id="makingTonight" aria-labelledby="makingTitle" hidden>
         <h3 id="makingTitle" data-t="makingTitle"></h3>
@@ -109,7 +113,7 @@
           <input id="idleVol" type="range" min="10" max="100" step="5">
         </div>
         <label class="check"><input type="checkbox" data-key="idle_lyrics" data-top="1"><span data-t="idleLyrics"></span></label>
-        <div class="buttons"><button type="button" class="btn" id="idleNext" data-t="idleNext"></button></div>
+        <div class="buttons"><button type="button" class="btn quiet" id="idleNext" data-t="idleNext"></button></div>
       </fieldset>
       <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
         <p class="sub" id="nightNote"></p>
@@ -272,7 +276,6 @@
   <div class="buttons"><button type="button" class="btn" id="keysClose" data-t="close"></button></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div class="undo" id="undo" role="status"><span id="undoText"></span> <button type="button" class="btn" id="undoBtn" data-t="undo" hidden></button></div>
 <div class="rowmenu" id="rowMenu" popover role="group" aria-labelledby="rowMenuTitle"><p id="rowMenuTitle"></p><div id="rowMenuItems"></div></div>
 
 <script src="/static/admin.js"></script>

@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 const local = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 let lang = [local("lang"), (navigator.language || "").slice(0, 2)].find(l => l in WORDS.names) || "en";  // staff pick from every language
-let offlineSince = 0, health = null;  // offlineSince: when the PC last answered, while it doesn't
+let offlineSince = 0, health = null, pausedAt = 0;  // offlineSince: when the PC last answered, while it doesn't
 let staff = store("staff") || "", state = null, dragging = { help: false, vol: false, delay: false, idle: false };
 const t = () => voiced(WORDS.for("staff", lang), lang);  // the title in tonight's voice, when the theme is everywhere (look.js)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -144,17 +144,25 @@ function render() {
   $("newEvent").disabled = !!np;
   setText($("who"), np ? np.name : t().nobody); setText($("miniWho"), $("who").textContent);
   setText($("what"), np ? `${np.title}, ${np.artist}` : t().idle);
-  $("miniWhat").textContent = np ? np.title : "";
+  const deck = state.queue[0];  // on a phone the mini bar says who is next as well
+  $("miniWhat").textContent = [np?.title, deck && t().miniNext(deck.name)].filter(Boolean).join(" · ");
+  // a pause is a silent room: the whole stage says so, and Resume is the one thing to press
+  pausedAt = state.paused ? pausedAt || Date.now() : 0;
+  document.querySelector(".col.stage").classList.toggle("paused", !!state.paused);
+  $("pausedNote").hidden = !state.paused;
+  setText($("pausedNote"), state.paused ? t().pausedNote(clock(pausedAt)) : "");
+  $("pause").classList.toggle("main", !!state.paused || (!!np && np.phase !== "callup"));
+  $("defer").classList.toggle("main", !state.paused && np?.phase === "callup");  // at the call-up: is the singer here?
   $("skip").disabled = $("restart").disabled = $("defer").disabled = !np;
   if (asking && asking.id !== np?.id) unask();  // the song changed while staff were asked: the question was about the last one
   $("pause").textContent = state.paused ? t().resume : t().pause;
   $("pause").disabled = !np && !state.paused;  // nothing on stage to pause, but a pause can always be lifted
-  const tv = (state.alerts || []).find(a => a.kind === "tv_off" || a.kind === "tv_silent");  // what the room sees, not what the PC hopes
-  const phase = np && (tv ? [tv.kind === "tv_off" ? "bad" : "warn", tv.kind === "tv_off" ? t().chipTvOff : t().chipTvSilent]
-    : { callup: ["call", t().phaseCallup], singing: ["ok", t().phaseSinging], paused: ["warn", t().phasePaused], video: ["ok", t().phaseVideo] }[np.phase]);
+  // the phase only: the TV is said once, in the bar and in the alert with its fix
+  const phase = np && { callup: ["call", t().phaseCallup], singing: ["ok", t().phaseSinging], paused: ["warn", t().phasePaused], video: ["ok", t().phaseVideo] }[np.phase];
   $("phase").hidden = !phase;
-  if (phase) { $("phase").dataset.state = phase[0]; $("phase").textContent = phase[1]; }
-  const length = np?.duration, at = np?.elapsed, sung = typeof length === "number" && typeof at === "number";
+  if (phase) { $("phase").dataset.state = phase[0]; setText($("phase"), phase[1]); }
+  const tvOff = (state.alerts || []).some(a => a.kind === "tv_off");  // no TV plays it: no time left that never moves
+  const length = np?.duration, at = np?.elapsed, sung = typeof length === "number" && typeof at === "number" && !tvOff;
   $("playhead").hidden = !sung;
   if (sung) {
     $("songProgress").max = length; $("songProgress").value = Math.min(at, length);
@@ -376,7 +384,10 @@ $("addForm").onsubmit = async ev => {
     if (code === "no_lyrics") { addVideo = true; $("addGo").textContent = t().addAsVideo; }  // the same song again, as a video
   });
   if (!done) return;
-  $("addDialog").close(); toast(t().added(name), true);
+  $("addDialog").close();
+  const place = () => state.queue.findIndex(e => e.id === done.id) + 1;  // the fair order put them somewhere: say where
+  for (let i = 0; i < 20 && done.id && !place(); i++) await new Promise(r => setTimeout(r, 150));
+  toast(place() ? t().addedAt(name, place()) : t().added(name), true);
 };
 
 // Keyboard, for the laptop by the TV: only while no text field has the focus, and never over a dialog.
@@ -405,6 +416,9 @@ document.addEventListener("keydown", e => {
   else showKeys();
 });
 
+const soundWide = matchMedia("(min-width: 700px)");
+const openSound = () => { if (soundWide.matches) $("soundBox").open = true; };
+soundWide.addEventListener("change", openSound); openSound();
 // Undo: 30 s after a change to the line (the PC keeps it 60 s), held while the pointer or the focus is on it. After a
 // change made from the keyboard the focus goes to it, so it is one key away, as U is.
 let byKey = false, focusByKey = false;  // focusByKey: the focus got where it is from the keyboard, not a click
@@ -462,6 +476,7 @@ function renderChips() {
   if (!state) return;
   const kinds = new Set((state.alerts || []).map(a => a.kind)), m = state.maker || {}, h = health || {};
   const chips = [
+    state.paused ? ["warn", t().phasePaused] : null,  // seen from any tab
     kinds.has("tv_off") ? ["bad", t().chipTvOff] : kinds.has("tv_silent") ? ["warn", t().chipTvSilent] : ["ok", t().chipTvOn],
     h.worker && !h.worker.available ? ["warn", t().chipNoMaker] : kinds.has("maker_error") ? ["bad", t().makerProblem]
       : m.wish ? ["ok", t().chipMaking(m.pct || 0)] : ["ok", t().chipMakerIdle],
@@ -530,6 +545,12 @@ async function poll() {
     offlineSince = offlineSince || poll.lastOk || Date.now();
     setText($("connection"), t().offlineSince(clock(offlineSince)));
     $("connection").hidden = false; document.body.classList.add("offline");
+    // nothing the PC said before still stands: no "TV on", no phase, no time left
+    if ($("chips").dataset.key !== "offline") {
+      const li = el("li", null, t().chipOffline); li.dataset.state = "off";
+      $("chips").dataset.key = "offline"; $("chips").replaceChildren(li);
+    }
+    $("phase").hidden = $("playhead").hidden = true;
   }
   finally { poll.active = false; }
   if (staff && Date.now() - (poll.healthAt || 0) > 10000) {

@@ -32,6 +32,11 @@ small { font-size: var(--text-caption); }
 .chips li::before, .phase::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
 .chips li[data-state="warn"]::before, .phase[data-state="warn"]::before { background: var(--warn); }
 .phase[data-state="call"]::before { background: var(--accent); }
+.chips li[data-state="off"]::before { background: var(--muted); }
+/* paused: the room is silent, and the stage says so until someone resumes */
+.col.stage.paused { box-shadow: inset 0 0 0 3px var(--warn); }
+.pausednote { margin: 0 0 var(--space-md); color: var(--warn); font-weight: 700; }
+.sound > summary { display: flex; align-items: center; min-height: var(--control-min); margin-top: var(--space-md); font-weight: 700; cursor: pointer; }
 .playhead { display: flex; align-items: center; gap: var(--space-sm); margin: 0 0 var(--space-md); font-variant-numeric: tabular-nums; }
 .playhead .meter { flex: 1; width: auto; }
 .playhead span { color: var(--muted); white-space: nowrap; }
@@ -71,6 +76,7 @@ small { font-size: var(--text-caption); }
 .btn { flex: 1; min-height: var(--control); padding: 0 var(--space-md); border-radius: var(--radius-pill); border: 2px solid var(--accent); background: none;
   color: var(--accent-text); font-weight: 700; font-size: var(--text-label); transition: background var(--quick) var(--ease), filter var(--quick) var(--ease); }
 .btn.main { background: var(--accent); color: var(--on-accent); }
+.btn.quiet { border-color: var(--edge); color: var(--fg); }  /* needed, but never the thing the eye goes to */
 .btn.armed { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 .btn:disabled { opacity: .4; cursor: default; }
 a.btn { display: grid; place-content: center; text-decoration: none; }
@@ -101,6 +107,10 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .queue li { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto auto; align-items: baseline; gap: var(--space-xxs) var(--space-sm);
   padding: var(--space-sm) 0; border-bottom: 1px solid var(--line); }
 .queue li:last-child { border-bottom: 0; }
+/* on deck: the singer staff send to the mic next */
+.queue li:first-child:not(.empty) { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: var(--radius-control);
+  padding-inline: var(--space-xs); border-bottom-color: transparent; }
+.queue li:first-child:not(.empty) .name { font-size: var(--text-body-large); }
 .queue .place { color: var(--muted); font-weight: 700; font-size: var(--text-body-large); grid-row: span 2; font-variant-numeric: tabular-nums; }
 .queue .st, .queue .wait { font-size: var(--text-label); color: var(--muted); white-space: nowrap; text-align: end; }
 .queue .st[data-status="ready"] { color: var(--ok); }
@@ -153,6 +163,7 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .renamer .btn { flex: none; }
 .undo { position: fixed; z-index: 6; left: 0; right: 0; margin-inline: auto; width: fit-content; bottom: var(--space-lg); transform: translateY(var(--space-xs)); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: var(--space-sm);
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-md); border-radius: var(--radius-pill); background: var(--paper); color: var(--on-paper);
+  border: 1px solid var(--edge); box-shadow: var(--shadow-overlay);
   font-weight: 700; transition: transform var(--quick) var(--ease), opacity var(--quick) var(--ease); max-width: calc(100vw - 2 * var(--space-md)); }
 .undo.show { transform: none; opacity: 1; pointer-events: auto; }  /* faded, not gone: its words are still read out */
 .undo .btn { flex: none; min-height: var(--control-min); border-color: var(--on-paper); color: var(--on-paper); }
@@ -174,11 +185,10 @@ fieldset.music .buttons { margin-top: var(--space-xs); }
 
 /* things that need someone tonight: in words, above the night's work */
 .alerts ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
-.alerts li { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); border: 1px solid var(--line); border-left: 6px solid var(--warn);
-  font-weight: 700; background: var(--surface); }
+.alerts li { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); border: 2px solid var(--warn); font-weight: 700; background: var(--surface); }
 .alerts .btn { display: block; flex: none; min-height: var(--control-min); margin-top: var(--space-xs); width: 100%; }
 .alerts .fix { display: block; font-weight: 400; }
-.alerts li.bad { background: var(--paper-bad); color: var(--on-paper); border: 0; border-left: 6px solid var(--danger); }
+.alerts li.bad { background: var(--paper-bad); color: var(--on-paper); border-color: var(--danger); }
 .alerts li.bad .btn { border-color: var(--on-paper); color: var(--on-paper); }
 
 /* Songs and Setup: groups of settings, side by side on a laptop */
@@ -258,8 +268,14 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 700; font
   background: var(--surface); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini span { color: var(--muted); }
 
+/* where there is room: the Undo bar sits at the foot of the running order, never over it; Sound and lyrics stay open */
+@media (min-width: 700px) {
+  .undo { position: sticky; bottom: 0; left: auto; right: auto; width: auto; max-width: none; margin: var(--space-sm) 0 0; border-radius: var(--radius-control); transform: none; }
+  .sound > summary { display: none; }
+}
 /* a laptop: three columns, each scrolling on its own, and no page scroll */
 @media (min-width: 1024px) {
+  .toast { left: var(--space-lg); right: auto; width: min(28rem, 26vw); margin: 0; }  /* over the stage column, not the running order */
   body:has(#panel:not([hidden]) #panel-tonight:not([hidden])) { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
   body:has(#panel-tonight:not([hidden])) #panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .tonight { flex: 1; min-height: 0; grid-template-columns: minmax(300px, 1fr) minmax(380px, 1.5fr) minmax(300px, 1fr);

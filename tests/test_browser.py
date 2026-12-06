@@ -568,7 +568,8 @@ def test_staff_see_the_tv_maker_and_disk_and_what_to_do(browser, stage):
         web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
         with web.config["lock"]: web.config["party"].next()          # on stage, with no TV page showing it
         wait_js(staff, "state.now_playing?.name === 'Anna'")
-        assert staff.locator("#phase").inner_text() == "No TV"  # not "Singing" while no TV is showing it
+        assert staff.locator("#phase").inner_text() != "No TV"   # the TV is said once, in the bar and the alert
+        assert staff.locator("#playhead").is_hidden()                  # and no time left frozen where no TV plays it
         staff.get_by_role("tab", name="Songs").click()
         staff.get_by_text("This PC has no song maker: only Ready songs and karaoke videos play.").wait_for()
         assert staff.locator("#makeAhead").is_hidden() and not errors
@@ -1370,3 +1371,62 @@ def test_sung_words_are_the_brightest_and_read_over_every_backdrop(browser, stag
                 problems.append((name, {k: round(v, 2) for k, v in got.items()}))
         assert problems == [] and not errors, problems
     finally: tv.close(); blank.close()
+
+
+def test_the_desk_shows_a_pause_the_next_singer_and_one_thing_to_press(browser, stage):
+    web, _, public = stage
+    tv, head = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=head); web.config["settings"]["upnext_seconds"] = 15
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        tv.post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        anna = tv.post("/api/next", json={}, headers=head).json["entry"]
+        wait_js(staff, "state?.now_playing?.phase === 'callup'")
+        assert staff.locator("#defer").evaluate("b => b.classList.contains('main')")   # at the call-up: is she here?
+        tv.get("/api/state", headers={**head, "X-Playhead": f"0.5 {anna['id']}"})
+        wait_js(staff, "state.now_playing.phase === 'singing'")
+        assert staff.locator("#pause").evaluate("b => b.classList.contains('main')") and not staff.locator("#defer").evaluate("b => b.classList.contains('main')")
+        assert staff.locator("#skip").evaluate("b => b.classList.contains('quiet')")    # skipping is never the loudest
+        first, second = staff.evaluate("[...document.querySelectorAll('#queue li')].slice(0, 2).map(li => getComputedStyle(li).backgroundColor)")
+        assert first != second                                                          # Ben, on deck, stands out
+        staff.get_by_role("button", name="Pause").click()
+        wait_js(staff, "state.paused === true")
+        assert staff.locator("#pausedNote").inner_text().startswith("Paused since")     # a forgotten pause is a silent room
+        assert staff.locator("#pause").inner_text() == "Resume" and staff.locator("#pause").evaluate("b => b.classList.contains('main')")
+        assert "Paused" in staff.locator("#chips").inner_text()                         # in the bar too, from any tab
+        staff.get_by_role("button", name="Resume").click()
+        wait_js(staff, "state.paused === false")
+        assert staff.locator("#pausedNote").is_hidden()
+        staff.locator("#queue .more").last.click(); staff.get_by_role("button", name="Move up").click()
+        staff.get_by_text("Cara moved.").wait_for()
+        assert staff.locator("#undo").evaluate("u => !!u.closest('.col.order')")           # the Undo bar in the line, not over it
+        staff.route("**/api/state*", lambda r: r.abort())
+        wait_js(staff, "document.body.classList.contains('offline')", 15000)
+        assert "PC not answering" in staff.locator("#chips").inner_text() and "TV on" not in staff.locator("#chips").inner_text()
+        assert not errors
+    finally: staff.close()
+
+
+def test_the_desk_says_where_a_new_singer_landed_and_keeps_the_line_in_sight_on_a_phone(browser, stage):
+    web, _, public = stage
+    for name, device in (("Anna", "d1"), ("Ben", "d2")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null")
+        staff.get_by_role("button", name="Add a singer").click()
+        staff.locator("#addName").fill("Dora"); staff.locator("#addSearch").fill("track")
+        staff.locator("#addResults input").first.wait_for(); staff.locator("#addGo").click()
+        staff.get_by_text("Dora is number 3 in the line.").wait_for()                     # where she landed, for her answer
+    finally: staff.close()
+    phone = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        phone.goto(public + "/admin?lang=en"); phone.locator("#pin").fill("999999"); phone.keyboard.press("Enter")
+        wait_js(phone, "state !== null")
+        assert phone.evaluate("document.getElementById('soundBox').open") is False        # sound and lyrics folded away
+        assert phone.locator("#nextTitle").bounding_box()["y"] < 844                     # the line starts on the first screen
+    finally: phone.close()

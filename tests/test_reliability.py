@@ -603,3 +603,20 @@ def test_staff_see_when_the_tv_link_has_stopped(tmp_path, monkeypatch):
     web.config["tv_link"] = lambda: False
     assert health() is False
     web.config["shutdown"]()
+
+
+@pytest.mark.parametrize("preset", ["empty", "busy", "closed", "paused", "failed-song", "long-names", "making"])
+def test_the_demo_venue_builds_every_preset(tmp_path, monkeypatch, preset):
+    sys.path.insert(0, str(Path(__file__).parent))
+    import demo_venue
+    monkeypatch.setattr(demo_venue, "tone", lambda path, seconds: path.write_bytes(b"audio fixture"))
+    monkeypatch.setattr(app.subprocess, "Popen", app.subprocess.Popen)  # the "making" preset swaps it; undone after
+    web = demo_venue.build(tmp_path, preset)
+    try:
+        st = web.test_client().get("/api/state").json
+        assert st["event"]["open"] is (preset != "closed") and st["paused"] is (preset == "paused")
+        assert bool(st["now_playing"]) is (preset in ("busy", "paused", "failed-song", "long-names"))
+        assert (len(st["queue"]) > 0) is (preset not in ("empty", "closed"))
+        assert web.test_client().get("/api/admin/health", headers={"X-Pin": demo_venue.PIN}).status_code == 200
+    finally:
+        web.config["shutdown"]()

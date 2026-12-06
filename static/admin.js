@@ -83,7 +83,7 @@ addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 let whoInSight = true;
 const bar = document.querySelector(".bar");
 new ResizeObserver(() => document.documentElement.style.setProperty("--bar-height", `${bar.offsetHeight}px`)).observe(bar);
-new IntersectionObserver(([e]) => { whoInSight = e.isIntersecting; showMini(); }, { rootMargin: "-80px 0px 0px 0px" }).observe($("who"));
+new IntersectionObserver(([e]) => { whoInSight = e.isIntersecting; showMini(); }).observe($("who"));  // the mini bar shows only on phones, where the bar scrolls away
 function showMini() { $("mini").hidden = whoInSight || tab !== "tonight" || $("panel").hidden; }
 
 function debounce(fn, ms) { let h; return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); }; }
@@ -183,7 +183,7 @@ function render() {
   $("nightBox").hidden = !power.here;  // never over the internet link: nobody there sees the PC go off
   $("nightNote").textContent = t().nightNote(power.off);
   $("nightHours").hidden = !!night; $("nightCancel").hidden = !night;
-  document.querySelectorAll("#nightHours button").forEach(b => { if (!b.dataset.armed) b.textContent = t().nightHours(+b.dataset.hours); });
+  document.querySelectorAll("#nightHours button").forEach(b => { if (!b.dataset.armed) b.textContent = t().nightHours(+b.dataset.hours, power.off); });
   const until = night && new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(new Date(Date.now() + night.until_in * 1000));
   $("nightStatus").textContent = !night ? "" : night.off_in != null ? t().nightOff(night.off_in) : t().nightMaking(night.made, until);
   document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-key]").forEach(el => {
@@ -313,7 +313,7 @@ $("rowMenu").addEventListener("toggle", ev => {
 });
 function renameIn(e) {
   const form = el("form", "renamer"), input = el("input"), save = el("button", "btn main", t().save);
-  input.value = e.name; input.maxLength = 40; input.setAttribute("aria-label", t().newName); input.autocomplete = "off";
+  input.value = e.name; input.maxLength = 24; input.setAttribute("aria-label", t().newName); input.autocomplete = "off";
   form.onsubmit = async ev => { ev.preventDefault(); if (await admin("rename", { id: e.id, name: input.value })) $("rowMenu").hidePopover(); };
   form.append(input, save);
   $("rowMenuItems").replaceChildren(form); input.select();
@@ -351,10 +351,13 @@ const findSongs = debounce(async q => {
     row.append(input, title, el("small", null, note));
     return row;
   };
-  const rows = (got?.songs || []).slice(0, 8).map(s => option(`c:${s.id}`, `${s.title}, ${s.artist}`, word(s), s.status === "video"));
+  const cost = s => ({ ready: 0, video: 1, making: 2 }[s.status] ?? 3);  // Ready first: Enter adds a song that plays on their turn
+  const rows = (got?.songs || []).slice(0, 8).sort((a, b) => cost(a) - cost(b))
+    .map(s => option(`c:${s.id}`, `${s.title}, ${s.artist}`, word(s), s.status === "video"));
   if (text) rows.push(option(`w:${text}`, t().askFor(text), "", false));
   $("addResults").replaceChildren(el("legend", null, t().songsFound), ...rows);
   $("addResults").hidden = !rows.length;
+  $("addError").textContent = "";  // "pick a song" from before the songs came is no longer true
   const first = $("addResults").querySelector("input");
   if (first) first.checked = true;
 }, 250);
@@ -440,10 +443,15 @@ function renderAlerts() {
   $("alerts").dataset.key = key;
   $("alerts").firstElementChild.replaceChildren(...list.map(a => {
     const failed = a.kind === "failed", li = el("li", `alert ${BAD.has(a.kind) ? "bad" : ""}`);
-    li.append(failed ? t().failedSong(a.name, a.title) : `${say[a.kind] || a.kind}${a.text ? `: ${a.text}` : ""}`);
+    li.append(failed ? t().failedSong(a.name, a.title, /youtube/i.test(a.why || "")) : `${say[a.kind] || a.kind}${a.text ? `: ${a.text}` : ""}`);
     if (fix[a.kind]) li.append(" ", el("span", "fix", fix[a.kind]));
     const [label, onclick] = failed ? [t().putBack, () => admin("restore", { id: a.id })] : act[a.kind] || [];
     if (label) { const b = el("button", "btn", label); b.type = "button"; b.onclick = onclick; li.append(b); }
+    if (failed) {  // or another song for them: the add dialog with their name in
+      const b = el("button", "btn", t().pickAnother(a.name)); b.type = "button";
+      b.onclick = () => { $("addOpen").click(); $("addName").value = a.name; $("addSearch").focus(); };
+      li.append(b);
+    }
     return li;
   }));
   $("alerts").hidden = !list.length;
@@ -608,6 +616,7 @@ function renderCare() {
   }), t().noneMatch);
   $("libraryPages").textContent = t().pageOf(songs.page, songs.pages, songs.total);
   $("prevPage").disabled = songs.page <= 1; $("nextPage").disabled = songs.page >= songs.pages;
+  $("prevPage").hidden = $("nextPage").hidden = songs.pages <= 1;
   setList($("failedList"), care.failed, care.failed.map(s =>
     careRow(`${s.artist} - ${s.title}`, t().why[s.why] || s.why, [careButton(t().retry, () => after(admin("retry", { id: s.id })), `${s.artist} - ${s.title}`)])
   ), t().none);
@@ -681,7 +690,7 @@ function ask(opener, text, yes, route) {
   if (!np) return;
   asking = { id: np.id, opener, route };
   $("askText").textContent = text(np.name, np.deferred); $("askYes").textContent = yes;  // deferred: this is their second time
-  $("ask").hidden = false; $("askYes").focus();
+  $("ask").hidden = false; $("askYes").focus({ preventScroll: true }); $("ask").scrollIntoView({ block: "nearest" });
 }
 function unask(back) {
   if (back && asking) asking.opener.focus();
@@ -715,14 +724,16 @@ const sendIdleVol = debounce(v => saveSetting("idle_volume", v / 100, true).fina
 $("idleVol").oninput = e => { dragging.idle = true; $("idleVolOut").textContent = `${e.target.value}%`; sendIdleVol(+e.target.value); };
 $("idleNext").onclick = () => admin("filler", { action: "next" });
 $("wifiName").onchange = e => saveSetting("wifi_name", e.target.value.trim(), true);
-$("wifiPass").onchange = e => {  // typed once and saved; the staff page never gets it back
-  const v = e.target.value;
-  if (!v) return;
-  saveSetting("wifi_password", v, true).then(ok => { if (ok) { e.target.value = ""; if (v.length < 8) toast(t().wifiShort); } });
+$("wifiShow").onchange = e => { $("wifiPass").type = e.target.checked ? "text" : "password"; };
+$("wifiSave").onclick = () => {  // typed, checked with Show, then saved; the staff page never gets it back
+  const v = $("wifiPass").value;
+  if (!v) return $("wifiPass").focus();
+  saveSetting("wifi_password", v, true).then(ok => { if (ok) { $("wifiPass").value = ""; toast(v.length < 8 ? t().wifiShort : t().wifiSaved, v.length >= 8); } });
 };
 $("wifiOpen").onclick = () => confirmTap($("wifiOpen"), t().removeSure, () => saveSetting("wifi_password", "", true));
 document.querySelectorAll("#nightHours button").forEach(b => b.onclick = () =>
-  confirmTap(b, t().nightSure, () => admin("goodnight", { action: "start", hours: +b.dataset.hours })));
+  confirmTap(b, t().nightSure(clock(Date.now() + b.dataset.hours * 3600e3), !!state.power?.off),
+             () => admin("goodnight", { action: "start", hours: +b.dataset.hours })));
 $("nightCancel").onclick = () => admin("goodnight", { action: "cancel" });
 const sendDelay = debounce(v => saveSetting("screen_delay_ms", v).finally(() => dragging.delay = false), 300);
 $("delay").oninput = e => { dragging.delay = true; $("delayOut").textContent = `${e.target.value} ms`; sendDelay(+e.target.value); };

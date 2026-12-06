@@ -318,6 +318,7 @@ def test_staff_make_songs_ahead_and_look_through_the_library(browser, stage):
         library = staff.locator("#libraryList")
         library.get_by_text("Track, Test").wait_for()
         assert "Page 1 of 1 · 1 song" in staff.locator("#libraryPages").inner_text()
+        assert staff.locator("#prevPage").is_hidden() and staff.locator("#nextPage").is_hidden()  # one page: no paging
         staff.locator("#libraryFind").fill("zzz")
         library.get_by_text("No songs match.").wait_for()
         staff.locator("#libraryFind").fill("")
@@ -470,7 +471,8 @@ def test_good_night_shows_on_the_tv_and_a_key_there_keeps_the_pc_on(browser, sta
     try:
         tv.goto(local + "/tv"); wait_js(tv, "state !== null")
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
-        button = staff.get_by_role("button", name="4 hours").element_handle()
+        button = staff.locator("#nightHours button[data-hours='4']").element_handle()
+        assert button.inner_text().startswith("Make songs 4 h")  # what it does, not only how long
         button.click(); button.click()  # the second tap starts it
         wait_js(tv, "!document.getElementById('night').hidden && !document.getElementById('nightOff').hidden")
         assert "switches off in" in tv.locator("#nightOff").inner_text() and switched == ["off"]
@@ -491,7 +493,7 @@ def test_staff_set_the_guest_wifi_and_the_call_up_time(browser, stage):
         staff.locator("#tab-setup").click()
         staff.get_by_label("Wi-Fi name").fill("Pub Guests"); staff.get_by_label("Wi-Fi name").press("Tab")
         wait_js(staff, "state?.wifi?.name === 'Pub Guests'")
-        staff.get_by_label("New Wi-Fi password").fill("sing it loud"); staff.get_by_label("New Wi-Fi password").press("Tab")
+        staff.get_by_label("New Wi-Fi password").fill("sing it loud"); staff.get_by_role("button", name="Save password").click()
         wait_js(staff, "state?.wifi?.has_password === true")
         assert web.config["settings"]["wifi_password"] == "sing it loud"
         assert staff.get_by_label("New Wi-Fi password").input_value() == ""  # typed once, never shown again
@@ -539,10 +541,13 @@ def test_staff_see_a_song_the_tv_could_not_play_and_put_it_back(browser, stage):
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
         wait_js(staff, "state?.alerts?.some(a => a.kind === 'failed')")
-        assert "Track wouldn't play on the TV, so it cost Anna no turn." in staff.locator("#alerts").inner_text()
-        staff.get_by_role("button", name="Put back").click()
+        assert "Track wouldn't play on the TV (its files couldn't be read). Anna keeps their turn." in staff.locator("#alerts").inner_text()
+        staff.get_by_role("button", name="Pick another song for Anna").click()     # or another song: her name is in already
+        assert staff.locator("#addName").input_value() == "Anna" and staff.evaluate("document.activeElement.id") == "addSearch"
+        staff.keyboard.press("Escape")
+        staff.get_by_role("button", name="Try it again, next").click()
         wait_js(staff, "state.queue.length === 1 && !state.alerts.some(a => a.kind === 'failed')")
-        assert "Put back" not in staff.locator("#alerts").inner_text() and not errors
+        assert "Try it again" not in staff.locator("#alerts").inner_text() and not errors
     finally: staff.close()
 
 
@@ -1189,3 +1194,35 @@ def test_the_worst_news_is_the_loudest_and_the_desk_keeps_to_the_night(browser, 
         wait_js(phone, "state !== null")
         assert phone.evaluate("getComputedStyle(document.querySelector('.bar')).position") == "static"  # only the mini bar sticks
     finally: phone.close()
+
+
+def test_staff_forms_say_what_they_do_before_they_do_it(browser, stage):
+    web, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    found = {"songs": [{"id": "k9", "title": "Holding Out", "artist": "Somebody", "status": "make"},
+                       {"id": "k1", "title": "Hold On", "artist": "Test", "status": "ready"}]}
+    staff.route("**/api/search*", lambda r: r.fulfill(content_type="application/json", body=json.dumps(found)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null")
+        staff.get_by_role("button", name="Add a singer").click()
+        staff.locator("#addGo").click()                                        # nothing yet: it says so
+        assert staff.locator("#addError").inner_text()
+        staff.locator("#addName").fill("Dora"); staff.locator("#addSearch").fill("hold")
+        staff.locator("#addResults input").first.wait_for()
+        assert staff.locator("#addError").inner_text() == ""                  # an old error goes once songs are there
+        first = staff.locator("#addResults .pick").first
+        assert "Hold On" in first.inner_text() and first.locator("input").is_checked()  # Ready first: Enter adds what plays on time
+        staff.locator("#addCancel").click()
+        assert staff.locator("#nightHours button").first.inner_text().startswith("Make songs 1 h")
+        staff.get_by_role("tab", name="Setup").click()
+        staff.locator("#wifiPass").fill("pub-wifi-2026")
+        staff.get_by_label("Show password").check()
+        assert staff.locator("#wifiPass").get_attribute("type") == "text"     # seen before it goes on the TV and the cards
+        staff.locator("#wifiPass").blur()
+        assert web.config["settings"]["wifi_password"] == ""                   # leaving the field saves nothing by itself
+        staff.get_by_role("button", name="Save password").click()
+        staff.get_by_text("Saved: the TV's Wi-Fi code and the table cards use it now.").wait_for()
+        assert web.config["settings"]["wifi_password"] == "pub-wifi-2026" and not errors
+    finally: staff.close()

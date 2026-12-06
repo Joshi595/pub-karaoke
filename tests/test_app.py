@@ -474,6 +474,7 @@ def test_staff_song_care(pub, client):
     assert [s["slug"] for s in songs["weak"]] == ["a-b"]                   # never re-timed: the timing may be guessed
     assert [(s["id"], s["why"]) for s in songs["failed"]] == [("k3", "no_lyrics")]
     assert songs["disk_gb"] >= 0 and songs["next"] == []
+    client.application.config["party"].can_make = True                   # a PC with a song maker
     assert client.post("/api/admin/retime", json={"slug": "a-b"}, headers=PIN).status_code == 200
     assert get()["next"] == ["Re-time: A - B"]
     assert client.post("/api/admin/retime", json={"slug": "../x"}, headers=PIN).json["error"] == "not_found"
@@ -1858,3 +1859,9 @@ def test_come_back_later_can_be_undone_and_tells_staff_it_was_the_first_time(cli
     client.post("/api/admin/defer", json={"id": anna["id"], "undo": first["places"]}, headers=PIN)
     st = client.get("/api/state").json
     assert [e["name"] for e in st["queue"]] == ["Anna", "Ben", "Cara"] and not st["queue"][0]["deferred"]  # next, no strike
+
+
+def test_nothing_is_re_timed_on_a_pc_with_no_song_maker(client):
+    client.application.config["party"].can_make = False
+    r = client.post("/api/admin/retime", json={"slug": "a-b"}, headers=PIN)
+    assert r.status_code == 400 and r.json["error"] == "no_maker"         # queued, it would never be done

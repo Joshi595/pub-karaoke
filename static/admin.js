@@ -188,10 +188,16 @@ function render() {
   $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";
   $("idleNext").disabled = !state.idle.song;
   const night = state.night, power = state.power || {};
-  $("nightBox").hidden = !power.here;  // never over the internet link: nobody there sees the PC go off
-  $("nightNote").textContent = t().nightNote(power.off);
-  $("nightHours").hidden = !!night; $("nightCancel").hidden = !night;
-  document.querySelectorAll("#nightHours button").forEach(b => { if (!b.dataset.armed) b.textContent = t().nightHours(+b.dataset.hours, power.off); });
+  const lineBusy = !!np || state.queue.length > 0, maker = state.can_make !== false;  // the server refuses Good night while anyone waits
+  $("nightBox").hidden = !power.here || (!maker && !power.off);  // never over the internet link; nothing to make and nothing to switch off
+  setText($("nightNote"), lineBusy && !night ? t().nightLater(power.off) : maker ? t().nightNote(power.off) : t().nightNoMaker);
+  $("nightHours").hidden = !!night || lineBusy; $("nightCancel").hidden = !night;
+  document.querySelectorAll("#nightHours button").forEach((b, i) => {
+    b.hidden = !maker && i > 0;  // no song maker: one button that switches off, no hours of songs it cannot make
+    if (b.dataset.armed) return;
+    b.textContent = maker ? t().nightShort(+b.dataset.hours) : t().nightOffNow;
+    if (maker) b.setAttribute("aria-label", t().nightHours(+b.dataset.hours, power.off)); else b.removeAttribute("aria-label");
+  });
   const until = night && new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(new Date(Date.now() + night.until_in * 1000));
   $("nightStatus").textContent = !night ? "" : night.off_in != null ? t().nightOff(night.off_in) : t().nightMaking(night.made, until);
   document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-key]").forEach(el => {
@@ -298,11 +304,13 @@ function openMenu(e, i, opener) {
     el("hr"),  // what takes a singer off, set apart
     item(t().remove, () => { close(); takeOff(e, false); }, false, "off"),
   ];
-  if (e.phone_songs > 1) items.push(item(t().removePhone(e.phone_songs), () => { close(); takeOff(e, true); }, false, "off"));  // a prankster's whole batch
-  const block = item(t().blockPhone, () => confirmTap(block, t().blockSure, async () => {
-    close(); if (await admin("block", { id: e.id })) toast(t().phoneBlocked, true);
-  }), false, "off");
-  items.push(block);
+  if (e.phone_songs > 1 && !e.by_staff) items.push(item(t().removePhone(e.phone_songs), () => { close(); takeOff(e, true); }, false, "off"));  // a prankster's whole batch
+  if (!e.by_staff) {  // added at the desk: there is no phone to block
+    const block = item(t().blockPhone, () => confirmTap(block, t().blockSure, async () => {
+      close(); if (await admin("block", { id: e.id })) toast(t().phoneBlocked, true);
+    }), false, "off");
+    items.push(block);
+  }
   menuFor = { id: e.id, opener };
   $("rowMenuTitle").textContent = `${e.name}: ${e.song.title}`;
   $("rowMenuItems").replaceChildren(...items);
@@ -338,12 +346,16 @@ async function takeOff(e, phone) {
 // Add a singer: a name and a song from the song list, or one typed in to be made, checked like a guest's pick.
 // The first song found is picked, so name, song, Enter is enough.
 let addSeq = 0, addVideo = false;
+const sayAt = (input, out, text) => { out.textContent = text; if (text) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid"); };
 $("addOpen").onclick = () => {
-  $("addForm").reset(); $("addResults").hidden = true; $("addResults").replaceChildren(); $("addError").textContent = "";
+  $("addForm").reset(); $("addResults").hidden = true; $("addResults").replaceChildren();
+  sayAt($("addName"), $("addNameError"), ""); sayAt($("addSearch"), $("addError"), "");
   addVideo = false; $("addGo").textContent = t().add;
   $("addDialog").showModal(); $("addName").focus();
 };
 $("addCancel").onclick = () => $("addDialog").close();
+$("addSearch").addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); $("addDialog").close(); } });  // not "clear the text" first
+$("addName").addEventListener("input", () => sayAt($("addName"), $("addNameError"), ""));
 const findSongs = debounce(async q => {
   const my = ++addSeq, text = q.trim();
   const got = text.length < 2 ? null
@@ -362,24 +374,26 @@ const findSongs = debounce(async q => {
   const cost = s => ({ ready: 0, video: 1, making: 2 }[s.status] ?? 3);  // Ready first: Enter adds a song that plays on their turn
   const rows = (got?.songs || []).slice(0, 8).sort((a, b) => cost(a) - cost(b))
     .map(s => option(`c:${s.id}`, `${s.title}, ${s.artist}`, word(s), s.status === "video"));
-  if (text) rows.push(option(`w:${text}`, t().askFor(text), "", false));
+  if (text) rows.push(option(`w:${text}`, t().askFor(text), word({}), false));  // what asking for it means on this PC
   $("addResults").replaceChildren(el("legend", null, t().songsFound), ...rows);
   $("addResults").hidden = !rows.length;
-  $("addError").textContent = "";  // "pick a song" from before the songs came is no longer true
-  const first = $("addResults").querySelector("input");
+  sayAt($("addSearch"), $("addError"), "");  // "pick a song" from before the songs came is no longer true
+  const first = $("addResults").querySelector("input:not([value^='w:'])");  // a real match; a typo is asked for only on purpose
   if (first) first.checked = true;
 }, 250);
 $("addSearch").oninput = e => findSongs(e.target.value);
 $("addForm").onsubmit = async ev => {
   ev.preventDefault();
-  const say = text => { $("addError").textContent = text; };
+  const say = text => sayAt($("addSearch"), $("addError"), text), sayName = text => sayAt($("addName"), $("addNameError"), text);
   const name = $("addName").value.trim(), chosen = $("addResults").querySelector("input:checked");
-  if (!name) { say(t().addErr.bad_name); return $("addName").focus(); }
+  sayName("");
+  if (!name) { sayName(t().addErr.bad_name); return $("addName").focus(); }
   if (!chosen) { say(t().pickSong); return $("addSearch").focus(); }
   const value = chosen.value.slice(2), body = chosen.value.startsWith("w:") ? { name, wish: value }
     : { name, catalog_id: value, video: addVideo || !!chosen.dataset.video };
   say("");
   const done = await admin("add", body, "POST", (text, code) => {
+    if (code === "bad_name") { sayName(t().addErr[code]); return $("addName").focus(); }
     say(t().addErr[code] || text);
     if (code === "no_lyrics") { addVideo = true; $("addGo").textContent = t().addAsVideo; }  // the same song again, as a video
   });
@@ -633,7 +647,8 @@ function renderCare() {
     const name = `${s.title}, ${s.artist}`;
     const del = careButton(t().del, () => confirmTap(del, t().delSure, () => after(admin("delete_song", { slug: s.slug }))), name);
     del.classList.add("del");  // quieter than Re-time beside it: it throws away minutes of the PC's work
-    return careRow(name, t().timed(s.aligned), [careButton(t().retime, () => after(admin("retime", { slug: s.slug })), name), del]);
+    const retime = state?.can_make === false ? [] : [careButton(t().retime, () => after(admin("retime", { slug: s.slug })), name)];  // no song maker: it would never be done
+    return careRow(name, t().timed(s.aligned), [...retime, del]);
   }), t().noneMatch);
   $("libraryPages").textContent = t().pageOf(songs.page, songs.pages, songs.total);
   $("prevPage").disabled = songs.page <= 1; $("nextPage").disabled = songs.page >= songs.pages;
@@ -752,9 +767,11 @@ $("wifiSave").onclick = () => {  // typed, checked with Show, then saved; the st
   saveSetting("wifi_password", v, true).then(ok => { if (ok) { $("wifiPass").value = ""; toast(v.length < 8 ? t().wifiShort : t().wifiSaved, v.length >= 8); } });
 };
 $("wifiOpen").onclick = () => confirmTap($("wifiOpen"), t().removeSure, () => saveSetting("wifi_password", "", true));
-document.querySelectorAll("#nightHours button").forEach(b => b.onclick = () =>
-  confirmTap(b, t().nightSure(clock(Date.now() + b.dataset.hours * 3600e3), !!state.power?.off),
-             () => admin("goodnight", { action: "start", hours: +b.dataset.hours })));
+document.querySelectorAll("#nightHours button").forEach(b => b.onclick = () => {
+  const ends = state.can_make === false ? 60e3 : b.dataset.hours * 3600e3;  // no song maker: off after the minute's warning
+  b.removeAttribute("aria-label");  // the button now says "Press again": read that, not the label from before
+  confirmTap(b, t().nightSure(clock(Date.now() + ends), !!state.power?.off), () => admin("goodnight", { action: "start", hours: +b.dataset.hours }));
+});
 $("nightCancel").onclick = () => admin("goodnight", { action: "cancel" });
 const sendDelay = debounce(v => saveSetting("screen_delay_ms", v).finally(() => dragging.delay = false), 300);
 $("delay").oninput = e => { dragging.delay = true; $("delayOut").textContent = `${e.target.value} ms`; sendDelay(+e.target.value); };

@@ -253,7 +253,7 @@ def test_staff_add_a_singer_from_a_song_search_in_a_dialog(browser, stage):
         wait_js(staff, "state !== null")
         fill("")
         staff.locator("#addGo").click()
-        assert staff.locator("#addError").inner_text() == "Type the singer's name."
+        assert staff.locator("#addNameError").inner_text() == "Type the singer's name."
         staff.locator("#addName").fill("Dora"); staff.keyboard.press("Enter")  # the first song found is picked: Enter adds it
         wait_js(staff, "state.queue.some(e => e.name === 'Dora')")
         assert dialog.is_hidden()
@@ -471,8 +471,9 @@ def test_good_night_shows_on_the_tv_and_a_key_there_keeps_the_pc_on(browser, sta
     try:
         tv.goto(local + "/tv"); wait_js(tv, "state !== null")
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
-        button = staff.locator("#nightHours button[data-hours='4']").element_handle()
-        assert button.inner_text().startswith("Make songs 4 h")  # what it does, not only how long
+        wait_js(staff, "document.querySelectorAll('#nightHours button:not([hidden])').length === 1")
+        button = staff.locator("#nightHours button:not([hidden])").element_handle()
+        assert button.inner_text() == "Switch this PC off"  # no song maker here: nothing to make first
         button.click(); button.click()  # the second tap starts it
         wait_js(tv, "!document.getElementById('night').hidden && !document.getElementById('nightOff').hidden")
         assert "switches off in" in tv.locator("#nightOff").inner_text() and switched == ["off"]
@@ -1199,6 +1200,7 @@ def test_the_worst_news_is_the_loudest_and_the_desk_keeps_to_the_night(browser, 
 
 def test_staff_forms_say_what_they_do_before_they_do_it(browser, stage):
     web, _, public = stage
+    web.config["party"].can_make = True  # a PC with a song maker: Good night offers hours
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
     staff.on("pageerror", lambda e: errors.append(str(e)))
     found = {"songs": [{"id": "k9", "title": "Holding Out", "artist": "Somebody", "status": "make"},
@@ -1208,15 +1210,18 @@ def test_staff_forms_say_what_they_do_before_they_do_it(browser, stage):
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
         wait_js(staff, "state !== null")
         staff.get_by_role("button", name="Add a singer").click()
-        staff.locator("#addGo").click()                                        # nothing yet: it says so
-        assert staff.locator("#addError").inner_text()
-        staff.locator("#addName").fill("Dora"); staff.locator("#addSearch").fill("hold")
+        staff.locator("#addGo").click()                                        # nothing yet: it says so, by the name
+        assert staff.locator("#addNameError").inner_text()
+        staff.locator("#addName").fill("Dora")
+        assert staff.locator("#addNameError").inner_text() == ""              # typing a name takes it away
+        staff.locator("#addGo").click(); assert staff.locator("#addError").inner_text()  # now the song is missing
+        staff.locator("#addSearch").fill("hold")
         staff.locator("#addResults input").first.wait_for()
         assert staff.locator("#addError").inner_text() == ""                  # an old error goes once songs are there
         first = staff.locator("#addResults .pick").first
         assert "Hold On" in first.inner_text() and first.locator("input").is_checked()  # Ready first: Enter adds what plays on time
         staff.locator("#addCancel").click()
-        assert staff.locator("#nightHours button").first.inner_text().startswith("Make songs 1 h")
+        assert staff.locator("#nightHours button").first.get_attribute("aria-label").startswith("Make songs for 1 h")
         staff.get_by_role("tab", name="Setup").click()
         staff.locator("#wifiPass").fill("pub-wifi-2026")
         staff.get_by_label("Show password").check()
@@ -1430,3 +1435,46 @@ def test_the_desk_says_where_a_new_singer_landed_and_keeps_the_line_in_sight_on_
         assert phone.evaluate("document.getElementById('soundBox').open") is False        # sound and lyrics folded away
         assert phone.locator("#nextTitle").bounding_box()["y"] < 844                     # the line starts on the first screen
     finally: phone.close()
+
+
+def test_staff_errors_sit_by_their_cause_and_good_night_waits_for_an_empty_line(browser, stage, monkeypatch):
+    web, _, public = stage
+    monkeypatch.setattr(app, "CAN_SWITCH_OFF", True)                               # as on the venue's Windows PC
+    party = web.config["party"]
+    web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    web.test_client().post("/api/admin/add", json={"name": "Dora", "song_id": "test-track"}, headers={"X-Pin": "999999"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en")
+        assert staff.evaluate("document.getElementById('pinMsg').previousElementSibling.id") == "pinForm"  # the message by the field
+        staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state?.queue?.length === 2")
+        staff.get_by_role("button", name="Add a singer").click(); staff.locator("#addGo").click()
+        assert staff.locator("#addNameError").inner_text() and staff.locator("#addName").get_attribute("aria-invalid") == "true"
+        staff.locator("#addName").fill("Eve"); staff.locator("#addSearch").fill("zzqx")
+        staff.locator("#addResults input").first.wait_for()
+        assert not staff.locator("#addResults input").first.is_checked()          # a typo is never added by Enter alone
+        staff.locator("#addSearch").press("Escape")
+        assert not staff.locator("#addDialog").evaluate("d => d.open")              # one Esc leaves
+        assert staff.locator("#nightHours").is_hidden() and "Once the line is empty" in staff.locator("#nightNote").inner_text()
+        dora = staff.get_by_role("button", name="Actions for Dora"); dora.click()
+        assert staff.get_by_role("button", name="Block this phone tonight").count() == 0  # added here: there is no phone
+        staff.keyboard.press("Escape")
+        staff.route("**/api/admin/move", lambda r: r.fulfill(status=404, content_type="application/json", body='{"error": "not_found"}'))
+        dora.click(); staff.get_by_role("button", name="Move up").click()
+        staff.get_by_text("That singer is no longer in the line").wait_for()     # not "check the connection"
+        with web.config["lock"]: party.queue.clear(); party.save()
+        wait_js(staff, "state.queue.length === 0")
+        lines = "(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#queue li.empty')); return r.getClientRects().length; })()"
+        assert staff.evaluate(lines) == 1                                         # "Nobody is waiting." on one line, not a word a line
+        wait_js(staff, "document.querySelectorAll('#nightHours button:not([hidden])').length === 1")
+        assert staff.locator("#nightHours button:not([hidden])").inner_text() == "Switch this PC off"  # no song maker: no hours to promise
+        with web.config["lock"]: party.can_make = True
+        wait_js(staff, "document.querySelectorAll('#nightHours button:not([hidden])').length === 3")
+        assert staff.locator("#nightHours button").all_inner_texts() == ["1 h", "2 h", "4 h"]
+        with web.config["lock"]: party.can_make = False
+        wait_js(staff, "state.can_make === false"); staff.get_by_role("tab", name="Songs").click()
+        staff.wait_for_timeout(500)
+        assert staff.get_by_role("button", name="Re-time").count() == 0 and not errors
+    finally: staff.close()

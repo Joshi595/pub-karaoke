@@ -1745,6 +1745,7 @@ def create_app(root):
                     e = party._find(v["id"])
                     v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
                     v["placed"] = "place" in e  # staff gave it a place: Undo puts it back there, not in fair order
+                    v["by_staff"] = e["device"].startswith("staff-")  # added at the desk: there is no phone to block
                 extra["alerts"], extra["checklist"] = alerts(), checklist()
             return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device), **extra,
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
@@ -2218,6 +2219,8 @@ def create_app(root):
         slug = body().get("slug")
         if not isinstance(slug, str) or slug not in songs:
             raise QueueError("not_found")
+        if not party.can_make:
+            raise QueueError("no_maker")  # queued here, it would never be done
         if slug not in retimes:
             retimes.append(slug)
         wake.set()

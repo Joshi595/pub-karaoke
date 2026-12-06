@@ -33,8 +33,8 @@
     <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" data-tp="pin" aria-describedby="pinMsg pinWait" autofocus>
     <button class="btn main" data-t="unlock"></button>
   </form>
-  <label class="check showpin"><input type="checkbox" id="showPin"><span data-t="showPin"></span></label>
   <p class="pinmsg" id="pinMsg" role="alert"></p>
+  <label class="check showpin"><input type="checkbox" id="showPin"><span data-t="showPin"></span></label>
   <p class="pinmsg" id="pinWait"></p>
 </section>
 
@@ -118,9 +118,9 @@
       <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
         <p class="sub" id="nightNote"></p>
         <div class="buttons" id="nightHours">
-          <button type="button" class="btn" data-hours="1"></button>
-          <button type="button" class="btn" data-hours="2"></button>
-          <button type="button" class="btn" data-hours="4"></button>
+          <button type="button" class="btn quiet" data-hours="1"></button>
+          <button type="button" class="btn quiet" data-hours="2"></button>
+          <button type="button" class="btn quiet" data-hours="4"></button>
         </div>
         <p id="nightStatus"></p>
         <div class="buttons"><button type="button" class="btn main" id="nightCancel" data-t="keepOn" hidden></button></div>
@@ -261,11 +261,12 @@
   <form id="addForm" novalidate>
     <h2 id="addTitle" data-t="addSinger"></h2>
     <label for="addName" data-t="singerName"></label>
-    <input id="addName" maxlength="24" autocomplete="off">
+    <input id="addName" maxlength="24" autocomplete="off" aria-describedby="addNameError">
+    <p class="adderror" id="addNameError" role="alert"></p>
     <label for="addSearch" data-t="findSong"></label>
-    <input id="addSearch" type="search" autocomplete="off">
-    <fieldset class="picks" id="addResults" hidden></fieldset>
+    <input id="addSearch" type="search" autocomplete="off" aria-describedby="addError">
     <p class="adderror" id="addError" role="alert"></p>
+    <fieldset class="picks" id="addResults" hidden></fieldset>
     <div class="buttons"><button class="btn main" id="addGo"></button><button type="button" class="btn" id="addCancel" data-t="cancel"></button></div>
   </form>
 </dialog>

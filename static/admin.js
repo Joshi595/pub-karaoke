@@ -44,6 +44,9 @@ const T = {
         retime: "Re-time", del: "Delete", delSure: "Tap again", retry: "Try again", none: "None.", timed: p => p == null ? "Made before timing was checked" : `${Math.round(p * 100)}% timed by ear`,
         opts: { layout: { auto: "From the song's look", classic: "Two lines", scroll: "Scrolling", bigline: "One big line", ball: "Bouncing ball" },
                 library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB", 500: "500 GB", 1000: "1000 GB", 2000: "2000 GB" },
+                upnext_seconds: { 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s", 45: "45 s", 60: "60 s" },
+                interlude_seconds: { 0: "Off", 5: "5 s", 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s" },
+                max_wait_seconds: { 0: "Play it at once", 30: "30 s", 60: "1 min", 90: "1.5 min", 120: "2 min", 180: "3 min", 300: "5 min" },
                 highlight: { auto: "From the song's look", wipe: "Colour wipe", glow: "Glow", pop: "Pop" },
                 size: { S: "Small", M: "Medium", L: "Large", XL: "Extra large" }, position: { middle: "Middle", lower: "Lower third" },
                 theme: { auto: "Matches each song", venue: "Tonight's theme", celtic: "Irish", neon80s: "80s neon", disco: "Disco", rock: "Rock", ballad: "Ballad", pop: "Pop", cover: "Album colours", halloween: "Halloween" } } },
@@ -92,6 +95,9 @@ const T = {
         retime: "Neu timen", del: "Löschen", delSure: "Nochmal tippen", retry: "Nochmal versuchen", none: "Keine.", timed: p => p == null ? "Vor der Timing-Prüfung gemacht" : `${Math.round(p * 100)} % nach Gehör getimt`,
         opts: { layout: { auto: "Passend zum Song", classic: "Zwei Zeilen", scroll: "Laufend", bigline: "Eine große Zeile", ball: "Hüpfender Ball" },
                 library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB", 500: "500 GB", 1000: "1000 GB", 2000: "2000 GB" },
+                upnext_seconds: { 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s", 45: "45 s", 60: "60 s" },
+                interlude_seconds: { 0: "Aus", 5: "5 s", 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s" },
+                max_wait_seconds: { 0: "Sofort abspielen", 30: "30 s", 60: "1 Min.", 90: "1,5 Min.", 120: "2 Min.", 180: "3 Min.", 300: "5 Min." },
                 highlight: { auto: "Passend zum Song", wipe: "Farbverlauf", glow: "Leuchten", pop: "Hüpfen" },
                 size: { S: "Klein", M: "Mittel", L: "Groß", XL: "Sehr groß" }, position: { middle: "Mitte", lower: "Unteres Drittel" },
                 theme: { auto: "Passend zu jedem Song", venue: "Thema des Abends", celtic: "Irisch", neon80s: "80er-Neon", disco: "Disco", rock: "Rock", ballad: "Ballade", pop: "Pop", cover: "Albumfarben", halloween: "Halloween" } } },
@@ -137,7 +143,13 @@ Object.assign(T.en, { saved: "Saved.", gbFree: (used, free) => `${used} GB used,
   nightOff: secs => `This PC switches off in ${secs} s.`, keepOn: "Stop: keep the PC on",
   queue_busy: "Someone is singing or waiting: finish the queue first.",
   local_only: "Only on the venue's network or at the PC itself, not over the internet link.",
-  lastNight: made => `After closing last night, ${made === 1 ? "1 song was" : `${made} songs were`} made.` });
+  lastNight: made => `After closing last night, ${made === 1 ? "1 song was" : `${made} songs were`} made.`,
+  callUp: "Seconds to get to the mic", interlude: "Card between two songs (join code, who's next)",
+  videoWait: "Without the song maker: wait before a karaoke video plays",
+  network: "Guest Wi-Fi", wifiName: "Wi-Fi name", wifiPass: "New Wi-Fi password",
+  wifiSet: "A password is set. Type a new one to change it.", wifiNone: "No password: an open network.", wifiOpen: "Remove the password",
+  wifiNote: "Shown as a QR code on the TV and the table cards. Never sent over the internet link.",
+  wifiShort: "Most Wi-Fi passwords have 8 characters or more: check it on the router." });
 Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB belegt, ${free} GB frei`,
   notSaved: "Für heute Abend geändert, aber der PC konnte es nicht speichern. Nach einem Neustart ist es weg. Ist die Festplatte voll?",
   lockedFor: (secs, scope) => `Zu viele falsche PINs. In ${minutes(secs)} Min. nochmal versuchen.${scope === "phone" ? "" : " Am Karaoke-PC selbst geht es weiterhin."}`,
@@ -160,7 +172,13 @@ Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB
   nightOff: secs => `Dieser PC schaltet sich in ${secs} s aus.`, keepOn: "Stopp: PC anlassen",
   queue_busy: "Jemand singt oder wartet noch: erst die Warteschlange beenden.",
   local_only: "Nur im Netz des Lokals oder am PC selbst, nicht über die Internetverbindung.",
-  lastNight: made => `Nach Feierabend letzte Nacht ${made === 1 ? "wurde 1 Song" : `wurden ${made} Songs`} gemacht.` });
+  lastNight: made => `Nach Feierabend letzte Nacht ${made === 1 ? "wurde 1 Song" : `wurden ${made} Songs`} gemacht.`,
+  callUp: "Sekunden bis zum Mikro", interlude: "Karte zwischen zwei Songs (Beitritts-Code, wer als Nächstes dran ist)",
+  videoWait: "Ohne Song-Macher: Wartezeit, bevor ein Karaoke-Video läuft",
+  network: "Gäste-WLAN", wifiName: "WLAN-Name", wifiPass: "Neues WLAN-Passwort",
+  wifiSet: "Ein Passwort ist gesetzt. Zum Ändern ein neues eingeben.", wifiNone: "Kein Passwort: ein offenes Netz.", wifiOpen: "Passwort entfernen",
+  wifiNote: "Erscheint als QR-Code am Fernseher und auf den Tischkarten. Nie über die Internetverbindung.",
+  wifiShort: "Die meisten WLAN-Passwörter haben 8 Zeichen oder mehr: bitte am Router prüfen." });
 
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 const local = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -258,6 +276,9 @@ function render() {
   $("nudgeOut").textContent = !timed ? "" : state.nudge ? t().nudged(state.nudge) : t().inTime;
   const d = state.display;
   $("versionStatus").textContent = `Pub Karaoke ${state.app_version}`;
+  if (document.activeElement !== $("wifiName")) $("wifiName").value = state.wifi.name;
+  $("wifiPassNote").textContent = state.wifi.has_password ? t().wifiSet : t().wifiNone;
+  $("wifiOpen").hidden = !state.wifi.has_password;
   if (!dragging.idle) $("idleVol").value = Math.round(state.idle.volume * 100);
   $("idleVolOut").textContent = `${$("idleVol").value}%`;
   $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";
@@ -491,6 +512,13 @@ document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-k
 const sendIdleVol = debounce(v => saveSetting("idle_volume", v / 100, true).finally(() => dragging.idle = false), 300);
 $("idleVol").oninput = e => { dragging.idle = true; $("idleVolOut").textContent = `${e.target.value}%`; sendIdleVol(+e.target.value); };
 $("idleNext").onclick = () => admin("filler", { action: "next" });
+$("wifiName").onchange = e => saveSetting("wifi_name", e.target.value.trim(), true);
+$("wifiPass").onchange = e => {  // typed once and saved; the staff page never gets it back
+  const v = e.target.value;
+  if (!v) return;
+  saveSetting("wifi_password", v, true).then(ok => { if (ok) { e.target.value = ""; if (v.length < 8) toast(t().wifiShort); } });
+};
+$("wifiOpen").onclick = () => confirmTap($("wifiOpen"), t().removeSure, () => saveSetting("wifi_password", "", true));
 document.querySelectorAll("#nightHours button").forEach(b => b.onclick = () =>
   confirmTap(b, t().nightSure, () => admin("goodnight", { action: "start", hours: +b.dataset.hours })));
 $("nightCancel").onclick = () => admin("goodnight", { action: "cancel" });

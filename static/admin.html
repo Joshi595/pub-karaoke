@@ -140,10 +140,22 @@
     <details class="settings" id="rules">
       <summary data-t="rules"></summary>
       <div class="field"><label for="set-songs_per_singer" data-t="perSinger"></label><select id="set-songs_per_singer" data-key="songs_per_singer" data-top="1"></select></div>
+      <div class="field"><label for="set-upnext_seconds" data-t="callUp"></label><select id="set-upnext_seconds" data-key="upnext_seconds" data-top="1"></select></div>
+      <div class="field"><label for="set-interlude_seconds" data-t="interlude"></label><select id="set-interlude_seconds" data-key="interlude_seconds" data-top="1"></select></div>
+      <div class="field"><label for="set-max_wait_seconds" data-t="videoWait"></label><select id="set-max_wait_seconds" data-key="max_wait_seconds" data-top="1"></select></div>
       <label class="check"><input type="checkbox" data-key="hide_explicit" data-top="1"><span data-t="hideExplicit"></span></label>
       <label class="check"><input type="checkbox" data-key="auto_download" data-top="1"><span data-t="autoDownload"></span></label>
       <div class="field"><label for="set-library_max_gb" data-t="diskLimit"></label><select id="set-library_max_gb" data-key="library_max_gb" data-top="1"></select></div>
       <fieldset class="langs"><legend data-t="languages"></legend><div id="langs"></div></fieldset>
+    </details>
+
+    <details class="settings" id="network">
+      <summary data-t="network"></summary>
+      <div class="field"><label for="wifiName" data-t="wifiName"></label><input id="wifiName" class="text" maxlength="32" autocomplete="off"></div>
+      <div class="field"><label for="wifiPass" data-t="wifiPass"></label>
+        <input id="wifiPass" class="text" type="password" maxlength="63" autocomplete="new-password"><small class="sub" id="wifiPassNote"></small></div>
+      <div class="buttons"><button type="button" class="btn" id="wifiOpen" data-t="wifiOpen"></button></div>
+      <small class="sub" data-t="wifiNote"></small>
     </details>
 
     <details class="settings" id="songCare">

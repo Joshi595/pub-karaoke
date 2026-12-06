@@ -650,3 +650,26 @@ def test_one_version_number_everywhere(venue):
     assert "CHANGELOG.md" in package.FILES
     for page, script in (("admin.html", "admin.js"), ("print.html", "print.js")):
         assert "app_version" in (root / "static" / script).read_text(encoding="utf-8"), page
+
+
+def test_staff_set_the_guest_wifi_and_the_nights_timings(venue):
+    web, local, public = venue
+    staff = {"X-Pin": "999999"}
+    save = lambda **kw: public.post("/api/admin/settings", json=kw, headers=staff)
+    assert public.get("/api/state").json["wifi"] == {"name": "Pub", "password": "", "has_password": True}  # never to a phone
+    assert save(wifi_name="Pub Guests", wifi_password="sing it loud 2").json["ok"]  # spaces are part of a password
+    assert local.get("/api/state").json["wifi"]["password"] == "sing it loud 2"  # the TV and the table cards get it
+    assert save(wifi_password="").json["ok"] and public.get("/api/state").json["wifi"]["has_password"] is False  # open
+    for bad in ({"wifi_name": "x" * 33}, {"wifi_password": "x" * 64}, {"wifi_name": "tab\there"}, {"interlude_seconds": 61},
+                {"upnext_seconds": 4}, {"max_wait_seconds": 601}):
+        assert save(**bad).status_code == 400, bad
+    assert save(upnext_seconds=20, max_wait_seconds=120, interlude_seconds=0).json["ok"]  # 0: no interlude card
+    s = public.get("/api/state").json
+    assert (s["upnext_seconds"], s["interlude_seconds"], s["rules"]["max_wait_seconds"]) == (20, 0, 120)
+
+
+def test_a_short_wifi_password_in_settings_json_survives_an_update(tmp_path):
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "999999", "wifi_name": "Pub", "wifi_password": "1234"}))
+    web = app.create_app(tmp_path)  # WPA wants 8 or more, but it is the venue's network: kept as it is
+    assert web.test_client().get("/api/state").json["wifi"]["password"] == "1234"
+    web.config["shutdown"]()

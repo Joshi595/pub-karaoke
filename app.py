@@ -285,7 +285,8 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     "internet_link": True, "look": "stage", "accent": "", "icon": "🎤", "logos": [], "nights": [],
                     "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"],
                     # music between singers: off for a venue updating from before it existed, on in a new settings.json
-                    "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True}
+                    "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True,
+                    "interlude_seconds": 10}  # the card between two songs: the join code, who's next; 0 = none
 TUNNEL_ADDRESS = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
@@ -345,6 +346,11 @@ def words(max_len, banned=""):
         v = v.strip()
         return v if 0 < len(v) <= max_len else None
     return check
+
+
+def plain(max_len):
+    """Wi-Fi name and password: kept exactly as typed (spaces too), printable, may be empty."""
+    return lambda v: v if isinstance(v, str) and v.isprintable() and len(v) <= max_len else None
 
 
 def colour(v):
@@ -413,6 +419,9 @@ EDITABLE = {
     "songs_per_singer": number(1, 5, int),
     "upnext_seconds": number(5, 60, int),
     "max_wait_seconds": number(0, 600, int),
+    "interlude_seconds": number(0, 60, int),
+    "wifi_name": plain(32),      # the longest a network name can be
+    "wifi_password": plain(63),  # WPA's longest; a shorter one than WPA allows is still the venue's own
     "hide_explicit": flag,
     "languages": names,  # song languages guests can find; empty = all
     "auto_download": flag,
@@ -1486,10 +1495,12 @@ def create_app(root):
             return jsonify(queue=queue, now_playing=playing(device),
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
-                           wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"]},
+                           wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"],
+                                 "has_password": bool(settings["wifi_password"])},
                            event={"date": party.event_date, "open": party.event_open},
                            pub_name=settings["pub_name"], look=venue_look(), nights=settings["nights"], logos=settings["logos"], version=version(), app_version=VERSION,
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],
+                           interlude_seconds=settings["interlude_seconds"],
                            songs_per_singer=settings["songs_per_singer"], nudge=party.nudge, synctest=party.synctest,
                            display={**DEFAULT_DISPLAY, **settings.get("display", {})}, maker={**making, "pct": progress()} if making else {},
                            making_minutes=math.ceil(make_estimate() / 60),

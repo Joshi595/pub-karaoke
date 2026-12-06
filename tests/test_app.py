@@ -728,7 +728,7 @@ def test_a_wish_is_remembered_once(client, tmp_path, monkeypatch):
 def test_the_wifi_password_stays_off_the_internet(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "wifi_name": "Bar", "wifi_password": "secret"}))
     c = create_app(tmp_path).test_client()
-    assert c.get("/api/state").json["wifi"] == {"name": "Bar", "password": "secret"}  # the TV and the table cards
+    assert c.get("/api/state").json["wifi"] == {"name": "Bar", "password": "secret", "has_password": True}  # the TV and cards
     assert c.get("/api/state", **internet("203.0.113.5")).json["wifi"]["password"] == ""
 
 

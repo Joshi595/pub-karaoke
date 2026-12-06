@@ -220,6 +220,26 @@ def test_good_night_shows_on_the_tv_and_a_key_there_keeps_the_pc_on(browser, sta
     finally: tv.close(); staff.close()
 
 
+def test_staff_set_the_guest_wifi_and_the_call_up_time(browser, stage):
+    web, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        staff.locator("#panel").wait_for(state="visible")
+        staff.evaluate("document.getElementById('network').open = true; document.getElementById('rules').open = true")
+        staff.get_by_label("Wi-Fi name").fill("Pub Guests"); staff.get_by_label("Wi-Fi name").press("Tab")
+        wait_js(staff, "state?.wifi?.name === 'Pub Guests'")
+        staff.get_by_label("New Wi-Fi password").fill("sing it loud"); staff.get_by_label("New Wi-Fi password").press("Tab")
+        wait_js(staff, "state?.wifi?.has_password === true")
+        assert web.config["settings"]["wifi_password"] == "sing it loud"
+        assert staff.get_by_label("New Wi-Fi password").input_value() == ""  # typed once, never shown again
+        staff.get_by_label("Seconds to get to the mic").select_option("20")
+        wait_js(staff, "state?.upnext_seconds === 20")
+        assert not errors
+    finally: staff.close()
+
+
 def test_adding_a_night_changes_nothing_tonight(browser, stage):
     from datetime import date, timedelta
     web, _, public = stage

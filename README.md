@@ -125,9 +125,10 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `pub_name`, `look`, `accent`, `icon`, `shelves` | Your venue's name and look (see above). |
 | `logos` | The logos next to `settings.json`, each for every look or for one look: `[{"file": "logo-….jpg", "look": "halloween"}]`. Added and removed on the staff page. |
 | `nights` | Special nights: `[{"date": "2026-12-31", "look": "neon", "yearly": true}]`. Set on the staff page under *Venue look*. |
-| `wifi_name`, `wifi_password` | Guest Wi-Fi, shown as a QR code on the TV and table cards. Never sent over the internet link. *File only.* |
+| `wifi_name`, `wifi_password` | Guest Wi-Fi, shown as a QR code on the TV and table cards. Set on the staff page under *Guest Wi-Fi*; the password is never sent back to a phone or over the internet link. |
 | `songs_per_singer` | How many songs one person may have waiting (2). |
 | `upnext_seconds` | How long the "get to the mic" countdown runs (15). |
+| `interlude_seconds` | The card between two songs, with the join code and who's next (10; 0 switches it off). |
 | `max_wait_seconds` | Without the song maker: how long a picked song waits before playing as a YouTube karaoke video (90). |
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |

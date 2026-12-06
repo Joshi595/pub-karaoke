@@ -580,6 +580,56 @@ def test_a_waiting_button_spins_and_a_sign_out_keeps_the_change(browser, stage):
     finally: staff.close()
 
 
+# One name per thing in each language: the PC the app runs on, the TV, the venue's look and a song's backdrop.
+# (A separate TV laptop is its own thing and keeps its name.)
+SAME_NAMES = {
+    "en": [r"(?<!TV )\blaptop\b", r"TV screen", r"\btheme\b", r"song'?s? look"],
+    "de": [r"Fernseh", r"(?<!TV-)Laptop", r"\bThema\b", r"\bLooks?\b", r"(auf dem|am) Bildschirm\b"],
+    "es": [r"portátil(?! de la tele)", r"[Pp]antalla de la tele|en la pantalla|[Mm]ira la pantalla", r"\b[Tt]ema\b",
+           r"[Ee]stilo de la (letra|canción)", r"Aspecto del local"],
+    "fr": [r"PC portable(?! de la télé)", r"l'écran\b|[ÉE]cran de la télé", r"thème", r"Apparence", r"[Ss]tyle (des paroles|de la chanson)"],
+}
+
+
+def test_the_staff_pages_live_regions_are_written_only_when_their_text_changes(browser, stage):
+    web, _, public = stage
+    tv, head = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=head)
+    tv.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"}); tv.post("/api/next", json={}, headers=head)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state?.now_playing?.name === 'Anna'"); staff.wait_for_timeout(500)
+        staff.evaluate("""() => { window.liveWrites = [];
+          for (const n of document.querySelectorAll('[aria-live], [role=status], [role=alert]'))
+            new MutationObserver(() => liveWrites.push(n.id || n.className)).observe(n, { childList: true, characterData: true, subtree: true }); }""")
+        staff.wait_for_timeout(5000)                                      # two or three polls with nothing new
+        assert staff.evaluate("liveWrites") == []                          # a screen reader hears nothing again
+    finally: staff.close()
+
+
+def test_each_language_calls_one_thing_by_one_name(browser, stage):
+    import re
+    _, local, _ = stage
+    page = browser.new_page()
+    try:
+        page.goto(local + "/admin")
+        words = page.evaluate("""() => {
+          const out = {}, walk = (v, lang) => typeof v === "string" ? out[lang].push(v)
+            : typeof v === "function" ? out[lang].push(v.toString().replace(/^[^=]*=>/, ""))
+            : v && typeof v === "object" ? Object.values(v).forEach(x => walk(x, lang)) : 0;
+          for (const lang of ["en", "de", "es", "fr"]) {
+            out[lang] = [];
+            for (const table of ["guest", "staff", "tv"]) walk(WORDS[table][lang], lang);
+            for (const look of Object.values(WORDS.voices)) walk(look[lang], lang);
+          }
+          return out;
+        }""")
+        wrong = [(lang, rule, text) for lang, rules in SAME_NAMES.items() for rule in rules for text in words[lang] if re.search(rule, text)]
+        assert not wrong, "\n".join(f"{lang} {rule!r}: {text}" for lang, rule, text in wrong)
+    finally: page.close()
+
+
 def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
     web, local, public = stage
     staff_pin = {"X-Pin": "999999"}

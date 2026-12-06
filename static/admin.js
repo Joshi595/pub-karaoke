@@ -7,6 +7,8 @@ let staff = store("staff") || "", state = null, dragging = { help: false, vol: f
 const t = () => voiced(WORDS.for("staff", lang), lang);  // the title in tonight's voice, when the theme is everywhere (look.js)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
+// A live region is read out on every write, the same words or not: write only a change.
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 function toast(msg, ok) {
   const b = $("toast"); b.textContent = msg; b.classList.toggle("ok", !!ok); b.classList.add("show");
   clearTimeout(toast.h); toast.h = setTimeout(() => b.classList.remove("show"), ok ? 2500 : 6000);
@@ -133,11 +135,11 @@ function applyLang() {
 function render() {
   if (!state) return;
   const np = state.now_playing;
-  $("eventStatus").textContent = state.event?.open === false ? t().requestClosed : t().requestOpen;
+  setText($("eventStatus"), state.event?.open === false ? t().requestClosed : t().requestOpen);
   $("eventToggle").textContent = state.event?.open === false ? t().openRequests : t().closeRequests;
   $("newEvent").disabled = !!np;
-  $("who").textContent = $("miniWho").textContent = np ? np.name : t().nobody;
-  $("what").textContent = np ? `${np.title}, ${np.artist}` : t().idle;
+  setText($("who"), np ? np.name : t().nobody); setText($("miniWho"), $("who").textContent);
+  setText($("what"), np ? `${np.title}, ${np.artist}` : t().idle);
   $("miniWhat").textContent = np ? np.title : "";
   $("skip").disabled = $("restart").disabled = $("defer").disabled = !np;
   if (asking && asking.id !== np?.id) unask();  // the song changed while staff were asked: the question was about the last one
@@ -483,7 +485,7 @@ async function poll() {
   }
   catch {
     offlineSince = offlineSince || poll.lastOk || Date.now();
-    $("connection").textContent = t().offlineSince(clock(offlineSince));
+    setText($("connection"), t().offlineSince(clock(offlineSince)));
     $("connection").hidden = false; document.body.classList.add("offline");
   }
   finally { poll.active = false; }

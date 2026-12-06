@@ -143,8 +143,18 @@ function render() {
   $("eventToggle").textContent = state.event?.open === false ? t().openRequests : t().closeRequests;
   $("newEvent").disabled = !!np;
   setText($("showCode"), state.show_code > 0 ? t().showCodeOn(state.show_code) : t().showCode);  // the TV shows it big for 30 s
+  const tvOff = (state.alerts || []).some(a => a.kind === "tv_off");  // no TV plays it: nothing on stage is heard
+  const idleSong = state.idle?.song, line = (...parts) => parts.filter(Boolean).join(", ");
   setText($("who"), np ? np.name : t().nobody); setText($("miniWho"), $("who").textContent);
-  setText($("what"), np ? `${np.title}, ${np.artist}` : t().idle);
+  // what the room hears: the singer's song, or between singers the music, or why it is silent
+  setText($("what"), np ? line(np.title, np.artist) : tvOff ? t().idleNoTv : state.queue.length ? t().idle
+    : idleSong ? t().idleMusic(line(idleSong.title, idleSong.artist)) : state.idle?.music ? t().idleWaiting : t().idleSilent);
+  // nobody on stage: what helps now instead of a wall of dead controls (a pause can still be lifted)
+  $("stageIdle").hidden = !!np;
+  $("skip").hidden = $("restart").hidden = $("defer").hidden = $("soundBox").hidden = !np;
+  $("pause").hidden = !np && !state.paused;
+  setText($("stageMusic"), state.idle?.music ? t().idleNext : t().stagePlay);
+  $("stageMusic").disabled = !!state.idle?.music && !idleSong;
   const deck = state.queue[0];  // on a phone the mini bar says who is next as well
   $("miniWhat").textContent = [np?.title, deck && t().miniNext(deck.name)].filter(Boolean).join(" · ");
   // a pause is a silent room: the whole stage says so, and Resume is the one thing to press
@@ -152,17 +162,17 @@ function render() {
   document.querySelector(".col.stage").classList.toggle("paused", !!state.paused);
   $("pausedNote").hidden = !state.paused;
   setText($("pausedNote"), state.paused ? t().pausedNote(clock(pausedAt)) : "");
-  $("pause").classList.toggle("main", !!state.paused || (!!np && np.phase !== "callup"));
+  $("pause").classList.toggle("main", !!state.paused);  // Resume is the one thing to press; Pause is not the loudest button
   $("defer").classList.toggle("main", !state.paused && np?.phase === "callup");  // at the call-up: is the singer here?
   $("skip").disabled = $("restart").disabled = $("defer").disabled = !np;
   if (asking && asking.id !== np?.id) unask();  // the song changed while staff were asked: the question was about the last one
   $("pause").textContent = state.paused ? t().resume : t().pause;
   $("pause").disabled = !np && !state.paused;  // nothing on stage to pause, but a pause can always be lifted
   // the phase only: the TV is said once, in the bar and in the alert with its fix
-  const phase = np && { callup: ["call", t().phaseCallup], singing: ["ok", t().phaseSinging], paused: ["warn", t().phasePaused], video: ["ok", t().phaseVideo] }[np.phase];
+  const phase = np && (tvOff ? ["bad", t().phaseNoTv]  // the room hears nothing: never "Singing"
+    : { callup: ["call", t().phaseCallup], singing: ["ok", t().phaseSinging], paused: ["warn", t().phasePaused], video: ["ok", t().phaseVideo] }[np.phase]);
   $("phase").hidden = !phase;
   if (phase) { $("phase").dataset.state = phase[0]; setText($("phase"), phase[1]); }
-  const tvOff = (state.alerts || []).some(a => a.kind === "tv_off");  // no TV plays it: no time left that never moves
   const length = np?.duration, at = np?.elapsed, sung = typeof length === "number" && typeof at === "number" && !tvOff;
   $("playhead").hidden = !sung;
   if (sung) {
@@ -175,6 +185,7 @@ function render() {
   if (!dragging.vol) $("vol").value = Math.round(state.volume * 100);
   $("helpOut").textContent = `${$("help").value}%`;
   $("volOut").textContent = `${$("vol").value}%`;
+  setText($("soundSum"), t().soundSum($("help").value, $("vol").value));  // folded, the values still show
   const timed = !!(np && np.song_id);  // a YouTube video has no lyrics of ours to move
   $("earlier").disabled = $("later").disabled = !timed;
   $("asMade").disabled = !timed || !state.nudge;
@@ -273,7 +284,9 @@ function renderChecklist() {
 
 // The running order: place, singer, song, its state and the wait; each row's actions in one menu.
 function renderQueue() {
-  if (menuOpen()) return;  // not under an open menu; redrawn when it closes
+  if (menuFor && menuOpen() && !state.queue.some(e => e.id === menuFor.id)) {  // someone else took them off: say so
+    const gone = $("rowMenuTitle").textContent.split(":")[0]; $("rowMenu").hidePopover(); toast(t().goneFromLine(gone));
+  }
   const key = JSON.stringify([lang, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs, e.status, e.pct, e.wait, e.deferred])]);
   if ($("queue").dataset.key === key) return;
   $("queue").dataset.key = key;
@@ -286,6 +299,7 @@ function renderQueue() {
     const more = el("button", "more", "⋮"); more.type = "button"; more.dataset.id = e.id;
     more.setAttribute("aria-label", t().rowActions(e.name)); more.setAttribute("aria-expanded", "false");
     more.onclick = () => openMenu(e, i, more);
+    if (menuFor?.id === e.id) { more.setAttribute("aria-expanded", "true"); menuFor.opener = more; }  // redrawn under its menu
     li.append(el("span", "place", String(i + 1)), name, st, more, song, el("span", "wait", t().waitAbout(e.wait || 0)));
     if (e.deferred) li.append(el("span", "mark", t().deferredMark));  // the next "come back later" takes them off
     return li;
@@ -321,6 +335,9 @@ function openMenu(e, i, opener) {
   menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
   menu.querySelector("button:not(:disabled)").focus();
 }
+$("rowMenu").addEventListener("focusout", ev => {  // Tab out of the menu closes it, as a click elsewhere does
+  if (ev.relatedTarget && !$("rowMenu").contains(ev.relatedTarget) && menuOpen()) $("rowMenu").hidePopover();
+});
 $("rowMenu").addEventListener("toggle", ev => {
   if (ev.newState !== "closed" || !menuFor) return;
   const { id, opener } = menuFor, inside = !document.activeElement || document.activeElement === document.body || $("rowMenu").contains(document.activeElement);
@@ -431,9 +448,6 @@ document.addEventListener("keydown", e => {
   else showKeys();
 });
 
-const soundWide = matchMedia("(min-width: 700px)");
-const openSound = () => { if (soundWide.matches) $("soundBox").open = true; };
-soundWide.addEventListener("change", openSound); openSound();
 // Undo: 30 s after a change to the line (the PC keeps it 60 s), held while the pointer or the focus is on it. After a
 // change made from the keyboard the focus goes to it, so it is one key away, as U is.
 let byKey = false, focusByKey = false;  // focusByKey: the focus got where it is from the keyboard, not a click
@@ -491,9 +505,11 @@ function renderChips() {
   if (!state) return;
   const kinds = new Set((state.alerts || []).map(a => a.kind)), m = state.maker || {}, h = health || {};
   const chips = [
+    state.night?.off_in != null ? ["bad", t().chipOffIn(`${Math.floor(state.night.off_in / 60)}:${String(state.night.off_in % 60).padStart(2, "0")}`)] : null,
     state.paused ? ["warn", t().phasePaused] : null,  // seen from any tab
+    state.event?.open === false ? ["warn", t().chipClosed] : null,
     kinds.has("tv_off") ? ["bad", t().chipTvOff] : kinds.has("tv_silent") ? ["warn", t().chipTvSilent] : ["ok", t().chipTvOn],
-    h.worker && !h.worker.available ? ["warn", t().chipNoMaker] : kinds.has("maker_error") ? ["bad", t().makerProblem]
+    h.worker && !h.worker.available ? null : kinds.has("maker_error") ? ["bad", t().makerProblem]  // no maker: said once, on Songs
       : m.wish ? ["ok", t().chipMaking(m.pct || 0)] : ["ok", t().chipMakerIdle],
     kinds.has("disk_full") ? ["bad", t().chipDiskFull] : null,  // the disk only when it is short: the free space is on Songs
   ].filter(Boolean);
@@ -773,7 +789,9 @@ document.querySelectorAll("#nightHours button").forEach(b => b.onclick = () => {
   b.removeAttribute("aria-label");  // the button now says "Press again": read that, not the label from before
   confirmTap(b, t().nightSure(clock(Date.now() + ends), !!state.power?.off), () => admin("goodnight", { action: "start", hours: +b.dataset.hours }));
 });
-$("nightCancel").onclick = () => admin("goodnight", { action: "cancel" });
+$("nightCancel").onclick = async () => {
+  if (await admin("goodnight", { action: "cancel" }) && state.event?.open === false) toast(t().nightStopped, true);
+};
 const sendDelay = debounce(v => saveSetting("screen_delay_ms", v).finally(() => dragging.delay = false), 300);
 $("delay").oninput = e => { dragging.delay = true; $("delayOut").textContent = `${e.target.value} ms`; sendDelay(+e.target.value); };
 $("venueName").onchange = e => e.target.value.trim() && saveSetting("pub_name", e.target.value.trim(), true);
@@ -811,8 +829,9 @@ holdRepeat($("later"), () => admin("nudge", { delta: -0.1 }));
 $("asMade").onclick = () => admin("nudge", { reset: true });
 $("syncTest").onclick = () => admin("synctest", { on: !state.synctest });
 $("eventToggle").onclick = () => admin("event", { action: state.event?.open === false ? "open" : "close" });
+$("stageMusic").onclick = () => state.idle?.music ? admin("filler", { action: "next" }) : saveSetting("idle_music", true, true);
 $("showCode").onclick = async () => { if (await admin("showcode", {})) poll(); };
-$("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure, async () => {
+$("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure(state.queue.length), async () => {
   await admin("event", { action: "start" }); $("newEvent").textContent = t().newEvent;
 });
 langButtons(Object.keys(WORDS.names), l => { lang = l; local("lang", lang); applyLang(); });

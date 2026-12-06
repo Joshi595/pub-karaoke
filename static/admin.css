@@ -179,6 +179,7 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .queue li.empty::before { content: none; }
 
 .night > p, .night > .buttons { margin-bottom: var(--space-sm); }
+.night > .buttons .btn { flex: 1 1 9rem; }  /* two to a row in the column: labels on one line, not three */
 fieldset { border: 0; padding: 0; margin: var(--space-lg) 0 0; min-width: 0; }
 legend { padding: 0; }
 fieldset.music legend { font: 400 var(--text-title) var(--display-font); margin-bottom: var(--space-xxs); }
@@ -275,10 +276,9 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 700; font
   background: var(--surface); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini span { color: var(--muted); }
 
-/* where there is room: the Undo bar sits at the foot of the running order, never over it; Sound and lyrics stay open */
+/* where there is room: the Undo bar sits at the foot of the running order, never over it */
 @media (min-width: 700px) {
   .undo { position: sticky; bottom: 0; left: auto; right: auto; width: auto; max-width: none; margin: var(--space-sm) 0 0; border-radius: var(--radius-control); transform: none; }
-  .sound > summary { display: none; }
 }
 /* a laptop: three columns, each scrolling on its own, and no page scroll */
 @media (min-width: 1024px) {

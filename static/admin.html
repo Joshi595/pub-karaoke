@@ -65,7 +65,10 @@
         <p id="askText"></p>
         <div class="buttons"><button type="button" class="btn main" id="askYes"></button><button type="button" class="btn" id="askNo" data-t="cancel"></button></div>
       </div>
-      <details class="sound" id="soundBox"><summary data-t="soundLyrics"></summary>
+      <div class="buttons" id="stageIdle" hidden>
+        <button type="button" class="btn quiet" id="stageMusic"></button>
+      </div>
+      <details class="sound" id="soundBox"><summary id="soundSum"></summary>
       <div class="slider">
         <label for="help" data-t="help"></label><output id="helpOut" for="help"></output>
         <input id="help" type="range" min="0" max="100" step="5">
@@ -98,8 +101,8 @@
       <p id="eventStatus" role="status"></p>
       <div class="buttons">
         <button class="btn quiet" type="button" id="eventToggle"></button>
-        <button class="btn quiet" type="button" id="newEvent" data-t="newEvent"></button>
         <button class="btn quiet" type="button" id="showCode"></button>
+        <button class="btn quiet" type="button" id="newEvent" data-t="newEvent"></button>
       </div>
       <section class="making" id="makingTonight" aria-labelledby="makingTitle" hidden>
         <h3 id="makingTitle" data-t="makingTitle"></h3>

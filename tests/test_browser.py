@@ -216,6 +216,7 @@ def test_staff_run_the_stage_with_a_phase_time_left_and_questions_in_line(browse
         tv.get("/api/state", headers={**head, "X-Playhead": f"0.5 {anna['id']}"})  # the TV is half a second in
         wait_js(staff, "state.now_playing.phase === 'singing'")
         assert staff.locator("#phase").inner_text() == "Singing" and staff.locator("#timeLeft").inner_text() == "0:01 left"
+        staff.locator("#soundBox summary").click()                              # the fine controls fold away until wanted
         staff.locator("#earlier").hover(); staff.mouse.down(); staff.wait_for_timeout(1200); staff.mouse.up()
         wait_js(staff, "state.nudge >= 0.3")                             # held down, it keeps going
         staff.get_by_role("button", name="As made").click()
@@ -558,9 +559,9 @@ def test_staff_see_the_tv_maker_and_disk_and_what_to_do(browser, stage):
     staff.on("pageerror", lambda e: errors.append(str(e)))
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
-        wait_js(staff, "document.querySelectorAll('#chips li').length === 2")
+        wait_js(staff, "document.querySelectorAll('#chips li').length === 1")
         chips = staff.locator("#chips").inner_text()
-        assert "No TV" in chips and "No song maker" in chips and "GB" not in chips, chips  # the disk only when it's short
+        assert "No TV" in chips and "No song maker" not in chips and "GB" not in chips, chips  # the disk only when it's short; no maker: said on Songs
         assert staff.locator("#chips li").first.get_attribute("data-state") == "bad"
         alerts = staff.locator("#alerts").inner_text()
         assert "Open the TV page on the karaoke PC." in alerts, alerts
@@ -1393,7 +1394,7 @@ def test_the_desk_shows_a_pause_the_next_singer_and_one_thing_to_press(browser, 
         assert staff.locator("#defer").evaluate("b => b.classList.contains('main')")   # at the call-up: is she here?
         tv.get("/api/state", headers={**head, "X-Playhead": f"0.5 {anna['id']}"})
         wait_js(staff, "state.now_playing.phase === 'singing'")
-        assert staff.locator("#pause").evaluate("b => b.classList.contains('main')") and not staff.locator("#defer").evaluate("b => b.classList.contains('main')")
+        assert not staff.locator("#pause").evaluate("b => b.classList.contains('main')") and not staff.locator("#defer").evaluate("b => b.classList.contains('main')")  # singing: nothing shouts
         assert staff.locator("#skip").evaluate("b => b.classList.contains('quiet')")    # skipping is never the loudest
         first, second = staff.evaluate("[...document.querySelectorAll('#queue li')].slice(0, 2).map(li => getComputedStyle(li).backgroundColor)")
         assert first != second                                                          # Ben, on deck, stands out
@@ -1552,4 +1553,45 @@ def test_staff_put_the_join_code_up_on_the_tv_with_one_press(browser, stage):
         wait_js(staff, "state !== null")
         staff.get_by_role("button", name="Show the join code").click()            # one press on the desk
         wait_js(staff, "document.getElementById('showCode').textContent.startsWith('Join code big on the TV')")
+    finally: staff.close()
+
+
+
+def test_the_desk_says_what_the_room_hears_and_guards_the_line(browser, stage, monkeypatch):
+    web, _, public = stage
+    monkeypatch.setattr(app, "switch_off", lambda cancel=False: True)
+    party = web.config["party"]
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    what = lambda: staff.locator("#what").inner_text()
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null && (state.alerts || []).some(a => a.kind === 'tv_off')")
+        assert "Nothing plays until the TV page is open" in what()                # not "the TV will start the next song"
+        assert staff.locator("#skip").is_hidden() and staff.locator("#soundBox").is_hidden()  # no wall of dead controls
+        assert staff.locator("#stageMusic").is_visible()                         # what helps now: music between singers
+        for name, device in (("Anna", "d1"), ("Ben", "d2")):
+            web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+        wait_js(staff, "state.queue.length === 2")
+        fresh = staff.locator("#newEvent"); fresh.click()
+        assert fresh.inner_text() == "Press again: clear 2 singers"              # the cost, said before the second press
+        staff.wait_for_timeout(3200)
+        with web.config["lock"]: party.next(); party.save()                       # on stage, and still no TV seen
+        wait_js(staff, "state.now_playing?.name === 'Anna'")
+        assert staff.locator("#phase").inner_text() == "Not playing: no TV" and staff.locator("#phase").get_attribute("data-state") == "bad"
+        assert "main" not in staff.locator("#pause").get_attribute("class")        # the room's silence is not the loudest button
+        assert staff.locator("#soundBox").evaluate("d => !d.open")                 # fine controls folded, values in the summary
+        assert "100%" in staff.locator("#soundBox summary").inner_text()
+        staff.get_by_role("button", name="Actions for Ben").click()
+        with web.config["lock"]: party.queue = [e for e in party.queue if e["name"] != "Ben"]; party.save()
+        wait_js(staff, "!document.getElementById('rowMenu').matches(':popover-open')")  # his row is gone: so is the menu
+        staff.get_by_text("Ben is no longer in the line").wait_for()
+        with web.config["lock"]: party.event_open = False; party.save()
+        wait_js(staff, "[...document.querySelectorAll('#chips li')].some(li => li.textContent === 'Requests closed')")
+        staff.evaluate("state.night = { off_in: 59 }; renderChips()")
+        assert "PC off in 0:59" in staff.locator("#chips").inner_text()           # seen from every tab
+        staff.route("**/api/admin/goodnight", lambda r: r.fulfill(content_type="application/json", body='{"ok": true}'))
+        staff.evaluate("document.getElementById('nightCancel').click()")          # Stop: the PC stays on, and staff hear the rest
+        staff.get_by_text("Requests are still closed").wait_for()
+        assert not errors
     finally: staff.close()

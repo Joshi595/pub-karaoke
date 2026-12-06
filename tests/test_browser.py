@@ -198,6 +198,45 @@ def test_the_staff_desk_fits_a_laptop_a_tablet_and_a_phone(browser, stage):
     finally: staff.close()
 
 
+def test_staff_run_the_stage_with_a_phase_time_left_and_questions_in_line(browser, stage):
+    web, _, public = stage
+    tv, head = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=head); web.config["settings"]["upnext_seconds"] = 15
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        tv.post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "state !== null")
+        assert staff.locator("#pause").is_disabled()                    # nothing on stage to pause
+        anna = tv.post("/api/next", json={}, headers=head).json["entry"]
+        wait_js(staff, "state.now_playing?.name === 'Anna'")
+        assert staff.locator("#phase").inner_text() == "Being called up"
+        tv.get("/api/state", headers={**head, "X-Playhead": f"0.5 {anna['id']}"})  # the TV is half a second in
+        wait_js(staff, "state.now_playing.phase === 'singing'")
+        assert staff.locator("#phase").inner_text() == "Singing" and staff.locator("#timeLeft").inner_text() == "0:01 left"
+        staff.locator("#earlier").hover(); staff.mouse.down(); staff.wait_for_timeout(1200); staff.mouse.up()
+        wait_js(staff, "state.nudge >= 0.3")                             # held down, it keeps going
+        staff.get_by_role("button", name="As made").click()
+        wait_js(staff, "state.nudge === 0")
+        staff.get_by_role("button", name="Skip").click()
+        assert staff.locator("#askText").inner_text() == "Skip Anna?"    # a question in line, not a second tap
+        staff.get_by_role("button", name="Cancel").click()
+        assert staff.locator("#ask").is_hidden() and web.config["party"].now_playing["name"] == "Anna"
+        staff.get_by_role("button", name="Come back later").click()
+        staff.locator("#askYes").click()
+        wait_js(staff, "state.now_playing === null")
+        assert [e["name"] for e in web.config["party"].upcoming()] == ["Ben", "Cara", "Anna"]
+        ben = tv.post("/api/next", json={}, headers=head).json["entry"]
+        wait_js(staff, "state.now_playing?.name === 'Ben'")
+        staff.get_by_role("button", name="Start again").click()
+        tv.post("/api/done", json={"id": ben["id"]}, headers=head)       # the song ended while staff were asked
+        staff.locator("#ask").wait_for(state="hidden")                   # so the question goes, and nothing restarts
+        assert not errors
+    finally: staff.close()
+
+
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
     for name in ("Prank", "Prank Two", "Prank Three"):
@@ -361,19 +400,19 @@ def test_a_waiting_button_spins_and_a_sign_out_keeps_the_change(browser, stage):
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
         wait_js(staff, "state !== null")
         held = []
-        staff.route("**/api/admin/pause", lambda r: held.append(r))  # the answer is slow to come
-        staff.locator("#pause").click()
-        wait_js(staff, "document.getElementById('pause').getAttribute('aria-busy') === 'true'")
-        held[0].continue_(); staff.unroute("**/api/admin/pause")
-        wait_js(staff, "state.paused === true && !document.getElementById('pause').hasAttribute('aria-busy')")
-        web.config["party"].paused = False; wait_js(staff, "state.paused === false")
+        staff.route("**/api/admin/event", lambda r: held.append(r))  # the answer is slow to come
+        staff.locator("#eventToggle").click()
+        wait_js(staff, "document.getElementById('eventToggle').getAttribute('aria-busy') === 'true'")
+        held[0].continue_(); staff.unroute("**/api/admin/event")
+        wait_js(staff, "state.event.open === false && !document.getElementById('eventToggle').hasAttribute('aria-busy')")
+        web.config["party"].event_open = True; wait_js(staff, "state.event.open === true")
         staff.evaluate("staff = 'gone'")  # tonight's token no longer works
-        staff.locator("#pause").click()
+        staff.locator("#eventToggle").click()
         staff.locator("#lock").wait_for(state="visible")
         assert "Enter the PIN again and your last change goes through" in staff.locator("#lockMsg").inner_text()
         staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
-        wait_js(staff, "state?.paused === true")  # the pause staff tried went through after the PIN
-        assert web.config["party"].paused is True
+        wait_js(staff, "state?.event?.open === false")  # closing requests, as staff tried, went through after the PIN
+        assert web.config["party"].event_open is False
     finally: staff.close()
 
 

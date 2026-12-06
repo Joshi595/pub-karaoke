@@ -42,15 +42,23 @@
     <div class="alerts" id="alerts" aria-live="polite" hidden><ul></ul></div>
 
     <section class="col stage" aria-labelledby="stageTitle">
-      <h2 id="stageTitle" data-t="onStage"></h2>
+      <div class="stagehead"><h2 id="stageTitle" data-t="onStage"></h2><span class="phase" id="phase" hidden></span></div>
       <div aria-live="polite">
         <p class="who" id="who"></p>
         <p class="what" id="what"></p>
+      </div>
+      <div class="playhead" id="playhead" hidden>
+        <progress id="songProgress" data-tl="progressLabel"></progress><span id="timeLeft"></span>
       </div>
       <div class="buttons">
         <button type="button" class="btn main" id="skip" data-t="skip"></button>
         <button type="button" class="btn" id="restart" data-t="restart"></button>
         <button type="button" class="btn" id="pause"></button>
+        <button type="button" class="btn" id="defer" data-t="comeBack"></button>
+      </div>
+      <div class="ask" id="ask" role="group" aria-labelledby="askText" hidden>
+        <p id="askText"></p>
+        <div class="buttons"><button type="button" class="btn main" id="askYes"></button><button type="button" class="btn" id="askNo" data-t="cancel"></button></div>
       </div>
       <div class="slider">
         <label for="help" data-t="help"></label><output id="helpOut" for="help"></output>
@@ -66,6 +74,7 @@
         <div class="buttons">
           <button type="button" class="btn" id="earlier" data-t="earlier"></button>
           <button type="button" class="btn" id="later" data-t="later"></button>
+          <button type="button" class="btn" id="asMade" data-t="asMade"></button>
         </div>
         <small data-t="nudgeNote"></small>
       </div>

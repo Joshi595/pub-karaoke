@@ -444,7 +444,9 @@ async function poll() {
   polling = true;
   const asked = performance.now();
   try {
-  const response = await fetch("/api/state", { headers: { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off" }, signal: AbortSignal.timeout(5000) });
+  const headers = { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off" };
+  if (scene === "singing" && current && startedAt) headers["X-Playhead"] = `${Math.max(0, songTime()).toFixed(1)} ${current.id}`;  // staff see how far the song is
+  const response = await fetch("/api/state", { headers, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");
   state = await response.json(); stateAt = asked;
   $("connection").hidden = true;

@@ -646,6 +646,7 @@ def test_lyrics_nudge_is_kept_for_the_song(client, tmp_path):
     assert client.post("/api/admin/nudge", json={"delta": 0.1}, headers=PIN).json["nudge"] == 0.2
     assert client.get("/api/state").json["nudge"] == 0.2
     assert json.loads((tmp_path / "library" / "a-b" / "song.json").read_text(encoding="utf-8"))["sync"] == {"nudge": 0.2}
+    assert client.post("/api/admin/nudge", json={"reset": True}, headers=PIN).json["nudge"] == 0  # "as made" in one tap
     client.post("/api/admin/synctest", json={"on": True}, headers=PIN)
     assert client.get("/api/state").json["synctest"] is True
 
@@ -1481,6 +1482,22 @@ def test_the_venue_picks_its_languages(client, tmp_path):
     web = create_app(odd)  # a hand-edited list of lists: the default, not a crash at start
     assert web.config["settings"]["ui_languages"] == ["en", "de"]
     web.config["shutdown"]()
+
+
+def test_staff_see_the_phase_and_how_far_the_song_is(client):
+    tv = {"X-Player": "tv-1"}
+    client.get("/api/state", headers=tv)
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    anna = client.post("/api/next", json={}, headers=tv).json["entry"]
+    on = lambda head=None: client.get("/api/state", headers={**tv, **({"X-Playhead": head} if head else {})}).json["now_playing"]
+    assert (on()["phase"], on()["elapsed"]) == ("callup", None)                      # the TV counts down to the song
+    for bad in ("nan " + anna["id"], "inf " + anna["id"], "-3 " + anna["id"], "1e9 " + anna["id"], "abc", "12 someone-else"):
+        assert on(bad)["elapsed"] is None, bad                                        # never a NaN in every page's JSON
+    sung = on(f"42.5 {anna['id']}")
+    assert (sung["phase"], sung["elapsed"]) == ("singing", 42.5)
+    client.post("/api/admin/pause", json={"paused": True}, headers=PIN)
+    staff = client.get("/api/state").json["now_playing"]                             # the staff page, not the TV
+    assert (staff["phase"], staff["elapsed"]) == ("paused", 42.5)
 
 
 def test_staff_see_when_the_tv_cannot_make_a_sound_yet(client):

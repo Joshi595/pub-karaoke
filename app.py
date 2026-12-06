@@ -1052,7 +1052,14 @@ def create_app(root):
 
     def playing(device=None):
         np = party.now_playing
-        return {**info(np), **view(np, device), "yt": np.get("yt", []), "restarts": np.get("restarts", 0)} if np else None
+        if not np:
+            return None
+        ph = player["playhead"]
+        elapsed = ph[1] if ph and ph[0] == np["id"] else None  # how far the TV is into this song
+        phase = ("video" if np.get("video") else "paused" if party.paused
+                 else "callup" if elapsed is None and party.now() - np.get("called", 0) < settings["upnext_seconds"] else "singing")
+        return {**info(np), **view(np, device), "yt": np.get("yt", []), "restarts": np.get("restarts", 0),
+                "phase": phase, "elapsed": elapsed}
 
     def mark(v):
         """Search results: say which songs can only play as a YouTube video, and which one is being made now."""
@@ -1453,7 +1460,7 @@ def create_app(root):
     def health():
         return jsonify(ok=True, player_mode=player_mode(), version=VERSION)
 
-    player = {"id": None, "seen": 0.0}  # the one TV screen that runs the queue
+    player = {"id": None, "seen": 0.0, "playhead": None}  # the one TV screen that runs the queue
     synctest_until = [0.0]
     idle = {"song": None}  # the made song the TV plays between singers: id, title, artist, started
     idle_played = {}       # slug -> when it last played between singers
@@ -1686,6 +1693,12 @@ def create_app(root):
         if "X-Player" in request.headers and not public_request() and from_laptop(request.remote_addr):
             if tv_player():  # the TV's heartbeat: it keeps the queue while it's showing
                 player["sound"] = request.headers.get("X-Sound") != "off"  # off: nobody has clicked the TV page yet
+                at, _, eid = request.headers.get("X-Playhead", "").partition(" ")  # "seconds entry-id" while a song plays
+                try:
+                    at = number(0, 7200)(float(at))  # a checked number: a NaN here would break every page's JSON
+                except ValueError:
+                    at = None
+                player["playhead"] = (eid[:64], round(at, 1)) if at is not None and eid else None
         with lock:
             if party.synctest and time.monotonic() > synctest_until[0]:
                 party.synctest = False
@@ -2067,10 +2080,10 @@ def create_app(root):
     @admin
     def admin_nudge():
         """Lyrics earlier (+) or later (-) for the playing song, by staff ear."""
-        delta = body().get("delta")
-        if not party.now_playing or not party.now_playing["song_id"] or number(-1, 1)(delta) is None:
+        delta, reset = body().get("delta"), body().get("reset") is True  # reset: back to the timing as made
+        if not party.now_playing or not party.now_playing["song_id"] or (not reset and number(-1, 1)(delta) is None):
             raise QueueError("bad_level")
-        party.nudge = round(max(-5.0, min(5.0, party.nudge + delta)), 2)
+        party.nudge = 0.0 if reset else round(max(-5.0, min(5.0, party.nudge + delta)), 2)
         party.save()
         saved = update_playing_song(sync={**songs.get(party.now_playing["song_id"], {}).get("sync", {}), "nudge": party.nudge})
         return jsonify(ok=True, nudge=party.nudge, saved=saved)

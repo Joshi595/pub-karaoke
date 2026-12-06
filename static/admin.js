@@ -13,7 +13,7 @@ function toast(msg, ok) {
 }
 // The button just pressed: it shows a spinner while its change is on the way.
 let pressed = null;
-document.addEventListener("click", e => { pressed = e.target.closest?.("button"); }, true);
+document.addEventListener("click", e => { pressed = e.target.closest?.("button"); setTimeout(() => { pressed = null; }); }, true);
 async function admin(path, body, method = "POST") {
   if (offlineSince) { toast(t().offlineSince(clock(offlineSince))); return false; }
   const button = pressed; pressed = null;
@@ -135,12 +135,21 @@ function render() {
   $("who").textContent = $("miniWho").textContent = np ? np.name : t().nobody;
   $("what").textContent = np ? `${np.title}, ${np.artist}` : t().idle;
   $("miniWhat").textContent = np ? np.title : "";
-  for (const [b, id, text] of [[$("skip"), skipId, t().skip], [$("restart"), restartId, t().restart]]) {
-    b.disabled = !np;
-    if (b.dataset.armed && (!np || np.id !== id)) { delete b.dataset.armed; b.classList.remove("armed"); }
-    if (!b.dataset.armed) b.textContent = text;
-  }
+  $("skip").disabled = $("restart").disabled = $("defer").disabled = !np;
+  if (asking && asking.id !== np?.id) unask();  // the song changed while staff were asked: the question was about the last one
   $("pause").textContent = state.paused ? t().resume : t().pause;
+  $("pause").disabled = !np && !state.paused;  // nothing on stage to pause, but a pause can always be lifted
+  const phase = np && { callup: ["call", t().phaseCallup], singing: ["ok", t().phaseSinging], paused: ["warn", t().phasePaused],
+                        video: ["ok", t().phaseVideo] }[np.phase];
+  $("phase").hidden = !phase;
+  if (phase) { $("phase").dataset.state = phase[0]; $("phase").textContent = phase[1]; }
+  const length = np?.duration, at = np?.elapsed, sung = typeof length === "number" && typeof at === "number";
+  $("playhead").hidden = !sung;
+  if (sung) {
+    $("songProgress").max = length; $("songProgress").value = Math.min(at, length);
+    const left = Math.ceil(Math.max(0, length - at));
+    $("timeLeft").textContent = t().timeLeft(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`);
+  }
   $("help").disabled = !np;
   if (!dragging.help) $("help").value = Math.round((state.help_vocals ?? 0.25) * 100);
   if (!dragging.vol) $("vol").value = Math.round(state.volume * 100);
@@ -148,6 +157,7 @@ function render() {
   $("volOut").textContent = `${$("vol").value}%`;
   const timed = !!(np && np.song_id);  // a YouTube video has no lyrics of ours to move
   $("earlier").disabled = $("later").disabled = !timed;
+  $("asMade").disabled = !timed || !state.nudge;
   $("nudgeOut").textContent = !timed ? "" : state.nudge ? t().nudged(state.nudge) : t().inTime;
   const d = state.display;
   $("versionStatus").textContent = `Pub Karaoke ${state.app_version}`;
@@ -409,15 +419,26 @@ $("pinForm").addEventListener("submit", async ev => {
 });
 function unlock() { $("lock").hidden = true; $("panel").hidden = $("tabs").hidden = $("chips").hidden = false; showTab(location.hash.slice(1)); poll(); }
 // the song is chosen at the first tap: if it changes before the second tap, that tap must not skip the new singer
-let skipId = null, restartId = null;
-$("skip").onclick = () => {
-  if (!$("skip").dataset.armed) skipId = state.now_playing && state.now_playing.id;
-  confirmTap($("skip"), t().skipSure, () => admin("skip", { id: skipId }));
-};
-$("restart").onclick = () => {
-  if (!$("restart").dataset.armed) restartId = state.now_playing && state.now_playing.id;
-  confirmTap($("restart"), t().restartSure, () => admin("restart", { id: restartId }));
-};
+// On stage: a question in line before a skip, a start again or a "come back later", about the singer on stage
+// when it was asked. If the song changes meanwhile, the question goes and nothing happens.
+let asking = null;
+function ask(opener, text, yes, route) {
+  const np = state.now_playing;
+  if (!np) return;
+  asking = { id: np.id, opener, route };
+  $("askText").textContent = text(np.name); $("askYes").textContent = yes;
+  $("ask").hidden = false; $("askYes").focus();
+}
+function unask(back) {
+  if (back && asking) asking.opener.focus();
+  asking = null; $("ask").hidden = true;
+}
+$("askYes").onclick = async () => { const a = asking; if (a) { await admin(a.route, { id: a.id }); unask(); } };
+$("askNo").onclick = () => unask(true);
+$("ask").onkeydown = e => { if (e.key === "Escape") unask(true); };
+$("skip").onclick = () => ask($("skip"), t().askSkip, t().skip, "skip");
+$("restart").onclick = () => ask($("restart"), t().askRestart, t().restart, "restart");
+$("defer").onclick = () => ask($("defer"), t().askDefer, t().comeBack, "defer");
 $("pause").onclick = () => admin("pause", { paused: !state.paused });
 $("help").oninput = e => { dragging.help = true; $("helpOut").textContent = `${e.target.value}%`; sendHelp(+e.target.value); };
 $("vol").oninput = e => { dragging.vol = true; $("volOut").textContent = `${e.target.value}%`; sendVol(+e.target.value); };
@@ -458,8 +479,22 @@ $("logoFile").onchange = e => {
   if (f && f.size > 1e6) return toast(t().logoTooBig);
   if (f) admin(`logo?look=${encodeURIComponent($("logoLook").value)}`, f).then(ok => ok && toast(t().saved, true));
 };
-$("earlier").onclick = () => admin("nudge", { delta: 0.1 });
-$("later").onclick = () => admin("nudge", { delta: -0.1 });
+// Lyrics timing: a tap moves the words a tenth of a second; held down, it keeps going.
+function holdRepeat(button, step) {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  button.onpointerdown = e => {
+    if (e.button || button.disabled) return;
+    step(); stop();
+    const again = wait => { timer = setTimeout(() => { if (!button.disabled) { step(); again(200); } }, wait); };
+    again(450);
+  };
+  button.onpointerup = button.onpointerleave = button.onpointercancel = stop;
+  button.onclick = e => { if (!e.detail) step(); };  // Enter or Space: the pointer didn't do it already
+}
+holdRepeat($("earlier"), () => admin("nudge", { delta: 0.1 }));
+holdRepeat($("later"), () => admin("nudge", { delta: -0.1 }));
+$("asMade").onclick = () => admin("nudge", { reset: true });
 $("syncTest").onclick = () => admin("synctest", { on: !state.synctest });
 $("eventToggle").onclick = () => admin("event", { action: state.event?.open === false ? "open" : "close" });
 $("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure, async () => {

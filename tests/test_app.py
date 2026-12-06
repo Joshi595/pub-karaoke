@@ -1075,3 +1075,100 @@ def test_a_finished_song_that_cant_be_read_yet_is_looked_at_again(tmp_path, monk
     assert (tmp_path / "received.txt").read_text().split().count("Good") == 1  # read again, not made again
     assert measured and not any(measured)  # the song maker measures the disk without holding up the TV
     web.config["shutdown"]()
+
+
+# ---------------------------------------------------------------- music between singers (R1.1)
+
+def music_venue(tmp_path, n=4, explicit=(), **settings):
+    """n made songs in song-list order (a0-t0 is the most popular), and music between singers switched on."""
+    (tmp_path / "library").mkdir()
+    (tmp_path / "static").mkdir()
+    rows = "".join(f"{i + 1};T{i};A{i};2000;0;{int(i in explicit)};x;Pop;English\n" for i in range(n))
+    (tmp_path / "library" / "karafuncatalog.csv").write_text(
+        "Id;Title;Artist;Year;Duo;Explicit;Date Added;Styles;Languages\n" + rows, encoding="utf-8")
+    for i in range(n):
+        folder = tmp_path / "library" / f"a{i}-t{i}"
+        folder.mkdir()
+        (folder / "song.json").write_text(json.dumps({"artist": f"A{i}", "title": f"T{i}"}))
+        complete_fixture(folder)
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "idle_music": True, **settings}))
+    return create_app(tmp_path)
+
+
+def play_fillers(c, count):
+    """The TV playing `count` tracks between singers, each to its end."""
+    out, ended = [], None
+    for _ in range(count):
+        song = c.post("/api/filler", json={"ended": ended}).json["song"]
+        out.append(song and song["id"])
+        ended = song and song["id"]
+    return out
+
+
+def test_music_between_singers_plays_made_songs_nobody_has_picked(tmp_path):
+    web = music_venue(tmp_path, n=4, explicit=(3,))
+    c = web.test_client()
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"})
+    played = play_fillers(c, 6)
+    assert set(played) == {"a1-t1", "a2-t2"}                       # a0 is Anna's, a3 is explicit
+    assert all(a != b for a, b in zip(played, played[1:]))       # never the same one twice in a row while others wait
+    idle = c.get("/api/state").json["idle"]
+    assert idle == {"music": True, "volume": 0.5, "lyrics": True,
+                    "song": {"id": played[-1], "title": idle["song"]["title"], "artist": idle["song"]["artist"],
+                             "started": idle["song"]["started"]}}
+    assert c.post("/api/filler", json={}).json["song"] == idle["song"]   # a TV that reloads carries on with the same track
+    web.config["shutdown"]()
+
+
+def test_music_between_singers_starts_with_popular_songs_and_does_not_repeat(tmp_path):
+    web = music_venue(tmp_path, n=40)
+    c = web.test_client()
+    played = play_fillers(c, 30)
+    assert len(set(played)) == 30                                  # nothing again within two hours while others are left
+    assert all(int(s[1:].split("-")[0]) < 20 for s in played[:10])  # the first ten from the twenty most popular
+    web.config["shutdown"]()
+
+
+def test_music_between_singers_stops_for_a_singer_and_after_the_night(tmp_path):
+    web = music_venue(tmp_path, n=3)
+    c = web.test_client()
+    assert c.post("/api/filler", json={}).json["song"]
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"})
+    c.post("/api/next", json={})
+    assert c.get("/api/state").json["idle"]["song"] is None        # a singer is called: the music goes
+    assert c.post("/api/filler", json={}).json["song"] is None     # and none while they sing
+    c.post("/api/admin/skip", json={"id": web.config["party"].now_playing["id"]}, headers=PIN)
+    assert c.post("/api/filler", json={}).json["song"]             # between singers again
+    assert c.post("/api/admin/event", json={"action": "close"}, headers=PIN).status_code == 200
+    assert c.post("/api/filler", json={}).json["song"] is None     # closed and nobody waiting: before or after the night
+    assert c.get("/api/state").json["idle"]["song"] is None
+    assert c.post("/api/filler", json={}, environ_base={"REMOTE_ADDR": "192.168.178.77"}).status_code == 403  # a phone
+    web.config["shutdown"]()
+
+
+def test_staff_can_skip_the_track_between_singers(tmp_path):
+    web = music_venue(tmp_path, n=3)
+    c = web.test_client()
+    first = c.post("/api/filler", json={}).json["song"]["id"]
+    assert c.post("/api/admin/filler", json={"action": "next"}).status_code == 403
+    assert c.post("/api/admin/filler", json={"action": "next"}, headers=PIN).json["ok"]
+    assert c.get("/api/state").json["idle"]["song"] is None        # the TV fades it out and asks for the next
+    assert c.post("/api/filler", json={}).json["song"]["id"] != first
+    assert c.post("/api/admin/filler", json={"action": "boo"}, headers=PIN).status_code == 400
+    web.config["shutdown"]()
+
+
+def test_music_between_singers_is_off_after_an_update_and_on_for_new_installs(client, tmp_path):
+    assert client.get("/api/state").json["idle"]["music"] is False   # settings.json from before: no music it didn't ask for
+    assert client.post("/api/filler", json={}).json["song"] is None
+    new = tmp_path / "new"
+    new.mkdir()
+    web = create_app(new)
+    assert web.config["settings"]["idle_music"] is True
+    assert json.loads((new / "settings.json").read_text(encoding="utf-8"))["idle_music"] is True
+    web.config["shutdown"]()
+    r = client.post("/api/admin/settings", json={"idle_music": True, "idle_volume": 0.3, "idle_lyrics": False}, headers=PIN)
+    assert r.json["ok"] and client.get("/api/state").json["idle"] == {"music": True, "volume": 0.3, "lyrics": False,
+                                                                      "song": client.get("/api/state").json["idle"]["song"]}
+    for bad in ({"idle_volume": 0}, {"idle_volume": 1.5}, {"idle_music": "yes"}):
+        assert client.post("/api/admin/settings", json=bad, headers=PIN).status_code == 400

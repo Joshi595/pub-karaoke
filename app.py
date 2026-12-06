@@ -279,7 +279,9 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     "maker_timeout_seconds": 3600, "min_free_gb": 5,
                     "hide_explicit": True, "languages": [], "auto_download": True, "library_max_gb": 20,
                     "internet_link": True, "look": "stage", "accent": "", "icon": "🎤", "logos": [], "nights": [],
-                    "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"]}
+                    "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"],
+                    # music between singers: off for a venue updating from before it existed, on in a new settings.json
+                    "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True}
 TUNNEL_ADDRESS = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
@@ -419,6 +421,9 @@ EDITABLE = {
     "icon": words(8, "<>&\"'"),  # it also goes into the pages' SVG favicon
     "shelves": shelves,
     "nights": nights,
+    "idle_music": flag,
+    "idle_volume": number(0.1, 1),
+    "idle_lyrics": flag,
 }
 
 
@@ -549,7 +554,7 @@ def ensure_settings(root):
             return f
     if not f.exists():
         pin = f"{secrets.randbelow(10 ** 6):06d}"
-        write_json(f, {**DEFAULT_SETTINGS, "pin": pin}, indent=1)
+        write_json(f, {**DEFAULT_SETTINGS, "pin": pin, "idle_music": True}, indent=1)
         print("Created settings.json. Read the private staff PIN in that file on this PC.", flush=True)
     return f
 
@@ -1113,6 +1118,45 @@ def create_app(root):
 
     player = {"id": None, "seen": 0.0}  # the one TV screen that runs the queue
     synctest_until = [0.0]
+    idle = {"song": None}  # the made song the TV plays between singers: id, title, artist, started
+    idle_played = {}       # slug -> when it last played between singers
+
+    def idle_allowed():
+        """Music between singers: switched on, nobody singing, no sync test, and the night is on (requests open, or
+        singers still waiting). Closed with nobody waiting is before or after the night: the PC may be left on."""
+        return settings["idle_music"] and not party.now_playing and not party.synctest and (party.event_open or bool(party.queue))
+
+    def filler_order():
+        """Made songs that may play between singers, most popular first: this pub's picks, then the song list's order.
+        Taken without holding `lock`: a slow search holds `catalog_lock`."""
+        with lock:
+            picked = popular()
+        with catalog_lock:
+            ranked = [(i, slug) for slug in catalog.ready if (i := catalog.by_slug.get(slug)) is not None
+                      and catalog._allowed(i, **filters())]
+            ranked.sort(key=lambda r: (-picked.get(catalog.rows[r[0]]["id"], 0), r[0]))
+        return [slug for _, slug in ranked]
+
+    def filler(change):
+        """The track between singers: the one playing, or (change, or none yet) the next one: a random one of the ten
+        most popular not played in two hours, else the one played longest ago. Never a song someone has picked."""
+        order = filler_order()
+        with lock:
+            if not idle_allowed():
+                idle["song"] = None
+            elif change or not idle["song"]:
+                now, taken = time.time(), {e["song_id"] for e in party.queue}
+                current = (idle["song"] or {}).get("id")
+                free = [s for s in order if s in songs and s not in taken]
+                fresh = [s for s in free if now - idle_played.get(s, 0) > 7200]
+                # the clock may not move between two quick picks: the track just played loses a tie
+                oldest = lambda s: (idle_played.get(s, 0), s == current)
+                pick = secrets.choice(fresh[:10]) if fresh else min(free, key=oldest, default=None)
+                if pick:
+                    idle_played[pick] = now
+                idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""),
+                                         "artist": songs[pick].get("artist", ""), "started": now}
+            return idle["song"]
 
     def tv_player():
         """A second TV screen (the PC's own browser, a second window) must not take the queue over. It may once the
@@ -1301,6 +1345,8 @@ def create_app(root):
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],
                            songs_per_singer=settings["songs_per_singer"], nudge=party.nudge, synctest=party.synctest,
                            display={**DEFAULT_DISPLAY, **settings.get("display", {})}, maker={**making, "pct": progress()} if making else {},
+                           idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
+                                 "song": idle["song"] if idle_allowed() else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb")})
 
     @app.post("/api/queue")
@@ -1401,8 +1447,18 @@ def create_app(root):
     @tv_only
     def api_next():
         with lock:
-            party.next()
+            if party.next():
+                idle["song"] = None  # a singer is called: the music between singers stops
             return jsonify(entry=playing())
+
+    @app.post("/api/filler")
+    @tv_only
+    def api_filler():
+        """Music between singers: the track the TV is to play. ended: the id of the one that just finished."""
+        ended = body().get("ended")
+        with lock:
+            current = idle["song"]
+        return jsonify(song=filler(change=bool(current) and ended == current["id"]))
 
     @app.post("/api/done")
     @tv_only
@@ -1458,6 +1514,15 @@ def create_app(root):
     @admin
     def admin_skip():
         return jsonify(ok=party.done(body().get("id")))
+
+    @app.post("/api/admin/filler")
+    @admin
+    def admin_filler():
+        """Another track between singers: the TV sees none, fades this one out and asks for the next."""
+        if body().get("action") != "next":
+            raise QueueError("bad_request")
+        idle["song"] = None
+        return jsonify(ok=True)
 
     @app.post("/api/admin/restart")
     @admin

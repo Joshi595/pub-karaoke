@@ -154,6 +154,7 @@ def test_storage_limit_blocks_requested_jobs(venue, monkeypatch):
     web, local, _ = venue
     web.config["party"].can_make = True
     monkeypatch.setattr(app, "library_gb", lambda _: 1000)
+    web.config["storage"](fresh=True)  # the disk filled up since the start, and was measured since
     assert local.post("/api/queue", json={"name": "A", "catalog_id": "k3"}).json["error"] == "storage_full"
     assert local.post("/api/wish", json={"name": "A", "text": "New - Song"}).json["error"] == "storage_full"
     assert local.post("/api/queue", json={"name": "A", "song_id": "test-ready"}).status_code == 200

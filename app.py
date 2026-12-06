@@ -23,7 +23,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 from catalog import Catalog
 from make_songs import KARAFUN_LIST, has_synced_lyrics, library_gb
-from operations import backup, backup_library, completed_song, from_backups, process_options, stop_process, token_digest
+from operations import SONG_FILES, backup, backup_library, completed_song, from_backups, process_options, stop_process, token_digest
 
 NEW_NIGHT_AFTER = 12 * 3600
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
@@ -248,6 +248,8 @@ class Party:
         try:
             state = json.loads(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError):
+            return p
+        if not isinstance(state, dict):  # valid JSON, but not what this app writes
             return p
         if now() - state.get("saved_at", 0) > NEW_NIGHT_AFTER:
             return p
@@ -651,7 +653,7 @@ def create_app(root):
     status_file, history_file = root / "catalog-status.json", root / "history.json"
     status = read_json(status_file, {})    # catalog id -> "no_lyrics" | "failed": only the YouTube karaoke video can play
     history = read_json(history_file, {})  # catalog id -> [times picked here, last picked]: "Popular here" and auto-download
-    seen = [None]
+    seen, held = [None], [0.0]  # held: when to look again at a song whose files couldn't be read
     # Searching ~90,000 songs takes a while: it has its own lock, so the TV and the other phones never wait for it.
     # Order: `lock` then `catalog_lock`, never the other way round.
     catalog_lock = threading.Lock()
@@ -667,18 +669,26 @@ def create_app(root):
                                  for e in os.scandir(d.path) if e.name in LIBRARY_FILES and e.is_file()))
         except OSError:
             return  # a concurrent atomic replacement will be picked up on the next poll
-        if not (force or found != seen[0]) or not refreshing.acquire(blocking=force):
+        stale = lambda: found != seen[0] or 0 < held[0] < time.monotonic()
+        if not (force or stale()) or not refreshing.acquire(blocking=force):
             return
         try:
-            if not force and found == seen[0]:
+            if not force and not stale():
                 return  # another phone's reload finished while this one checked
             # the disk is read outside the queue lock: a slow disk must not hold up the TV and the guests' phones.
             # The two locks are taken one after the other, never together: a slow search holding `catalog_lock`
             # must not keep the queue lock (and with it the TV) waiting.
             fresh = load_songs(library)
             lines = {slug: lyric_lines(library / slug) for slug in fresh}
+            # a song with all its files that still didn't load: held by the antivirus, or damaged. Its files may never
+            # change again, so it is looked at again in a minute (ponytail: a damaged one costs a reload a minute)
+            complete = {}
+            for name, _, size in found:
+                folder, _, file = name.partition("/")
+                complete[folder] = complete.get(folder, 0) + (file in SONG_FILES and size > 0)
+            unread = any(n == len(SONG_FILES) and folder not in fresh for folder, n in complete.items())
             with lock:
-                seen[0] = found
+                seen[0], held[0] = found, time.monotonic() + 60 if unread else 0.0
                 songs.clear()
                 songs.update(fresh)
             with catalog_lock:
@@ -711,20 +721,28 @@ def create_app(root):
     measured, measuring = [0.0, 0.0, 0.0], threading.Lock()  # when, library GB, free GB
 
     def measure():
-        with measuring:
+        """Called holding `measuring`, which it lets go."""
+        try:
             measured[:] = [time.monotonic(), library_gb(library), shutil.disk_usage(root).free / 1e9]
+        except OSError:  # a song folder deleted mid-walk: the last figures stand, measured again in 15 s
+            measured[0] = time.monotonic()
+        finally:
+            measuring.release()
 
     def storage(fresh=False):
         """fresh: measure now (the song maker, before it fills the disk further; never while holding `lock`). Everyone
-        else gets the last measurement, renewed in the background once it is 15 s old: walking a big library is slow
-        and must not hold up the TV. Only the very first call waits for one."""
-        if fresh or not measured[0]:
+        else gets the last measurement, renewed in one background thread once it is 15 s old: walking a big library
+        is slow and must not hold up the TV or a staff page that holds `lock`."""
+        if fresh:
+            measuring.acquire()
             measure()
-        elif time.monotonic() - measured[0] > 15 and not measuring.locked():
-            threading.Thread(target=measure, daemon=True).start()
+        elif time.monotonic() - measured[0] > 15 and measuring.acquire(blocking=False):
+            threading.Thread(target=measure, name="measure-disk", daemon=True).start()
         used, free = measured[1], measured[2]
         return {"library_gb": round(used, 2), "free_gb": round(free, 2),
                 "blocked": used >= settings["library_max_gb"] or free < settings["min_free_gb"]}
+
+    storage(fresh=True)  # once at start, before anyone asks: no request ever waits for the walk
 
     def entry_status(e):
         if e["song_id"] in songs:
@@ -1653,7 +1671,9 @@ def create_app(root):
         folder = library / songs[slug]["id"]  # the folder we loaded, never a path sent to us
         shutil.rmtree(folder, ignore_errors=True)
         refresh_library(force=True)
-        return jsonify(ok=True, saved=not folder.exists())  # a file open in another program keeps the song
+        if folder.exists():  # a file open in another program (a media player, the antivirus) keeps the song
+            return jsonify(error="in_use"), 409
+        return jsonify(ok=True)
 
     @app.post("/api/admin/synctest")
     @admin
@@ -1761,7 +1781,7 @@ def create_app(root):
             if thread is not threading.current_thread():
                 thread.join(timeout=5)
 
-    app.config.update(settings=settings, party=party, shutdown=shutdown, lock=lock, tv_link=lambda: None,
+    app.config.update(settings=settings, party=party, shutdown=shutdown, lock=lock, tv_link=lambda: None, storage=storage,
                       start_maintenance=lambda: threading.Thread(target=maintain, daemon=True).start())
     if maker_py.exists():
         t = threading.Thread(target=maker_loop, daemon=True)

@@ -207,6 +207,7 @@ def test_the_disk_is_measured_once_in_a_while_not_on_every_pick(client, monkeypa
     import app
     walks = []
     monkeypatch.setattr(app, "library_gb", lambda library: walks.append(1) or 1.0)
+    client.application.config["storage"](fresh=True)  # the song maker measures, before a song
     for _ in range(3):
         assert client.get("/api/admin/health", headers={"X-Pin": "9999"}).json["storage"]["library_gb"] == 1.0
     assert len(walks) == 1
@@ -978,8 +979,45 @@ def test_a_change_that_could_not_be_written_says_so(client, monkeypatch, tmp_pat
 def test_a_song_that_could_not_be_deleted_says_so(client, monkeypatch, tmp_path):
     import app
     monkeypatch.setattr(app.shutil, "rmtree", lambda *a, **kw: None)  # a file still open in another program
-    assert client.post("/api/admin/delete_song", json={"slug": "a-b"}, headers=PIN).json["saved"] is False
+    r = client.post("/api/admin/delete_song", json={"slug": "a-b"}, headers=PIN)
+    assert r.status_code == 409 and r.json["error"] == "in_use"  # not "is the disk full?": something has its files open
     assert (tmp_path / "library" / "a-b").exists()
+
+
+def test_staff_status_never_waits_for_a_slow_disk(client, monkeypatch):
+    import app, threading, time as clock
+    slow = threading.Event()
+    monkeypatch.setattr(app, "library_gb", lambda library: slow.wait(5) and 0.0)  # a big library on a slow disk
+    real = clock.monotonic
+    monkeypatch.setattr(clock, "monotonic", lambda: real() + 100)                # and the last measurement is old
+    start = real()
+    for _ in range(3):
+        assert client.get("/api/admin/health", headers=PIN).json["ok"]
+        assert client.get("/api/admin/songs", headers=PIN).status_code == 200
+    slow.set()
+    assert real() - start < 2
+    assert sum(t.name.startswith("measure") for t in threading.enumerate()) <= 1  # one measurement at a time
+
+
+def test_a_song_the_antivirus_held_for_a_moment_shows_up_later(client, tmp_path, monkeypatch):
+    import app, time as clock
+    song = tmp_path / "library" / "c-d"
+    song.mkdir()
+    (song / "song.json").write_text(json.dumps({"artist": "C", "title": "D"}))
+    complete_fixture(song)
+    real_load = app.load_songs
+    monkeypatch.setattr(app, "load_songs", lambda library: {k: v for k, v in real_load(library).items() if k != "c-d"})
+    assert ready_shelf(client) == ["a-b"]                       # its song.json couldn't be read just then
+    monkeypatch.setattr(app, "load_songs", real_load)           # released, but no file has changed
+    real = clock.monotonic
+    monkeypatch.setattr(clock, "monotonic", lambda: real() + 100)
+    assert sorted(ready_shelf(client)) == ["a-b", "c-d"]
+
+
+def test_a_state_file_that_is_not_an_object_starts_an_empty_night(tmp_path):
+    for junk in ("[]", "null", "5"):
+        (tmp_path / "state.json").write_text(junk)
+        assert Party.load(tmp_path / "state.json", {}, 2).queue == []
 
 
 def test_damaged_saved_values_fall_back_one_by_one(tmp_path):
@@ -1038,6 +1076,7 @@ def test_the_staff_song_list_uses_the_measured_disk(client, monkeypatch):
     import app
     walks = []
     monkeypatch.setattr(app, "library_gb", lambda library: walks.append(1) or 1.0)
+    client.application.config["storage"](fresh=True)  # the song maker measures, before a song
     for _ in range(3):
         assert client.get("/api/admin/songs", headers=PIN).json["disk_gb"] == 1.0
     assert len(walks) == 1

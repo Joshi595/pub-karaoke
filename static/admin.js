@@ -118,11 +118,13 @@ const minutes = secs => Math.max(1, Math.ceil(secs / 60));
 Object.assign(T.en, { saved: "Saved.", gbFree: (used, free) => `${used} GB used, ${free} GB free`,
   notSaved: "Changed for tonight, but the PC couldn't save it, so it is lost when the app restarts. Is the disk full?",
   lockedFor: (secs, scope) => `Too many wrong PINs. Try again in ${minutes(secs)} min.${scope === "phone" ? "" : " The karaoke PC itself can still unlock."}`,
-  accentHard: "That colour is hard to see on this look, so the look's own colour stays. Pick a lighter or brighter one." });
+  accentHard: "That colour is hard to see on this look, so the look's own colour stays. Pick a lighter or brighter one.",
+  in_use: "Another program has that song's files open, so it wasn't deleted. Close it, or restart the PC, and try again." });
 Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB belegt, ${free} GB frei`,
   notSaved: "Für heute Abend geändert, aber der PC konnte es nicht speichern. Nach einem Neustart ist es weg. Ist die Festplatte voll?",
   lockedFor: (secs, scope) => `Zu viele falsche PINs. In ${minutes(secs)} Min. nochmal versuchen.${scope === "phone" ? "" : " Am Karaoke-PC selbst geht es weiterhin."}`,
-  accentHard: "Diese Farbe ist auf diesem Look schwer zu sehen, daher bleibt die Farbe des Looks. Wähl eine hellere oder kräftigere." });
+  accentHard: "Diese Farbe ist auf diesem Look schwer zu sehen, daher bleibt die Farbe des Looks. Wähl eine hellere oder kräftigere.",
+  in_use: "Ein anderes Programm hat Dateien dieses Songs offen, darum wurde er nicht gelöscht. Programm schließen oder den PC neu starten und nochmal versuchen." });
 
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 const local = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };

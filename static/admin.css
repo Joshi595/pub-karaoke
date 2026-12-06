@@ -113,3 +113,12 @@ input[type="file"] { min-height: 48px; }
 @media (prefers-reduced-motion: reduce) { .toast, .toast.show { transition: none; } }
 input:focus-visible, select:focus-visible, input.text:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 #connection { padding: 12px; border: 2px solid var(--accent); }
+/* things that need someone tonight: in words, above the night's controls */
+ul.alerts { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 8px; }
+ul.alerts[hidden], #raiseBox[hidden] { display: none; }
+.alerts li { padding: 10px 14px; border-radius: 12px; border: 2px solid var(--accent); font-weight: 700; }
+fieldset.music { border: 0; padding: 0; margin: 20px 0 0; min-width: 0; }
+fieldset.music legend { font: 400 1.4rem var(--display-font); padding: 0; margin-bottom: 4px; }
+fieldset.music .sub { color: var(--muted); margin: 0; }
+fieldset.music .slider { margin-top: 8px; }
+#library { margin-bottom: 0; }

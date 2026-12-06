@@ -58,7 +58,7 @@ There are two parts:
 
 - A laptop or PC (Windows 10/11, macOS or Linux) connected to the TV over HDMI and to the sound system.
 - Disk space: about 5 GB for the song maker, plus about 10 MB per song.
-- An NVIDIA graphics card (optional) makes songs in 2–3 minutes. Without one, songs are made on the processor, which is much slower.
+- An NVIDIA graphics card (optional) makes songs in 2–3 minutes. Without one, songs are made on the processor, in about 4 to 7 minutes each.
 - Internet, for new songs.
 
 ## Quick start
@@ -131,6 +131,7 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `max_wait_seconds` | Without the song maker: how long a picked song waits before playing as a YouTube karaoke video (90). |
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |
+| `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play quietly while nobody is on stage, with their words on the TV. On for new installs; after an update, switch it on under *Tonight's event*. |
 | `internet_link` | Open the internet link when cloudflared is installed (on). *File only.* |
 | `port` | Local TV port (5000), bound only to loopback. *File only.* |
 | `guest_port` | Public/LAN guest and staff interface (5001). The tunnel and reverse proxies must target this port. *File only.* |
@@ -172,6 +173,8 @@ Phones must reach the laptop. There are two ways.
 - the most popular songs in the languages sung here
 
 It stops at the disk limit. Staff can switch this off on the staff page under *Rules*.
+
+**Start the app when the venue opens, not when karaoke starts.** Songs are made ahead only while the app is open and nobody is singing. A PC without an NVIDIA graphics card makes about 10 songs an hour (4 to 7 minutes each); with one, about 20 to 30. The staff page's *Songs* section shows the rate measured on your PC, how many of the 500 most popular songs are ready, and offers to raise the disk limit to a tenth of the free disk. Every made song guests can pick is one they never wait for.
 
 **Lyrics in time with the singing.** For every song, the maker listens to the separated vocals, finds where each line is sung, and times each word in it.
 - Of several uploads of a song's lyrics, it keeps the one whose lines are heard where they're written.

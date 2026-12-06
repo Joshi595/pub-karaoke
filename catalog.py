@@ -1,6 +1,7 @@
 """Every song a guest can pick: the KaraFun list (~90,000 songs, most popular first), the starter list and the
 songs already made. Search forgives typos, accents and word order; shelves give phones something to browse."""
 import csv
+import itertools
 import math
 import re
 import unicodedata
@@ -151,6 +152,11 @@ class Catalog:
                 name = self.rows[i]["artist"]
                 found[name] = found.get(name, 0) + 1  # first seen = most popular song: dicts keep that order
         return [{"artist": a, "count": n} for a, n in list(found.items())[:limit]]
+
+    def top_ready(self, n=500, hide_explicit=False, langs=None):
+        """(made, out of): of the n most popular songs guests can pick, how many are made."""
+        top = list(itertools.islice((i for i in range(len(self.rows)) if self._allowed(i, hide_explicit, langs)), n))
+        return sum(self.rows[i]["slug"] in self.ready for i in top), len(top)
 
     def prefetch(self, popular, skip=(), hide_explicit=False, langs=None):
         """What to make while the laptop is idle: songs this pub picked that aren't made, then more by the artists

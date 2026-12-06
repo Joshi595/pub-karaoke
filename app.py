@@ -656,10 +656,13 @@ def create_app(root):
     status = read_json(status_file, {})    # catalog id -> "no_lyrics" | "failed": only the YouTube karaoke video can play
     history = read_json(history_file, {})  # catalog id -> [times picked here, last picked]: "Popular here" and auto-download
     seen, held = [None], [0.0]  # held: when to look again at a song whose files couldn't be read
+    top_ready = [(0, 0)]  # of the song list's 500 most popular, (made, out of): counted when the library changes
     # Searching ~90,000 songs takes a while: it has its own lock, so the TV and the other phones never wait for it.
     # Order: `lock` then `catalog_lock`, never the other way round.
     catalog_lock = threading.Lock()
     refreshing = threading.Lock()  # one library reload at a time; phones asking meanwhile search the songs as they are
+
+    filters = lambda: {"hide_explicit": settings["hide_explicit"], "langs": settings["languages"] or None}
 
     def refresh_library(force=False):
         """Songs made beside the app (its own maker, the nightly run) show up without a restart; deleted ones go."""
@@ -695,11 +698,11 @@ def create_app(root):
                 songs.update(fresh)
             with catalog_lock:
                 catalog.set_library(fresh, lines)
+                top_ready[0] = catalog.top_ready(500, **filters())  # ponytail: a changed language filter shows at the next change
         finally:
             refreshing.release()
 
     refresh_library()
-    filters = lambda: {"hide_explicit": settings["hide_explicit"], "langs": settings["languages"] or None}
     popular = lambda: {cid: n for cid, (n, _) in history.items()}
 
     def info(e):
@@ -1418,7 +1421,8 @@ def create_app(root):
                            making_minutes=math.ceil(make_estimate() / 60),
                            idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
-                           rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb")})
+                           rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
+                                                    "idle_music", "idle_volume", "idle_lyrics")})
 
     @app.post("/api/queue")
     def api_add():
@@ -1580,7 +1584,8 @@ def create_app(root):
                        tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15,
                            "sound": player.get("sound", True),
                            "link": app.config["tv_link"]()},  # None: no laptop at the TV; False: its link stopped
-                       backup=maintenance_status)
+                       backup=maintenance_status,  # guests wait for most songs when nothing is made ahead of them:
+                       library={"auto": settings["auto_download"], "limit_reached": storage()["library_gb"] >= settings["library_max_gb"]})
 
     @app.post("/api/admin/skip")
     @admin
@@ -1688,7 +1693,13 @@ def create_app(root):
         weak = sorted((aligned(s) or 0, slug) for slug, s in songs.items() if (aligned(s) or 0) < 0.5)
         failed_rows = [{**(catalog.get(cid) or {"artist": "", "title": cid}), "id": cid, "why": why} for cid, why in status.items()]
         upcoming = [e["wish"] for e in party.upcoming() if e.get("wish") and not party.ready(e) and not e.get("video")]
-        return jsonify(making={**making, "pct": progress()} if making else {}, next=upcoming + [f"Re-time: {song_name(s)}" for s in retimes],
+        disk, (made, out_of) = storage(), top_ready[0]
+        steps = (5, 10, 20, 50, 100, 200, 500)  # the staff page's choices; a tenth of the free disk, 500 GB at most
+        library_stats = {"ready": len(songs), "top_ready": made, "top": out_of, "free_gb": disk["free_gb"], "library_gb": disk["library_gb"],
+                         "limit_gb": settings["library_max_gb"], "auto": settings["auto_download"],
+                         "suggest_gb": max((s for s in steps if s <= disk["free_gb"] / 10), default=None),
+                         "per_hour": int(3600 // make_estimate())}
+        return jsonify(library=library_stats, making={**making, "pct": progress()} if making else {}, next=upcoming + [f"Re-time: {song_name(s)}" for s in retimes],
                        weak=[{"slug": slug, "name": song_name(slug), "aligned": aligned(songs[slug])} for _, slug in weak],
                        failed=failed_rows, disk_gb=round(storage()["library_gb"], 1), storage=storage())
 

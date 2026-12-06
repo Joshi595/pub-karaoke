@@ -177,6 +177,28 @@ def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     finally: staff.close()
 
 
+def test_staff_switch_on_the_music_and_see_how_many_songs_are_ready(browser, stage, monkeypatch):
+    web, _, public = stage  # an updated venue: no idle_music in settings.json, so the room is silent until staff say
+    monkeypatch.setattr(app.shutil, "disk_usage", lambda root: shutil._ntuple_diskusage(0, 0, 2000e9))
+    web.config["storage"](fresh=True)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        staff.locator("#panel").wait_for(state="visible")
+        wait_js(staff, "!document.getElementById('alerts').hidden")  # the fixture makes no songs ahead
+        assert "guests will wait for most songs" in staff.locator("#alerts").inner_text()
+        staff.get_by_label("Play made songs while nobody is on stage").check()
+        wait_js(staff, "state?.idle?.music === true")
+        assert web.config["settings"]["idle_music"] is True
+        staff.locator("#songCare summary").click()
+        wait_js(staff, "/1 song ready/.test(document.getElementById('library').textContent)")
+        staff.get_by_role("button", name="Raise the limit to 200 GB").click()  # a tenth of the free disk
+        wait_js(staff, "state?.rules?.library_max_gb === 200")
+        assert not errors and not staff.evaluate("document.documentElement.scrollWidth > innerWidth")
+    finally: staff.close()
+
+
 def test_adding_a_night_changes_nothing_tonight(browser, stage):
     from datetime import date, timedelta
     web, _, public = stage

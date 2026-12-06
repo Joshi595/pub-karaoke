@@ -34,10 +34,21 @@
     <section aria-labelledby="eventTitle">
       <h2 id="eventTitle" data-t="eventTitle"></h2>
       <p id="eventStatus" role="status"></p>
+      <ul class="alerts" id="alerts" role="status" hidden></ul>
       <div class="buttons">
         <button class="btn" type="button" id="eventToggle"></button>
         <button class="btn" type="button" id="newEvent" data-t="newEvent"></button>
       </div>
+      <fieldset class="music"><legend data-t="music"></legend>
+        <label class="check"><input type="checkbox" data-key="idle_music" data-top="1"><span data-t="idleMusicOn"></span></label>
+        <p class="sub" id="idlePlaying"></p>
+        <div class="slider">
+          <label for="idleVol" data-t="idleVolume"></label><output id="idleVolOut" for="idleVol"></output>
+          <input id="idleVol" type="range" min="10" max="100" step="5">
+        </div>
+        <label class="check"><input type="checkbox" data-key="idle_lyrics" data-top="1"><span data-t="idleLyrics"></span></label>
+        <div class="buttons"><button type="button" class="btn" id="idleNext" data-t="idleNext"></button></div>
+      </fieldset>
     </section>
     <details class="settings">
       <summary data-t="healthTitle"></summary>
@@ -127,6 +138,8 @@
 
     <details class="settings" id="songCare">
       <summary data-t="songCare"></summary>
+      <p id="library"></p>
+      <div class="buttons" id="raiseBox" hidden><button type="button" class="btn" id="raiseLimit"></button></div>
       <p id="makingNow"></p>
       <p class="sub" id="nextUp"></p>
       <h3 data-t="weakTitle"></h3>
@@ -134,7 +147,6 @@
       <ul class="care" id="weakList"></ul>
       <h3 data-t="failedTitle"></h3>
       <ul class="care" id="failedList"></ul>
-      <p class="sub" id="disk"></p>
     </details>
     <h2 id="nextTitle"></h2>
     <ol class="queue" id="queue"></ol>

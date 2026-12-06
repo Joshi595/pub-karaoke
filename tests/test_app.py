@@ -1292,3 +1292,28 @@ def test_two_measured_songs_are_not_enough_for_an_estimate(tmp_path):
     web = create_app(tmp_path)
     assert web.test_client().get("/api/state").json["making_minutes"] == 6
     web.config["shutdown"]()
+
+
+# ---------------------------------------------------------------- more songs ready before anyone asks (R1.6)
+
+def test_staff_see_how_much_of_the_song_list_is_ready(pub, client, monkeypatch):
+    import app, shutil as sh
+    lib = client.get("/api/admin/songs", headers=PIN).json["library"]
+    assert (lib["ready"], lib["top_ready"], lib["top"], lib["auto"], lib["limit_gb"]) == (1, 1, 3, True, 20)
+    assert lib["per_hour"] == 10                                               # 6 minutes a song until measured
+    for free_gb, suggest in ((6000, 500), (2000, 200), (300, 20), (30, None)):  # a tenth of the free disk, 500 at most
+        monkeypatch.setattr(app.shutil, "disk_usage", lambda root, f=free_gb: sh._ntuple_diskusage(0, 0, f * 1e9))
+        client.application.config["storage"](fresh=True)
+        assert client.get("/api/admin/songs", headers=PIN).json["library"]["suggest_gb"] == suggest, free_gb
+    assert client.post("/api/admin/settings", json={"library_max_gb": 500}, headers=PIN).json["ok"]
+
+
+def test_staff_are_warned_when_guests_will_wait_for_most_songs(client, monkeypatch):
+    import app
+    health = lambda: client.get("/api/admin/health", headers=PIN).json["library"]
+    assert health() == {"auto": True, "limit_reached": False}
+    client.post("/api/admin/settings", json={"auto_download": False}, headers=PIN)
+    assert health()["auto"] is False                                            # songs are made only when picked
+    monkeypatch.setattr(app, "library_gb", lambda library: 25.0)
+    client.application.config["storage"](fresh=True)
+    assert health()["limit_reached"] is True                                    # 25 GB of 20

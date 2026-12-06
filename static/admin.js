@@ -42,9 +42,8 @@ const T = {
         weakTitle: "Timing may be off", weakNote: "Fewer than half of the lines were timed by ear. Re-time them, or delete the song and pick it again.",
         failedTitle: "Couldn't be made", why: { no_lyrics: "No timed lyrics anywhere", failed: "No matching recording found" },
         retime: "Re-time", del: "Delete", delSure: "Tap again", retry: "Try again", none: "None.", timed: p => p == null ? "Made before timing was checked" : `${Math.round(p * 100)}% timed by ear`,
-        disk: gb => `The songs use ${gb} GB.`,
         opts: { layout: { auto: "From the song's look", classic: "Two lines", scroll: "Scrolling", bigline: "One big line", ball: "Bouncing ball" },
-                library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB" },
+                library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB", 500: "500 GB", 1000: "1000 GB", 2000: "2000 GB" },
                 highlight: { auto: "From the song's look", wipe: "Colour wipe", glow: "Glow", pop: "Pop" },
                 size: { S: "Small", M: "Medium", L: "Large", XL: "Extra large" }, position: { middle: "Middle", lower: "Lower third" },
                 theme: { auto: "Matches each song", venue: "Tonight's theme", celtic: "Irish", neon80s: "80s neon", disco: "Disco", rock: "Rock", ballad: "Ballad", pop: "Pop", cover: "Album colours", halloween: "Halloween" } } },
@@ -91,9 +90,8 @@ const T = {
         weakTitle: "Timing evtl. ungenau", weakNote: "Weniger als die Hälfte der Zeilen wurde nach Gehör getimt. Neu timen, oder den Song löschen und neu wählen.",
         failedTitle: "Konnte nicht gemacht werden", why: { no_lyrics: "Nirgends getimter Text", failed: "Keine passende Aufnahme gefunden" },
         retime: "Neu timen", del: "Löschen", delSure: "Nochmal tippen", retry: "Nochmal versuchen", none: "Keine.", timed: p => p == null ? "Vor der Timing-Prüfung gemacht" : `${Math.round(p * 100)} % nach Gehör getimt`,
-        disk: gb => `Die Songs belegen ${String(gb).replace(".", ",")} GB.`,
         opts: { layout: { auto: "Passend zum Song", classic: "Zwei Zeilen", scroll: "Laufend", bigline: "Eine große Zeile", ball: "Hüpfender Ball" },
-                library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB" },
+                library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB", 500: "500 GB", 1000: "1000 GB", 2000: "2000 GB" },
                 highlight: { auto: "Passend zum Song", wipe: "Farbverlauf", glow: "Leuchten", pop: "Hüpfen" },
                 size: { S: "Klein", M: "Mittel", L: "Groß", XL: "Sehr groß" }, position: { middle: "Mitte", lower: "Unteres Drittel" },
                 theme: { auto: "Passend zu jedem Song", venue: "Thema des Abends", celtic: "Irisch", neon80s: "80er-Neon", disco: "Disco", rock: "Rock", ballad: "Ballade", pop: "Pop", cover: "Albumfarben", halloween: "Halloween" } } },
@@ -121,17 +119,35 @@ Object.assign(T.en, { saved: "Saved.", gbFree: (used, free) => `${used} GB used,
   notSaved: "Changed for tonight, but the PC couldn't save it, so it is lost when the app restarts. Is the disk full?",
   lockedFor: (secs, scope) => `Too many wrong PINs. Try again in ${minutes(secs)} min.${scope === "phone" ? "" : " The karaoke PC itself can still unlock."}`,
   accentHard: "That colour is hard to see on this look, so the look's own colour stays. Pick a lighter or brighter one.",
-  in_use: "Another program has that song's files open, so it wasn't deleted. Close it, or restart the PC, and try again." });
+  in_use: "Another program has that song's files open, so it wasn't deleted. Close it, or restart the PC, and try again.",
+  music: "Music between singers", idleMusicOn: "Play made songs while nobody is on stage", idleVolume: "Music volume",
+  idleLyrics: "Show its words on the TV", idleNext: "Next track", idlePlaying: (title, artist) => `Playing: ${title}, ${artist}`,
+  library: (ready, made, top) => `${ready === 1 ? "1 song" : `${ready} songs`} ready. Of the ${top} most popular songs guests can pick, ${made} are ready.`,
+  libraryDisk: (used, limit, free) => `Songs use ${used} of ${limit} GB. ${free} GB free on the disk.`,
+  libraryAuto: (on, perHour) => on ? `New songs are made while nobody sings, about ${perHour} an hour, whenever the app is open.`
+                                   : "Songs are not made ahead: switch it on under Rules.",
+  raiseTo: gb => `Raise the limit to ${gb} GB`,
+  warnAutoOff: "Songs are not made ahead while nobody sings, so guests will wait for most songs. Switch it on under Rules.",
+  warnFull: "The songs have reached their disk limit, so guests will wait for most new songs. Raise it under Songs." });
 Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB belegt, ${free} GB frei`,
   notSaved: "Für heute Abend geändert, aber der PC konnte es nicht speichern. Nach einem Neustart ist es weg. Ist die Festplatte voll?",
   lockedFor: (secs, scope) => `Zu viele falsche PINs. In ${minutes(secs)} Min. nochmal versuchen.${scope === "phone" ? "" : " Am Karaoke-PC selbst geht es weiterhin."}`,
   accentHard: "Diese Farbe ist auf diesem Look schwer zu sehen, daher bleibt die Farbe des Looks. Wähl eine hellere oder kräftigere.",
-  in_use: "Ein anderes Programm hat Dateien dieses Songs offen, darum wurde er nicht gelöscht. Programm schließen oder den PC neu starten und nochmal versuchen." });
+  in_use: "Ein anderes Programm hat Dateien dieses Songs offen, darum wurde er nicht gelöscht. Programm schließen oder den PC neu starten und nochmal versuchen.",
+  music: "Musik zwischen den Auftritten", idleMusicOn: "Fertige Songs spielen, solange niemand auf der Bühne ist", idleVolume: "Lautstärke der Musik",
+  idleLyrics: "Text dazu am Fernseher zeigen", idleNext: "Nächster Titel", idlePlaying: (title, artist) => `Läuft: ${title}, ${artist}`,
+  library: (ready, made, top) => `${ready === 1 ? "1 Song" : `${ready} Songs`} fertig. Von den ${top} beliebtesten Songs, die Gäste wählen können, sind ${made} fertig.`,
+  libraryDisk: (used, limit, free) => `Die Songs belegen ${String(used).replace(".", ",")} von ${limit} GB. ${String(free).replace(".", ",")} GB frei auf der Festplatte.`,
+  libraryAuto: (on, perHour) => on ? `Neue Songs entstehen, solange niemand singt und die App offen ist: etwa ${perHour} pro Stunde.`
+                                   : "Es werden keine Songs vorbereitet: unter Regeln einschalten.",
+  raiseTo: gb => `Grenze auf ${gb} GB erhöhen`,
+  warnAutoOff: "Es werden keine Songs vorbereitet, solange niemand singt, darum warten Gäste bei den meisten Songs. Unter Regeln einschalten.",
+  warnFull: "Die Songs haben ihre Speichergrenze erreicht, darum warten Gäste bei den meisten neuen Songs. Unter Songs erhöhen." });
 
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 const local = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 let lang = local("lang") || ((navigator.language || "").startsWith("de") ? "de" : "en");
-let staff = store("staff") || "", state = null, dragging = { help: false, vol: false, delay: false };
+let staff = store("staff") || "", state = null, dragging = { help: false, vol: false, delay: false, idle: false };
 const t = () => voiced(T[lang], lang);  // the title in tonight's voice, when the theme is everywhere (look.js)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -223,7 +239,11 @@ function render() {
   $("earlier").disabled = $("later").disabled = !timed;
   $("nudgeOut").textContent = !timed ? "" : state.nudge ? t().nudged(state.nudge) : t().inTime;
   const d = state.display;
-  document.querySelectorAll("#screen [data-key], #rules [data-key]").forEach(el => {
+  if (!dragging.idle) $("idleVol").value = Math.round(state.idle.volume * 100);
+  $("idleVolOut").textContent = `${$("idleVol").value}%`;
+  $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";
+  $("idleNext").disabled = !state.idle.song;
+  document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-key]").forEach(el => {
     if (el === document.activeElement) return;  // don't fight the staff member mid-change
     const v = el.dataset.top ? (state.rules || {})[el.dataset.key] ?? state[el.dataset.key] : d[el.dataset.key];
     if (el.type === "checkbox") el.checked = !!v; else el.value = String(v);
@@ -357,6 +377,13 @@ async function loadHealth() {
     $("workerStatus").textContent = !h.worker.available ? t().workerUnavailable : h.worker.job.wish
       ? t().makingNow(h.worker.job.wish, t().stages[h.worker.job.stage] || h.worker.job.stage, h.worker.job.pct || 0) : t().idleMaker;
     if (h.worker.last_error) $("workerStatus").textContent += ` · ${h.worker.last_error}`;
+    const alerts = [h.tv.connected && h.tv.sound === false && t().tvSilent, !h.library.auto && t().warnAutoOff,
+                    h.library.auto && h.library.limit_reached && t().warnFull].filter(Boolean);
+    if ($("alerts").dataset.key !== lang + alerts.join()) {  // a live region: written only when it changes
+      $("alerts").dataset.key = lang + alerts.join();
+      $("alerts").replaceChildren(...alerts.map(text => el("li", null, text)));
+      $("alerts").hidden = !alerts.length;
+    }
     $("backupStatus").textContent = h.backup.error ? `${t().backupProblem}: ${h.backup.error}` : h.backup.last_success
       ? `${t().backupOk}: ${new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(new Date(h.backup.last_success * 1000))}` : t().noBackup;
   } catch {}  // kept as last shown; the next try is in 10 s
@@ -370,6 +397,11 @@ async function loadCare() {
 }
 function renderCare() {
   if (!care || document.querySelector(".care [data-armed]")) return;  // don't redraw under a pending second tap
+  const lib = care.library, raise = lib.suggest_gb > lib.limit_gb ? lib.suggest_gb : 0;
+  $("library").textContent = `${t().library(lib.ready, lib.top_ready, lib.top)} ${t().libraryDisk(Math.round(lib.library_gb * 10) / 10, lib.limit_gb, Math.round(lib.free_gb))} ${t().libraryAuto(lib.auto, lib.per_hour)}`;
+  $("raiseBox").hidden = !raise;
+  $("raiseLimit").textContent = raise ? t().raiseTo(raise) : "";
+  $("raiseLimit").onclick = () => saveSetting("library_max_gb", raise, true).then(loadCare);
   const m = care.making;
   const what = m.wish ? (m.wish.startsWith("RETIME ") ? m.wish.slice(7) : m.wish) : "";
   $("makingNow").textContent = m.wish ? t().makingNow(what, t().stages[m.stage] || m.stage, m.pct || 0) : t().idleMaker;
@@ -393,7 +425,6 @@ function renderCare() {
   $("failedList").replaceChildren(...(care.failed.length ? care.failed.map(s =>
     item(`${s.artist} - ${s.title}`, t().why[s.why] || s.why, [button(t().retry, () => after(admin("retry", { id: s.id })), `${s.artist} - ${s.title}`)])
   ) : [el("li", "empty", t().none)]));
-  $("disk").textContent = t().disk(care.disk_gb);
 }
 $("songCare").addEventListener("toggle", () => { if ($("songCare").open) loadCare(); });
 
@@ -423,10 +454,13 @@ $("pause").onclick = () => admin("pause", { paused: !state.paused });
 $("help").oninput = e => { dragging.help = true; $("helpOut").textContent = `${e.target.value}%`; sendHelp(+e.target.value); };
 $("vol").oninput = e => { dragging.vol = true; $("volOut").textContent = `${e.target.value}%`; sendVol(+e.target.value); };
 const saveSetting = (key, value, top) => admin("settings", top ? { [key]: value } : { display: { [key]: value } }).then(ok => { if (ok) toast(t().saved, true); return ok; });
-document.querySelectorAll("#screen [data-key], #rules [data-key]").forEach(el => el.onchange = () => {
+document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-key]").forEach(el => el.onchange = () => {
   const v = el.type === "checkbox" ? el.checked : el.dataset.top ? +el.value : el.value;
   saveSetting(el.dataset.key, v, el.dataset.top);
 });
+const sendIdleVol = debounce(v => saveSetting("idle_volume", v / 100, true).finally(() => dragging.idle = false), 300);
+$("idleVol").oninput = e => { dragging.idle = true; $("idleVolOut").textContent = `${e.target.value}%`; sendIdleVol(+e.target.value); };
+$("idleNext").onclick = () => admin("filler", { action: "next" });
 const sendDelay = debounce(v => saveSetting("screen_delay_ms", v).finally(() => dragging.delay = false), 300);
 $("delay").oninput = e => { dragging.delay = true; $("delayOut").textContent = `${e.target.value} ms`; sendDelay(+e.target.value); };
 $("venueName").onchange = e => e.target.value.trim() && saveSetting("pub_name", e.target.value.trim(), true);

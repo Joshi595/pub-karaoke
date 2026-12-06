@@ -409,6 +409,13 @@ function sayAll(node, key, ...args) {
   const said = both(key, ...args);
   if (node.textContent !== said.join("")) node.replaceChildren(...said.flatMap((s, i) => i ? [document.createElement("br"), s] : [s]));
 }
+// "Next: NAME" in the bars: in two languages the label is long, so it gives way and the name stays whole.
+function sayNext(node, name) {
+  const label = `${both("tvBar").join(" / ")}:`;
+  if (node.textContent === (name ? `${label} ${name}` : "")) return;
+  const parts = [label, name].map(text => Object.assign(document.createElement("span"), { textContent: text }));
+  node.replaceChildren(...(name ? [parts[0], " ", parts[1]] : []));
+}
 function renderLobby() {
   $("pub").textContent = state.pub_name;
   const closed = state.event?.open === false;  // requests closed: no code; once the line is empty, the night's end
@@ -459,10 +466,10 @@ function renderBar() {
   $("barSinger").textContent = current.name;
   $("barSong").textContent = `${current.artist} – ${current.title}`;
   const nxt = state.queue[0];
-  $("barNext").textContent = nxt ? `${both("tvBar").join(" / ")}: ${nxt.name}` : "";
+  sayNext($("barNext"), nxt?.name); sayNext($("vidNext"), nxt?.name);
   qr($("barQr"), state.join_url);
   qr($("upQr"), state.join_url);
-  $("vidSinger").textContent = current.name; $("vidSong").textContent = $("barSong").textContent; $("vidNext").textContent = $("barNext").textContent;
+  $("vidSinger").textContent = current.name; $("vidSong").textContent = $("barSong").textContent;
   const nu = state.next_up;  // who follows: the first song that is ready
   $("upThen").hidden = !nu;
   if (nu) { sayAll($("upThen"), "tvThen", nu.name); sayAll($("clapNext"), "tvNextWith", nu.name, nu.song.title); } else $("clapNext").replaceChildren();
@@ -780,7 +787,7 @@ function startDemo(name) {
             line(32, "This line is long on purpose so that it has to wrap onto two lines on a narrow screen"),
             line(42.4, hook), line(45.6, "And round we go again", { again: 1.6 })];
   current = { name: "Anna", artist: "Demo Artist", title: `Theme: ${name}` };
-  $("barSinger").textContent = "Anna"; $("barSong").textContent = `Demo Artist – Theme: ${name}`; $("barNext").textContent = `${both("tvBar").join(" / ")}: Ben`;
+  $("barSinger").textContent = "Anna"; $("barSong").textContent = `Demo Artist – Theme: ${name}`; sayNext($("barNext"), "Ben");
   titleUntil = 0; $("reconnecting").hidden = true; sayAll($("outro"), "tvGiveItUp", "Anna");
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
   show("singing");

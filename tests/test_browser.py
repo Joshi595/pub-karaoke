@@ -1524,7 +1524,7 @@ def test_the_join_code_is_big_when_nobody_sings_and_staff_can_put_it_up(browser,
         assert width == modules + 8                                                 # a quiet zone of four modules each side
         assert "Scan to sing" in song.locator("#joinCard").inner_text()
         song.wait_for_timeout(600); assert 17 <= vh(song, "#barQr") <= 19
-        assert song.locator("#barNext").inner_text() == "Next: Ben"               # the demo's bar stays the demo's when the sound starts
+        assert song.locator("#barNext").text_content() == "Next: Ben"               # the demo's bar stays the demo's when the sound starts
         song.goto(local + "/tv?demo=cover&t=18")                                   # the long break: nothing to read, a bigger code
         wait_js(song, "document.getElementById('joinCard').classList.contains('big')")
         song.wait_for_timeout(600); assert 29 <= vh(song, "#barQr") <= 31
@@ -1776,6 +1776,11 @@ def test_long_names_and_words_fit_the_tv(browser, stage):
         who = tv.locator("#upWho"); tv.wait_for_timeout(300)
         assert 9 <= who.evaluate(size) < 16 and who.evaluate(lines) == 1           # smaller, on one line, never split
         assert who.evaluate("n => n.scrollWidth <= n.clientWidth")
+        nxt = tv.evaluate("""() => {  // two languages make a long label: it gives way, the next singer's name stays whole
+          state.queue[0].name = 'Maximilianus'; renderBar(); show('video');
+          const who = document.querySelector('#vidNext > :last-child');
+          return who && [document.getElementById('vidNext').textContent, who.textContent, who.scrollWidth <= who.clientWidth]; }""")
+        assert nxt == ["Next / Als Nächstes: Maximilianus", "Maximilianus", True]
         made = tv.evaluate("state.queue[0].status = 'making'; lineup(1)[0].textContent")
         assert "being made" in made and "⏳" not in made                           # in words, not a sign to decode
         assert not errors

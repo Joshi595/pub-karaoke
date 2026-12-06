@@ -149,6 +149,34 @@ def test_a_song_with_a_place_counts_as_that_singers_pick():
     assert [e["name"] for e in p.upcoming()] == ["Anna", "Ben", "Anna"]  # not Anna twice in a row
 
 
+def test_staff_undo_a_remove_or_a_skip_within_a_minute():
+    clock = [0.0]
+    p = Party(dict(SONGS), now=lambda: clock[0])
+    anna, ben, cara = (p.add(n, "d" + n, s) for n, s in (("Anna", "s1"), ("Ben", "s2"), ("Cara", "s3")))
+    names = lambda: [e["name"] for e in p.upcoming()]
+    assert [e["id"] for e in p.remove(ben["id"], staff=True)] == [ben["id"]]
+    p.restore(ben["id"])
+    assert names() == ["Anna", "Ben", "Cara"]                    # back where it was
+    with pytest.raises(QueueError, match="not_found"): p.restore(ben["id"])  # once
+    assert p.next()["name"] == "Anna"
+    p.done(anna["id"], skipped=True)
+    p.restore(anna["id"])
+    assert names() == ["Anna", "Ben", "Cara"] and p.turns.get("anna", 0) == 0  # a wrong skip costs no turn
+    p.next(); p.done(anna["id"])                                 # sung to the end: nothing to undo
+    with pytest.raises(QueueError, match="not_found"): p.restore(anna["id"])
+    p.remove(cara["id"], device="dCara")                         # a guest taking their own song off isn't staff's
+    with pytest.raises(QueueError, match="not_found"): p.restore(cara["id"])
+    p.remove(ben["id"], staff=True)
+    p.add("Ben", "dBen", "s2")
+    with pytest.raises(QueueError, match="duplicate"): p.restore(ben["id"])  # he picked it again meanwhile
+    many = [p.add(f"Guest {i}", f"g{i}", "s1") for i in range(6)]
+    for e in many:
+        p.remove(e["id"], staff=True)
+    with pytest.raises(QueueError, match="not_found"): p.restore(many[0]["id"])  # the last five only
+    clock[0] += 61
+    with pytest.raises(QueueError, match="not_found"): p.restore(many[-1]["id"])  # and for a minute
+
+
 def test_a_song_put_first_in_an_older_saved_queue_still_goes_first(tmp_path):
     f = tmp_path / "state.json"
     p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); ben = p.add("Ben", "d2", "s2")
@@ -1125,6 +1153,11 @@ def test_staff_put_a_song_first_and_set_the_volume(client):
     assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Anna", "Ben"]
     for bad in ("1", -1, 1.5, True, None):
         assert client.post("/api/admin/move", json={"id": ben["id"], "to": bad}, headers=PIN).json["error"] == "bad_request"
+    removed = client.post("/api/admin/remove", json={"id": ben["id"]}, headers=PIN).json["removed"]
+    assert client.post("/api/admin/restore", json={"id": ben["id"]}).status_code == 403
+    assert client.post("/api/admin/restore", json={"id": removed[0]}, headers=PIN).status_code == 200
+    assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Anna", "Ben"]
+    assert client.post("/api/admin/restore", json={"id": ben["id"]}, headers=PIN).status_code == 404
     assert client.post("/api/admin/volume", json={"level": 0.4}, headers=PIN).status_code == 200
     assert client.get("/api/state").json["volume"] == 0.4
     assert client.post("/api/admin/volume", json={"level": 7}, headers=PIN).status_code == 200  # held to the range

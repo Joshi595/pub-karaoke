@@ -27,6 +27,7 @@ from make_songs import KARAFUN_LIST, has_synced_lyrics, library_gb
 from operations import SONG_FILES, backup, backup_library, completed_song, from_backups, process_options, stop_process, token_digest
 
 NEW_NIGHT_AFTER = 12 * 3600
+UNDO_SECONDS = 60  # staff can take back a remove or a skip for this long
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 RATE_TABLE = 4096  # addresses and phones the rate limits remember at once
 VERSION = "1.3.0"  # the release: a tag that says otherwise is refused (.github/workflows/release.yml)
@@ -91,12 +92,13 @@ class Party:
         self.max_wait, self.can_make = max_wait, can_make
         self.event_date = self.day()
         self.event_open = True
+        self.gone = []  # staff's last removes and skips, for undo: in memory only
 
     def day(self):
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
 
     def new_event(self, opened=True):
-        self.queue, self.turns, self.now_playing = [], {}, None
+        self.queue, self.turns, self.now_playing, self.gone = [], {}, None, []
         self.paused, self.synctest, self.nudge = False, False, 0.0
         self.event_date, self.event_open = self.day(), opened
         self.save()
@@ -159,7 +161,10 @@ class Party:
         before = self.upcoming()
         self.queue.remove(e)
         self._shift(before)
+        if staff:
+            self._gone(e, before.index(e))
         self.save()
+        return [e]
 
     @staticmethod
     def same_phone(a, b):
@@ -169,7 +174,30 @@ class Party:
         e, before = self._find(entry_id), self.upcoming()
         self.queue = [x for x in self.queue if not self.same_phone(x, e)]
         self._shift(before)
+        gone = [x for x in before if self.same_phone(x, e)]
+        for x in gone:
+            self._gone(x, before.index(x))
         self.save()
+        return gone
+
+    def _gone(self, e, place, skipped=False):
+        fresh = [g for g in self.gone if self.now() - g["at"] <= UNDO_SECONDS]
+        self.gone = fresh[-4:] + [{"at": self.now(), "entry": e, "place": place, "skipped": skipped}]
+
+    def restore(self, entry_id):
+        """Staff take back a remove or a skip from the last minute: the song goes back where it was, and a skipped
+        singer's turn no longer counts."""
+        g = next((g for g in self.gone if g["entry"]["id"] == entry_id and self.now() - g["at"] <= UNDO_SECONDS), None)
+        if not g:
+            raise QueueError("not_found")
+        e = g["entry"]
+        self.check(e["name"], e["song_id"], e.get("wish"), staff=True)  # not twice, not into a full queue
+        self.gone.remove(g)
+        if g["skipped"]:
+            self.turns[e["name"].lower()] = max(0, self.turns.get(e["name"].lower(), 0) - 1)
+        self.queue.append(e)
+        self.move(e["id"], g["place"])
+        return e
 
     def pin(self, entry_id):  # "Play next"
         self.move(entry_id, 0)
@@ -255,9 +283,11 @@ class Party:
                 e["video"] = True
         self.save()
 
-    def done(self, entry_id):
+    def done(self, entry_id, skipped=False):
         if not self.now_playing or self.now_playing["id"] != entry_id:
             return False
+        if skipped:
+            self._gone(self.now_playing, 0, skipped=True)
         self.now_playing = None
         self.save()
         return True
@@ -1793,7 +1823,13 @@ def create_app(root):
     @app.post("/api/admin/skip")
     @admin
     def admin_skip():
-        return jsonify(ok=party.done(body().get("id")))
+        return jsonify(ok=party.done(body().get("id"), skipped=True))
+
+    @app.post("/api/admin/restore")
+    @admin
+    def admin_restore():
+        party.restore(body().get("id"))
+        return jsonify(ok=True)
 
     @app.post("/api/admin/filler")
     @admin
@@ -1844,10 +1880,10 @@ def create_app(root):
     def admin_remove():
         b = body()
         if b.get("phone"):  # every song the phone that picked this one has waiting
-            party.remove_phone(b.get("id"))
+            gone = party.remove_phone(b.get("id"))
         else:
-            party.remove(b.get("id"), staff=True)
-        return jsonify(ok=True)
+            gone = party.remove(b.get("id"), staff=True)
+        return jsonify(ok=True, removed=[e["id"] for e in gone])  # for Undo
 
     def level():
         try:

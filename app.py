@@ -28,6 +28,8 @@ from operations import SONG_FILES, backup, backup_library, completed_song, from_
 
 NEW_NIGHT_AFTER = 12 * 3600
 UNDO_SECONDS = 60  # staff can take back a remove or a skip for this long
+FAILED_SECONDS = 600  # a song the TV couldn't play is shown to staff, with "Put back", for this long
+SONG_SECONDS = 210  # a song of unknown length, for waits
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 RATE_TABLE = 4096  # addresses and phones the rate limits remember at once
 VERSION = "1.3.0"  # the release: a tag that says otherwise is refused (.github/workflows/release.yml)
@@ -95,6 +97,7 @@ class Party:
         self.gone = []  # staff's last removes and skips, for undo: in memory only
         self.notes = []  # why a phone's song left the line ({device, id, why, title, at}), for that phone
         self.blocked = []  # phones (device ids and Wi-Fi addresses) staff stopped picking for tonight
+        self.last_failed = None  # {entry, why, at}: the last song the TV couldn't play, for staff to put back
 
     def day(self):
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
@@ -237,11 +240,17 @@ class Party:
         """Staff take back a remove or a skip from the last minute: the song goes back where it was, and a skipped
         singer's turn no longer counts."""
         g = next((g for g in self.gone if g["entry"]["id"] == entry_id and self.now() - g["at"] <= UNDO_SECONDS), None)
+        lf = self.last_failed if self.last_failed and self.last_failed["entry"]["id"] == entry_id else None
+        if not g and lf and self.now() - lf["at"] < FAILED_SECONDS:
+            g = {"entry": lf["entry"], "place": 0, "skipped": False}  # "Put back": it was a glitch, try it again
         if not g:
             raise QueueError("not_found")
         e = g["entry"]
         self.check(e["name"], e["song_id"], e.get("wish"), staff=True)  # not twice, not into a full queue
-        self.gone.remove(g)
+        if g in self.gone:
+            self.gone.remove(g)
+        if lf:
+            self.last_failed = None
         self.notes = [n for n in self.notes if n["id"] != entry_id]
         if g["skipped"]:
             self._uncount(e)
@@ -305,6 +314,7 @@ class Party:
             pick = next((e for e in up if e.get("yt") and self.now() - e["at"] >= self.max_wait), None)
         if pick:
             self.queue.remove(pick)
+            pick["called"] = self.now()  # for the wait the next singers see
             key = pick["name"].lower()
             self.turns[key] = self.turns.get(key, 0) + 1
             self.now_playing = pick
@@ -333,11 +343,17 @@ class Party:
                 e["video"] = True
         self.save()
 
-    def done(self, entry_id, skipped=False):
+    def done(self, entry_id, skipped=False, failed=None):
+        """The song on stage is over: sung, skipped by staff, or failed (the TV couldn't play it: why). A failed
+        song costs no turn, and the singer's phone hears of it."""
         if not self.now_playing or self.now_playing["id"] != entry_id:
             return False
         if skipped:
             self._gone(self.now_playing, 0, skipped=True)
+        if failed:
+            self._uncount(self.now_playing)
+            self.last_failed = {"entry": self.now_playing, "why": str(failed)[:200], "at": self.now()}
+            self._note(self.now_playing, "failed")
         self.now_playing = None
         self.save()
         return True
@@ -973,6 +989,32 @@ def create_app(root):
                 "blocked": used >= settings["library_max_gb"] or free < settings["min_free_gb"]}
 
     storage(fresh=True)  # once at start, before anyone asks: no request ever waits for the walk
+
+    def song_seconds(e):
+        return number(10, 3600)(songs.get(e["song_id"], {}).get("duration")) or SONG_SECONDS
+
+    def alerts():
+        """What needs staff tonight, as codes the staff page puts in words (holding `lock`)."""
+        out, now, st = [], time.time(), storage()
+        if now - player["seen"] >= 15:
+            out.append({"kind": "tv_off"})
+        elif player.get("sound") is False:
+            out.append({"kind": "tv_silent"})
+        if worker_status["last_error"]:
+            out.append({"kind": "maker_error", "text": worker_status["last_error"][:200]})
+        if st["free_gb"] < settings["min_free_gb"]:
+            out.append({"kind": "disk_full"})
+        if maintenance_status["error"]:
+            out.append({"kind": "backup_error", "text": maintenance_status["error"][:200]})
+        if not settings["auto_download"]:
+            out.append({"kind": "auto_off"})
+        elif st["library_gb"] >= settings["library_max_gb"]:
+            out.append({"kind": "library_full"})
+        lf = party.last_failed
+        if lf and now - lf["at"] < FAILED_SECONDS:
+            e = lf["entry"]
+            out.append({"kind": "failed", "id": e["id"], "name": e["name"], "title": info(e).get("title", ""), "why": lf["why"]})
+        return out
 
     def entry_status(e):
         if e["song_id"] in songs:
@@ -1626,14 +1668,20 @@ def create_app(root):
                                     "off_in": max(0, round(night["off_at"] - now)) if night.get("off_at") else None}
             waits, upcoming = make_waits(), party.upcoming()
             queue = [view(e, device) for e in upcoming]
+            gap, np = settings["upnext_seconds"] + settings["interlude_seconds"], party.now_playing
+            ahead = max(0, song_seconds(np) + gap - (now - np.get("called", now))) if np else 0
             for v, e in zip(queue, upcoming):
                 if v["status"] in ("making", "waiting"):
                     v["make_min"] = waits.get(e.get("wish"), math.ceil(make_estimate() / 60))
+                v["wait"] = max(math.ceil(ahead / 60), v.get("make_min", 0))  # minutes until their turn, about
+                ahead += song_seconds(e) + gap
+            extra = {}
             if staff_token_ok():  # staff see how many songs each phone has waiting; guests never learn who shares one
                 for v in queue:
                     e = party._find(v["id"])
                     v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
-            return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device),
+                extra["alerts"] = alerts()
+            return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device), **extra,
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
                            wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"],
@@ -1776,7 +1824,7 @@ def create_app(root):
         with lock:
             if b.get("error") and party.now_playing:  # the TV skipped a song it couldn't load: say why in the server window
                 print(f"Skipped {party.now_playing['song_id'] or party.now_playing.get('wish')}:{str(b['error'])[:200]} ({request.user_agent.string[:120]})", flush=True)
-            return jsonify(ok=party.done(b.get("id")))
+            return jsonify(ok=party.done(b.get("id"), failed=b.get("error")))
 
     @app.post("/api/admin/check")
     @admin

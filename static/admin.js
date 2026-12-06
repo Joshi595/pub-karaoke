@@ -154,6 +154,7 @@ function render() {
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
   $("preview").href = `/tv?${q}`;
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
+  renderAlerts();
   if (document.querySelector(".queue [data-armed]")) return; // don't redraw under a pending second tap
   const key = JSON.stringify([lang, t().remove, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs])]);
   if ($("queue").dataset.key === key) return;
@@ -177,6 +178,23 @@ function render() {
     li.append(name, song, acts);
     return li;
   }) : [el("li", "empty", t().empty)]));
+}
+
+// What needs someone tonight, from the server, in words. A song the TV couldn't play can be put back.
+function renderAlerts() {
+  const say = { tv_off: t().tvOff, tv_silent: t().tvSilent, maker_error: t().makerProblem, disk_full: t().storageFull,
+                backup_error: t().backupProblem, auto_off: t().warnAutoOff, library_full: t().warnFull };
+  const list = state.alerts || [], key = JSON.stringify([lang, list]);
+  if ($("alerts").dataset.key === key) return;  // a live region: written only when it changes
+  $("alerts").dataset.key = key;
+  $("alerts").replaceChildren(...list.map(a => {
+    if (a.kind !== "failed") return el("li", null, a.text ? `${say[a.kind]}: ${a.text}` : say[a.kind] || a.kind);
+    const li = el("li", null, t().failedSong(a.name, a.title) + " "), back = el("button", "btn", t().putBack);
+    back.type = "button"; back.onclick = () => admin("restore", { id: a.id });
+    li.append(back);
+    return li;
+  }));
+  $("alerts").hidden = !list.length;
 }
 
 // Logos: a row each, with the look it is for.
@@ -257,13 +275,6 @@ async function loadHealth() {
     const last = h.worker.last_song, clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
     if (last) $("workerStatus").textContent += ` · ${t().lastSong(clock(last.seconds),
       Object.entries(last.stages).filter(([, v]) => v >= 1).map(([s, v]) => `${t().stages[s] || s} ${clock(v)}`).join(", "))}`;
-    const alerts = [h.tv.connected && h.tv.sound === false && t().tvSilent, !h.library.auto && t().warnAutoOff,
-                    h.library.auto && h.library.limit_reached && t().warnFull].filter(Boolean);
-    if ($("alerts").dataset.key !== lang + alerts.join()) {  // a live region: written only when it changes
-      $("alerts").dataset.key = lang + alerts.join();
-      $("alerts").replaceChildren(...alerts.map(text => el("li", null, text)));
-      $("alerts").hidden = !alerts.length;
-    }
     $("backupStatus").textContent = h.backup.error ? `${t().backupProblem}: ${h.backup.error}` : h.backup.last_success
       ? `${t().backupOk}: ${new Intl.DateTimeFormat(lang, { dateStyle: "short", timeStyle: "short" }).format(new Date(h.backup.last_success * 1000))}` : t().noBackup;
   } catch {}  // kept as last shown; the next try is in 10 s

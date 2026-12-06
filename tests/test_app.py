@@ -220,6 +220,16 @@ def test_staff_rename_a_singer_and_block_a_phone_for_the_night(tmp_path):
     with pytest.raises(QueueError, match="not_found"): q.block("nobody")
 
 
+def test_a_song_the_tv_could_not_play_costs_no_turn_and_can_be_put_back():
+    p = mk()
+    anna = p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s2")
+    p.next(); p.done(anna["id"], failed="MEDIA_ERR_DECODE")
+    assert p.turns.get("anna", 0) == 0 and p.last_failed["entry"]["id"] == anna["id"]
+    assert [n["why"] for n in p.notes_for("d1")] == ["failed"]  # her phone: pick another, you keep your place
+    p.restore(anna["id"])                                        # staff: "Put back", it was a glitch
+    assert p.upcoming()[0]["id"] == anna["id"] and p.last_failed is None
+
+
 def test_a_song_put_first_in_an_older_saved_queue_still_goes_first(tmp_path):
     f = tmp_path / "state.json"
     p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); ben = p.add("Ben", "d2", "s2")
@@ -256,6 +266,7 @@ def test_save_load_and_new_night(tmp_path):
 # ---------------------------------------------------------------- API
 
 import json
+import math
 from app import create_app
 
 
@@ -1205,6 +1216,34 @@ def test_staff_rename_and_block_from_the_staff_page(client):
     assert client.get("/api/state").json["queue"][0]["name"] == "Ann"
     assert client.post("/api/queue", json={"name": "Zed", "device": "d1", "song_id": "a-b"}).json["error"] == "blocked"
     assert client.post("/api/wish", json={"name": "Zed", "device": "d1", "text": "X - Y"}).json["error"] == "blocked"
+
+
+def test_staff_hear_what_needs_them_and_a_failed_song_can_go_back(client):
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    kinds = lambda: [a["kind"] for a in client.get("/api/state", headers=staff).json["alerts"]]
+    assert "tv_off" in kinds()                                   # no TV page has asked yet
+    client.get("/api/state", headers={"X-Player": "tv-1", "X-Sound": "off"})
+    assert "tv_silent" in kinds() and "tv_off" not in kinds()
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    tv = {"X-Player": "tv-1"}                                    # the TV that asked above runs the queue
+    anna = client.post("/api/next", json={}, headers=tv).json["entry"]
+    client.post("/api/done", json={"id": anna["id"], "error": "MEDIA_ERR_DECODE"}, headers=tv)
+    failed = [a for a in client.get("/api/state", headers=staff).json["alerts"] if a["kind"] == "failed"]
+    assert failed == [{"kind": "failed", "id": anna["id"], "name": "Anna", "title": "B", "why": "MEDIA_ERR_DECODE"}]
+    assert "alerts" not in client.get("/api/state").json         # guests never see them
+    assert client.get("/api/state?device=d1").json["notes"][0]["why"] == "failed"
+    assert client.post("/api/admin/restore", json={"id": anna["id"]}, headers=PIN).status_code == 200
+    assert client.get("/api/state").json["queue"][0]["id"] == anna["id"] and "failed" not in kinds()
+
+
+def test_everyone_sees_about_how_long_until_their_turn(client):
+    for name in ("Anna", "Ben", "Cara"):
+        client.post("/api/queue", json={"name": name, "device": "d" + name, "song_id": "a-b"})
+    st = client.get("/api/state").json
+    per = 210 + st["upnext_seconds"] + st["interlude_seconds"]  # a song of unknown length counts 3.5 minutes
+    assert [e["wait"] for e in st["queue"]] == [0, math.ceil(per / 60), math.ceil(2 * per / 60)]
+    client.post("/api/next", json={})                            # Anna is on: Ben waits for her song
+    assert [e["wait"] for e in client.get("/api/state").json["queue"]] == [math.ceil(per / 60), math.ceil(2 * per / 60)]
 
 
 def test_staff_put_a_song_first_and_set_the_volume(client):

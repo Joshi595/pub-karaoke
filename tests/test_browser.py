@@ -268,6 +268,24 @@ def test_every_language_has_every_word(browser, stage):
     finally: p.close()
 
 
+def test_staff_see_a_song_the_tv_could_not_play_and_put_it_back(browser, stage):
+    web, _, public = stage
+    tv = web.test_client()
+    tv.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    anna = tv.post("/api/next", json={}).json["entry"]
+    tv.post("/api/done", json={"id": anna["id"], "error": "MEDIA_ERR_DECODE"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "state?.alerts?.some(a => a.kind === 'failed')")
+        assert "Track wouldn't play on the TV, so it cost Anna no turn." in staff.locator("#alerts").inner_text()
+        staff.get_by_role("button", name="Put back").click()
+        wait_js(staff, "state.queue.length === 1 && !state.alerts.some(a => a.kind === 'failed')")
+        assert "Put back" not in staff.locator("#alerts").inner_text() and not errors
+    finally: staff.close()
+
+
 def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
     web, local, public = stage
     staff_pin = {"X-Pin": "999999"}

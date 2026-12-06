@@ -116,6 +116,7 @@ input:focus-visible, select:focus-visible, input.text:focus-visible { outline: 3
 /* things that need someone tonight: in words, above the night's controls */
 ul.alerts { list-style: none; margin: var(--space-xs) 0 var(--space-sm); padding: 0; display: grid; gap: var(--space-xs); }
 .alerts li { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); border: 2px solid var(--accent); font-weight: 700; }
+.alerts .btn { min-height: var(--control-min); padding: 0 var(--space-md); margin-top: var(--space-xxs); }
 fieldset.music { border: 0; padding: 0; margin: 20px 0 0; min-width: 0; }
 fieldset.music legend { font: 400 var(--text-title) var(--display-font); padding: 0; margin-bottom: var(--space-xxs); }
 fieldset.music .sub { color: var(--muted); margin: 0; }

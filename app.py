@@ -262,8 +262,13 @@ class Party:
         self.move(entry_id, 0)
 
     def move(self, entry_id, to):
-        """Staff give a song a place in the line (0 plays next). Songs without one stay in fair order around it."""
+        """Staff give a song a place in the line (0 plays next). Songs without one stay in fair order around it.
+        None takes the place away again (Undo): back in fair order."""
         e = self._find(entry_id)
+        if to is None:
+            e.pop("place", None)
+            e["pinned"] = False
+            return self.save()
         order = [x for x in self.upcoming() if x is not e]
         order.insert(to, e)
         for i, x in enumerate(order):
@@ -1722,6 +1727,7 @@ def create_app(root):
                 for v in queue:
                     e = party._find(v["id"])
                     v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
+                    v["placed"] = "place" in e  # staff gave it a place: Undo puts it back there, not in fair order
                 extra["alerts"], extra["checklist"] = alerts(), checklist()
             return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device), **extra,
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
@@ -2029,9 +2035,10 @@ def create_app(root):
     @admin
     def admin_move():
         b = body()
-        if type(b.get("to")) is not int or b["to"] < 0:
+        to = b.get("to", -1)  # None: back in fair order (Undo); left out: a mistake
+        if to is not None and (type(to) is not int or to < 0):
             raise QueueError("bad_request")
-        party.move(b.get("id"), b["to"])
+        party.move(b.get("id"), to)
         return jsonify(ok=True)
 
     @app.post("/api/admin/remove")

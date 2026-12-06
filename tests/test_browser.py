@@ -244,10 +244,48 @@ def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     staff = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
-        button = staff.get_by_role("button", name="All 3 from this phone").first.element_handle()
-        button.click(); button.click()  # the second tap on the same button, now saying "Tap again"
+        staff.get_by_role("button", name="Actions for Prank", exact=True).click()
+        staff.get_by_role("button", name="All 3 from this phone").click()
         wait_js(staff, "state?.queue.length === 0")
+        staff.get_by_role("button", name="Undo").click()  # a slip of the finger is taken back
+        wait_js(staff, "state?.queue.length === 3")
         assert not staff.evaluate("document.documentElement.scrollWidth > innerWidth")
+    finally: staff.close()
+
+
+def test_staff_run_the_line_from_a_menu_on_each_row_and_undo(browser, stage):
+    web, _, public = stage
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3"), ("Cara Two", "d3")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    names = lambda: [e["name"] for e in web.config["party"].upcoming()]
+    menu = lambda who: staff.get_by_role("button", name=f"Actions for {who}", exact=True).click()
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "state?.queue?.length === 4")
+        assert "Ready" in staff.locator("#queue li").nth(1).inner_text()
+        menu("Ben")
+        assert staff.evaluate("document.activeElement.textContent") == "Play next"  # the menu takes the focus
+        staff.keyboard.press("Escape")                                   # and gives it back
+        assert staff.evaluate("document.activeElement.getAttribute('aria-label')") == "Actions for Ben"
+        menu("Ben"); staff.get_by_role("button", name="Move up").click()
+        wait_js(staff, "state.queue[0].name === 'Ben'")
+        assert staff.locator("#undoText").inner_text() == "Ben moved."
+        staff.get_by_role("button", name="Undo").click()
+        wait_js(staff, "state.queue[0].name === 'Anna' && !state.queue.some(e => e.placed)")
+        menu("Anna"); staff.get_by_role("button", name="Remove", exact=True).click()  # no second tap: Undo instead
+        wait_js(staff, "state.queue.length === 3")
+        staff.get_by_role("button", name="Undo").click()
+        wait_js(staff, "state.queue.length === 4")
+        assert names() == ["Anna", "Ben", "Cara", "Cara Two"]
+        menu("Ben"); staff.get_by_role("button", name="Rename").click()
+        staff.get_by_label("New name").fill("Benny"); staff.keyboard.press("Enter")
+        wait_js(staff, "state.queue[1].name === 'Benny'")
+        menu("Cara Two"); block = staff.get_by_role("button", name="Block this phone tonight").element_handle()
+        block.click(); block.click()                                     # nothing to undo here: a second tap
+        staff.get_by_text("That phone can't pick songs tonight.").wait_for()
+        assert web.config["party"].blocked and not errors
     finally: staff.close()
 
 

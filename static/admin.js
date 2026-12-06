@@ -213,31 +213,88 @@ function render() {
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
   $("preview").href = `/tv?${q}`;
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
-  renderAlerts(); renderChips();
-  if (document.querySelector(".queue [data-armed]")) return; // don't redraw under a pending second tap
-  const key = JSON.stringify([lang, t().remove, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs])]);
+  renderAlerts(); renderChips(); renderQueue();
+}
+
+// The running order: place, singer, song, its state and the wait; each row's actions in one menu.
+function renderQueue() {
+  if ($("rowMenu").matches(":popover-open")) return;  // not under an open menu; redrawn when it closes
+  const key = JSON.stringify([lang, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs, e.status, e.pct, e.wait])]);
   if ($("queue").dataset.key === key) return;
   $("queue").dataset.key = key;
-  $("queue").replaceChildren(...(state.queue.length ? state.queue.map(e => {
-    const li = el("li");
-    const name = el("span", "name", e.name);
+  $("queue").replaceChildren(...(state.queue.length ? state.queue.map((e, i) => {
+    const li = el("li"), name = el("span", "name", e.name), song = el("span", "song", `${e.song.title}, ${e.song.artist}`);
     if (e.pinned) name.append(" ", el("span", "pinned", t().pinnedNote));
-    const acts = el("div", "acts");
-    const up = el("button", "btn", t().playNext); up.type = "button"; up.disabled = e.pinned;
-    up.onclick = () => admin("pin", { id: e.id });
-    const rm = el("button", "btn", t().remove); rm.type = "button";
-    rm.onclick = () => confirmTap(rm, t().removeSure, () => admin("remove", { id: e.id }));
-    acts.append(up, rm);
-    if (e.phone_songs > 1) {  // one phone picked several: a prankster's whole batch goes in one go
-      const all = el("button", "btn", t().removePhone(e.phone_songs)); all.type = "button";
-      all.onclick = () => confirmTap(all, t().removeSure, () => admin("remove", { id: e.id, phone: true }));
-      acts.append(all);
-    }
-    const song = el("span", "song", `${e.song.title}, ${e.song.artist}`); song.translate = false;
-    li.append(name, song, acts);
+    song.translate = false;
+    const st = el("span", "st", { ready: t().stReady, making: t().stMaking(e.pct || 0), video: t().stVideo }[e.status] || t().stWaiting);
+    st.dataset.status = e.status;
+    const more = el("button", "more", "⋮"); more.type = "button"; more.dataset.id = e.id;
+    more.setAttribute("aria-label", t().rowActions(e.name)); more.setAttribute("aria-expanded", "false");
+    more.onclick = () => openMenu(e, i, more);
+    li.append(el("span", "place", String(i + 1)), name, st, more, song, el("span", "wait", t().waitAbout(e.wait || 0)));
     return li;
   }) : [el("li", "empty", t().empty)]));
 }
+
+let menuFor = null;
+function openMenu(e, i, opener) {
+  const last = state.queue.length - 1, close = () => $("rowMenu").hidePopover();
+  const item = (text, act, off) => { const b = el("button", "btn", text); b.type = "button"; b.disabled = !!off; b.onclick = act; return b; };
+  const items = [
+    item(t().playNext, () => { close(); move(e, i, 0); }, e.pinned),
+    item(t().moveUp, () => { close(); move(e, i, i - 1); }, i === 0),
+    item(t().moveDown, () => { close(); move(e, i, i + 1); }, i === last),
+    item(t().rename, () => renameIn(e)),
+    item(t().remove, () => { close(); takeOff(e, false); }),
+  ];
+  if (e.phone_songs > 1) items.push(item(t().removePhone(e.phone_songs), () => { close(); takeOff(e, true); }));  // a prankster's whole batch
+  const block = item(t().blockPhone, () => confirmTap(block, t().blockSure, async () => {
+    close(); if (await admin("block", { id: e.id })) toast(t().phoneBlocked, true);
+  }));
+  items.push(block);
+  menuFor = { id: e.id, opener };
+  $("rowMenuTitle").textContent = `${e.name}: ${e.song.title}`;
+  $("rowMenuItems").replaceChildren(...items);
+  const menu = $("rowMenu"); menu.showPopover(); opener.setAttribute("aria-expanded", "true");
+  const r = opener.getBoundingClientRect(), below = innerHeight - r.bottom > menu.offsetHeight + 8;
+  menu.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - menu.offsetHeight - 4)}px`;
+  menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
+  menu.querySelector("button:not(:disabled)").focus();
+}
+$("rowMenu").addEventListener("toggle", ev => {
+  if (ev.newState !== "closed" || !menuFor) return;
+  const { id, opener } = menuFor, inside = !document.activeElement || document.activeElement === document.body || $("rowMenu").contains(document.activeElement);
+  menuFor = null; opener.setAttribute("aria-expanded", "false");
+  if (state) renderQueue();
+  if (inside) (document.querySelector(`#queue .more[data-id="${CSS.escape(id)}"]`) || opener).focus();  // back to the row it was opened from
+});
+function renameIn(e) {
+  const form = el("form", "renamer"), input = el("input"), save = el("button", "btn main", t().save);
+  input.value = e.name; input.maxLength = 40; input.setAttribute("aria-label", t().newName); input.autocomplete = "off";
+  form.onsubmit = async ev => { ev.preventDefault(); if (await admin("rename", { id: e.id, name: input.value })) $("rowMenu").hidePopover(); };
+  form.append(input, save);
+  $("rowMenuItems").replaceChildren(form); input.select();
+}
+async function move(e, from, to) {
+  if (!await admin("move", { id: e.id, to })) return;
+  showUndo(t().didMove(e.name), () => admin("move", { id: e.id, to: e.placed ? from : null }));  // back where it was
+}
+async function takeOff(e, phone) {
+  const done = await admin("remove", { id: e.id, phone });
+  if (done) showUndo(t().didRemove(e.name), async () => { for (const id of done.removed) await admin("restore", { id }); });
+}
+
+// Undo: 8 s after a change to the line, held while the pointer or the focus is on it.
+function showUndo(text, undo) {
+  $("undoText").textContent = text; $("undoBtn").hidden = false; $("undo").classList.add("show");
+  $("undoBtn").onclick = () => { hideUndo(); undo(); };
+  clearTimeout(showUndo.h); showUndo.h = setTimeout(hideUndo, 8000);
+}
+function hideUndo() { $("undo").classList.remove("show"); $("undoBtn").hidden = true; $("undoText").textContent = ""; }
+$("undo").addEventListener("pointerenter", () => clearTimeout(showUndo.h));
+$("undo").addEventListener("focusin", () => clearTimeout(showUndo.h));
+$("undo").addEventListener("pointerleave", () => { if (!$("undo").contains(document.activeElement)) showUndo.h = setTimeout(hideUndo, 8000); });
+$("undo").addEventListener("focusout", () => { showUndo.h = setTimeout(hideUndo, 8000); });
 
 // What needs someone tonight, from the server: what is wrong, what to do, and a button when one fixes it.
 function renderAlerts() {
@@ -433,7 +490,13 @@ function unask(back) {
   if (back && asking) asking.opener.focus();
   asking = null; $("ask").hidden = true;
 }
-$("askYes").onclick = async () => { const a = asking; if (a) { await admin(a.route, { id: a.id }); unask(); } };
+$("askYes").onclick = async () => {
+  const a = asking, name = state.now_playing?.name;
+  if (!a) return;
+  const done = await admin(a.route, { id: a.id });
+  unask();
+  if (done && a.route === "skip") showUndo(t().didSkip(name), () => admin("restore", { id: a.id }));  // a skip by mistake goes back
+};
 $("askNo").onclick = () => unask(true);
 $("ask").onkeydown = e => { if (e.key === "Escape") unask(true); };
 $("skip").onclick = () => ask($("skip"), t().askSkip, t().skip, "skip");

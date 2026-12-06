@@ -139,6 +139,8 @@ def test_staff_give_a_song_a_place_and_everyone_else_stays_fair_around_it():
     p.move(cara["id"], 99)                                       # past the end: last
     assert names() == ["Dan", "Ben", "Cara"]
     assert all(Party.sound(e) for e in p.queue)                  # pinned is still written, as a true or false
+    p.move(cara["id"], None)                                     # Undo: back to fair order, no place
+    assert "place" not in cara and cara["pinned"] is False and Party.sound(cara)
     with pytest.raises(QueueError, match="not_found"): p.move("nobody", 0)
 
 
@@ -1274,8 +1276,12 @@ def test_staff_put_a_song_first_and_set_the_volume(client):
     assert client.post("/api/admin/move", json={"id": ben["id"], "to": 1}).status_code == 403
     assert client.post("/api/admin/move", json={"id": ben["id"], "to": 1}, headers=PIN).status_code == 200
     assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Anna", "Ben"]
-    for bad in ("1", -1, 1.5, True, None):
+    for bad in ("1", -1, 1.5, True):
         assert client.post("/api/admin/move", json={"id": ben["id"], "to": bad}, headers=PIN).json["error"] == "bad_request"
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    assert [e["placed"] for e in client.get("/api/state", headers=staff).json["queue"]] == [False, True]
+    assert client.post("/api/admin/move", json={"id": ben["id"], "to": None}, headers=PIN).status_code == 200  # Undo
+    assert [e["placed"] for e in client.get("/api/state", headers=staff).json["queue"]] == [False, False]
     removed = client.post("/api/admin/remove", json={"id": ben["id"]}, headers=PIN).json["removed"]
     assert client.post("/api/admin/restore", json={"id": ben["id"]}).status_code == 403
     assert client.post("/api/admin/restore", json={"id": removed[0]}, headers=PIN).status_code == 200

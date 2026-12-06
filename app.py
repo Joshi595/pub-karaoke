@@ -94,12 +94,13 @@ class Party:
         self.event_open = True
         self.gone = []  # staff's last removes and skips, for undo: in memory only
         self.notes = []  # why a phone's song left the line ({device, id, why, title, at}), for that phone
+        self.blocked = []  # phones (device ids and Wi-Fi addresses) staff stopped picking for tonight
 
     def day(self):
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
 
     def new_event(self, opened=True):
-        self.queue, self.turns, self.now_playing, self.gone, self.notes = [], {}, None, [], []
+        self.queue, self.turns, self.now_playing, self.gone, self.notes, self.blocked = [], {}, None, [], [], []
         self.paused, self.synctest, self.nudge = False, False, 0.0
         self.event_date, self.event_open = self.day(), opened
         self.save()
@@ -115,7 +116,7 @@ class Party:
         picked, whatever guest tickets it used. staff: a singer staff put in, past a phone's limit."""
         if not wish and (not isinstance(song_id, str) or song_id not in self.songs):
             raise QueueError("unknown_song")
-        name = self.check(name, song_id, wish, device, staff)
+        name = self.check(name, song_id, wish, device, staff, address)
         entry = {"id": uuid.uuid4().hex[:8], "name": name, "device": str(device)[:64], "song_id": song_id,
                  "at": self.now(), "pinned": False}
         if wish:
@@ -130,9 +131,11 @@ class Party:
         self.save()
         return entry
 
-    def check(self, name, song_id, wish=None, device=None, staff=False):
+    def check(self, name, song_id, wish=None, device=None, staff=False, address=None):
         """Would this pick be accepted? Raises like add(), so phones hear 'no' before any slow lookup.
         Staff may add a singer past the limits and while requests are closed, but not the same song twice."""
+        if not staff and (str(device)[:64] in self.blocked or address and address in self.blocked):
+            raise QueueError("blocked")
         name = clean_name(name)
         if not self.event_open and not staff:
             raise QueueError("event_closed")
@@ -194,6 +197,21 @@ class Party:
 
     def notes_for(self, device):
         return [{k: n[k] for k in ("id", "why", "title")} for n in self.notes if device and n["device"] == device]
+
+    def _entry(self, entry_id):
+        """A song in the line, or the one on stage."""
+        return self.now_playing if self.now_playing and self.now_playing["id"] == entry_id else self._find(entry_id)
+
+    def rename(self, entry_id, name):
+        """Staff fix a name: a typo, or a joke the TV shouldn't show."""
+        self._entry(entry_id)["name"] = clean_name(name)
+        self.save()
+
+    def block(self, entry_id):
+        """Staff stop the phone that picked this song picking more tonight: by its ticket and its Wi-Fi address."""
+        e = self._entry(entry_id)
+        self.blocked = (self.blocked + [x for x in (e["device"], e.get("address")) if x and x not in self.blocked])[-200:]
+        self.save()
 
     def _uncount(self, e):
         self.turns[e["name"].lower()] = max(0, self.turns.get(e["name"].lower(), 0) - 1)
@@ -330,7 +348,7 @@ class Party:
         return (isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("id", "name", "device", "song_id"))
                 and isinstance(e.get("at"), (int, float)) and isinstance(e.get("pinned"), bool))
 
-    SAVED = ("queue", "turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open")
+    SAVED = ("queue", "turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open", "blocked")
 
     def save(self):
         if self.path and not write_json(self.path, {**{k: getattr(self, k) for k in self.SAVED}, "saved_at": self.now()}):
@@ -350,7 +368,8 @@ class Party:
         # A damaged value (a hand edit, a disk error) falls back alone; a damaged queue entry is dropped and everyone
         # else keeps their place.
         checks = {"paused": flag, "event_open": flag, "volume": number(0, 1), "help_vocals": number(0, 1), "nudge": number(-5, 5),
-                  "event_date": lambda v: v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None}
+                  "event_date": lambda v: v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None,
+                  "blocked": lambda v: v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None}
         for k in cls.SAVED:
             v = state.get(k, getattr(p, k))
             if k in checks and checks[k](v) is None and not (k == "help_vocals" and v is None):  # None: the song's own
@@ -1661,7 +1680,7 @@ def create_app(root):
             text = f"{row['artist']} - {row['title']}"
             if full:
                 raise QueueError("storage_full")
-            party.check(name, "", text, device, staff)  # over the limit or already queued: say so before the slow checks
+            party.check(name, "", text, device, staff, address)  # over the limit or already queued: say so before the slow checks
             known = status.get(row["id"]) or ("failed" if text in gave_up() else None)
         if known is None:  # the network checks run outside the lock so other phones aren't held up
             ok = cached_lookup(("lyrics", row["id"]), lambda: has_synced_lyrics(row["artist"], row["title"]))
@@ -1717,7 +1736,7 @@ def create_app(root):
                 slug = slugify(artist, title)
                 if slug in catalog.by_slug and not allowed_song(slug=slug):
                     raise QueueError("unknown_song")
-            party.check(b.get("name"), "", text, device, staff)  # fail fast, before the slow YouTube search
+            party.check(b.get("name"), "", text, device, staff, address)  # fail fast, before the slow YouTube search
             hopeless = text in gave_up()  # tried tonight and couldn't be made
         yt = lookup_videos(text, refuse=hopeless or not party.can_make)
         with lock:
@@ -1856,6 +1875,19 @@ def create_app(root):
     @admin
     def admin_skip():
         return jsonify(ok=party.done(body().get("id"), skipped=True))
+
+    @app.post("/api/admin/rename")
+    @admin
+    def admin_rename():
+        b = body()
+        party.rename(b.get("id"), b.get("name"))
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/block")
+    @admin
+    def admin_block():
+        party.block(body().get("id"))
+        return jsonify(ok=True)
 
     @app.post("/api/admin/defer")
     @admin

@@ -200,6 +200,26 @@ def test_come_back_later_moves_a_missing_singer_back_two_places_then_takes_them_
     with pytest.raises(QueueError, match="not_found"): p.defer("nobody")
 
 
+def test_staff_rename_a_singer_and_block_a_phone_for_the_night(tmp_path):
+    f = tmp_path / "state.json"
+    p = Party(dict(SONGS), path=f, now=lambda: 1000.0)
+    anna = p.add("Anna", "d1", "s1", address="10.0.0.5")
+    p.rename(anna["id"], "  Anna B ")
+    assert p.queue[0]["name"] == "Anna B"
+    with pytest.raises(QueueError, match="bad_name"): p.rename(anna["id"], "!!")
+    p.next(); p.rename(anna["id"], "Anna C")                      # on stage too: the TV shows the new name
+    assert p.now_playing["name"] == "Anna C"
+    p.block(anna["id"])
+    with pytest.raises(QueueError, match="blocked"): p.add("Zed", "d1", "s2")
+    with pytest.raises(QueueError, match="blocked"): p.add("Zed", "d9", "s2", address="10.0.0.5")  # a new ticket, same phone
+    p.add("Ben", "d2", "s2", address="10.0.0.6")                 # everyone else picks as before
+    q = Party.load(f, dict(SONGS), 2, now=lambda: 1060.0)
+    with pytest.raises(QueueError, match="blocked"): q.add("Zed", "d1", "s3")  # all night, past a restart
+    q.new_event()
+    q.add("Zed", "d1", "s3")                                     # a new night starts clean
+    with pytest.raises(QueueError, match="not_found"): q.block("nobody")
+
+
 def test_a_song_put_first_in_an_older_saved_queue_still_goes_first(tmp_path):
     f = tmp_path / "state.json"
     p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); ben = p.add("Ben", "d2", "s2")
@@ -1174,6 +1194,17 @@ def test_staff_send_a_missing_singer_to_the_back_of_the_line(client):
     st = client.get("/api/state?device=d1").json
     assert st["queue"] == [] and st["notes"] == [{"id": anna["id"], "why": "no_show", "title": "B"}]
     assert client.get("/api/state?device=d2").json["notes"] == []
+
+
+def test_staff_rename_and_block_from_the_staff_page(client):
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    anna = client.get("/api/state").json["queue"][0]
+    for route, extra in (("rename", {"name": "Ann"}), ("block", {})):
+        assert client.post(f"/api/admin/{route}", json={"id": anna["id"], **extra}).status_code == 403
+        assert client.post(f"/api/admin/{route}", json={"id": anna["id"], **extra}, headers=PIN).status_code == 200
+    assert client.get("/api/state").json["queue"][0]["name"] == "Ann"
+    assert client.post("/api/queue", json={"name": "Zed", "device": "d1", "song_id": "a-b"}).json["error"] == "blocked"
+    assert client.post("/api/wish", json={"name": "Zed", "device": "d1", "text": "X - Y"}).json["error"] == "blocked"
 
 
 def test_staff_put_a_song_first_and_set_the_volume(client):

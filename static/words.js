@@ -61,6 +61,7 @@ const WORDS = {
       err: {
         limit: n => n === 1 ? "You already have a song waiting. Sing it first!" : `You already have ${n} songs waiting. Sing one first!`,
         duplicate: "That song is already on your list.",
+        blocked: "Staff have stopped song requests from this phone for tonight. Ask at the bar.",
         unknown_song: "That song isn't available any more.",
         bad_name: "Please type a name.",
         forbidden: "You can only remove your own songs.",
@@ -154,6 +155,7 @@ const WORDS = {
       err: {
         limit: n => n === 1 ? "Du hast schon einen Song in der Warteschlange. Sing ihn erst!" : `Du hast schon ${n} Songs in der Warteschlange. Sing erst einen!`,
         duplicate: "Der Song steht schon auf deiner Liste.",
+        blocked: "Das Personal hat Songwünsche von diesem Handy für heute Abend gesperrt. Frag an der Bar.",
         unknown_song: "Den Song gibt es nicht mehr.",
         bad_name: "Bitte gib einen Namen ein.",
         forbidden: "Du kannst nur deine eigenen Songs entfernen.",
@@ -247,6 +249,7 @@ const WORDS = {
       err: {
         limit: n => n === 1 ? "Ya tienes 1 canción en espera. ¡Cántala primero!" : `Ya tienes ${n} canciones en espera. ¡Canta una primero!`,
         duplicate: "Esa canción ya está en tu lista.",
+        blocked: "El personal ha bloqueado las peticiones de este móvil por esta noche. Pregunta en la barra.",
         unknown_song: "Esa canción ya no está disponible.",
         bad_name: "Escribe un nombre, por favor.",
         forbidden: "Solo puedes quitar tus propias canciones.",
@@ -343,6 +346,7 @@ const WORDS = {
       err: {
         limit: n => n <= 1 ? `Tu as déjà ${n} chanson en attente. Chante-la d'abord\u00a0!` : `Tu as déjà ${n} chansons en attente. Chantes-en une d'abord\u00a0!`,
         duplicate: "Cette chanson est déjà dans ta liste.",
+        blocked: "L'équipe a bloqué les demandes de ce téléphone pour ce soir. Demande au bar.",
         unknown_song: "Cette chanson n'est plus disponible.",
         bad_name: "Écris un nom, s'il te plaît.",
         forbidden: "Tu ne peux retirer que tes propres chansons.",

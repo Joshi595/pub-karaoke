@@ -149,8 +149,9 @@ function render() {
   if (asking && asking.id !== np?.id) unask();  // the song changed while staff were asked: the question was about the last one
   $("pause").textContent = state.paused ? t().resume : t().pause;
   $("pause").disabled = !np && !state.paused;  // nothing on stage to pause, but a pause can always be lifted
-  const phase = np && { callup: ["call", t().phaseCallup], singing: ["ok", t().phaseSinging], paused: ["warn", t().phasePaused],
-                        video: ["ok", t().phaseVideo] }[np.phase];
+  const tv = (state.alerts || []).find(a => a.kind === "tv_off" || a.kind === "tv_silent");  // what the room sees, not what the PC hopes
+  const phase = np && (tv ? [tv.kind === "tv_off" ? "bad" : "warn", tv.kind === "tv_off" ? t().chipTvOff : t().chipTvSilent]
+    : { callup: ["call", t().phaseCallup], singing: ["ok", t().phaseSinging], paused: ["warn", t().phasePaused], video: ["ok", t().phaseVideo] }[np.phase]);
   $("phase").hidden = !phase;
   if (phase) { $("phase").dataset.state = phase[0]; $("phase").textContent = phase[1]; }
   const length = np?.duration, at = np?.elapsed, sung = typeof length === "number" && typeof at === "number";
@@ -337,7 +338,8 @@ const findSongs = debounce(async q => {
   const got = text.length < 2 ? null
     : await fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal: timeout(10000) }).then(r => r.ok ? r.json() : null).catch(() => null);
   if (my !== addSeq) return;  // an older search answered late: the newer one wins
-  const word = s => ({ ready: t().stReady, video: t().stVideo, making: t().stMaking(state.maker?.pct || 0) }[s.status] || t().toMake(state.making_minutes));
+  const word = s => ({ ready: t().stReady, video: t().stVideo, making: t().stMaking(state.maker?.pct || 0) }[s.status]
+    || (state.can_make === false ? t().stVideo : t().toMake(state.making_minutes)));  // no song maker: it plays as a video
   const option = (value, label, note, video) => {
     const row = el("label", "pick"), input = el("input");
     input.type = "radio"; input.name = "addSong"; input.value = value; input.dataset.video = video ? "1" : "";
@@ -414,8 +416,9 @@ function renderAlerts() {
   const fix = { tv_off: t().tvOffFix, maker_error: t().makerFix, backup_error: t().backupFix };
   const act = { auto_off: [t().switchOn, () => saveSetting("auto_download", true, true)],
                 library_full: [t().openSongs, () => { location.hash = "songs"; }] };
+  if (state.power?.tv) act.tv_off = [t().openTv, () => window.open(state.power.tv, "karaoke-tv")];  // this page is on the PC by the TV
   act.maker_error = act.library_full;
-  const list = state.alerts || [], key = JSON.stringify([lang, list]);
+  const list = state.alerts || [], key = JSON.stringify([lang, list, !!state.power?.tv]);
   if ($("alerts").dataset.key === key) return;  // a live region: written only when it changes
   $("alerts").dataset.key = key;
   $("alerts").firstElementChild.replaceChildren(...list.map(a => {
@@ -437,7 +440,7 @@ function renderChips() {
     kinds.has("tv_off") ? ["bad", t().chipTvOff] : kinds.has("tv_silent") ? ["warn", t().chipTvSilent] : ["ok", t().chipTvOn],
     h.worker && !h.worker.available ? ["warn", t().chipNoMaker] : kinds.has("maker_error") ? ["bad", t().makerProblem]
       : m.wish ? ["ok", t().chipMaking(m.pct || 0)] : ["ok", t().chipMakerIdle],
-    kinds.has("disk_full") ? ["bad", t().chipDiskFull] : h.storage ? ["ok", t().chipDisk(Math.round(h.storage.free_gb))] : null,
+    kinds.has("disk_full") ? ["bad", t().chipDiskFull] : null,  // the disk only when it is short: the free space is on Songs
   ].filter(Boolean);
   const key = JSON.stringify(chips);
   if ($("chips").dataset.key === key) return;
@@ -564,13 +567,16 @@ function careButton(text, onclick, song, label = `${text}: ${song}`) {  // the s
 function renderCare() {
   if (!care) return;
   const lib = care.library, raise = lib.suggest_gb > lib.limit_gb ? lib.suggest_gb : 0;
-  $("library").textContent = `${t().library(lib.ready, lib.top_ready, lib.top)} ${t().libraryDisk(Math.round(lib.library_gb * 10) / 10, lib.limit_gb, Math.round(lib.free_gb))} ${t().libraryAuto(lib.auto, lib.per_hour)}`;
+  const maker = state?.can_make !== false;
+  $("makeAhead").hidden = !maker;  // no song maker on this PC: nothing to make ahead, and the page says so once
+  $("library").textContent = maker ? `${t().library(lib.ready, lib.top_ready, lib.top)} ${t().libraryDisk(Math.round(lib.library_gb * 10) / 10, lib.limit_gb, Math.round(lib.free_gb))} ${t().libraryAuto(lib.auto, lib.per_hour)}`
+    : `${t().library(lib.ready, lib.top_ready, lib.top)} ${t().noMakerHere}`;
   $("raiseBox").hidden = !raise;
   $("raiseLimit").textContent = raise ? t().raiseTo(raise) : "";
   $("raiseLimit").onclick = () => saveSetting("library_max_gb", raise, true).then(loadCare);
   const m = care.making;
   const what = m.wish ? (m.wish.startsWith("RETIME ") ? m.wish.slice(7) : m.wish) : "";
-  $("makingNow").textContent = m.wish ? t().makingNow(what, t().stages[m.stage] || m.stage, m.pct || 0) : t().idleMaker;
+  $("makingNow").textContent = m.wish ? t().makingNow(what, t().stages[m.stage] || m.stage, m.pct || 0) : maker ? t().idleMaker : "";
   $("makeProgress").hidden = !m.wish; $("makeProgress").value = m.pct || 0;
   $("nextUp").textContent = care.next.length ? t().nextUp(care.next.slice(0, 3)) : "";
   const after = p => p.then(loadCare, () => {});

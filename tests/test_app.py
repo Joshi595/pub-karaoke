@@ -415,6 +415,7 @@ def pub(tmp_path, monkeypatch):
 
 def test_guests_pick_from_the_whole_list(pub, client):
     pick = lambda name, cid, **kw: client.post("/api/queue", json={"name": name, "device": name, "catalog_id": cid, **kw})
+    client.application.config["party"].can_make = True                      # a PC with the song maker
     assert pick("Anna", "k1").json["song_id"] == "a-b"                      # made already: plays from the library
     r = pick("Ben", "k2")                                                   # not made: checked, queued, made in time
     assert r.status_code == 200 and r.json["status"] == "waiting" and r.json["song"]["title"] == "Zombie"
@@ -1832,3 +1833,16 @@ def test_a_hand_edited_timing_score_never_breaks_the_songs_tab(client, tmp_path)
     assert {"c-d", "e-f"} <= set(ready_shelf(client))   # the library is read again on a search
     r = client.get("/api/admin/songs", headers=PIN)
     assert r.status_code == 200 and b"NaN" not in r.data
+
+
+def test_without_a_song_maker_nothing_promises_a_song_will_be_made(client):
+    web = client.application
+    party, settings = web.config["party"], web.config["settings"]
+    settings["auto_download"] = False
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    st = client.get("/api/state", headers=staff).json
+    assert st["can_make"] is False and not {"auto_off", "library_full"} & {a["kind"] for a in st["alerts"]}
+    party.add("Anna", "d1", "", wish="Some - Song", yt=["abc"])
+    assert client.get("/api/state").json["queue"][0]["status"] == "video"  # it plays as a karaoke video, it's never made
+    party.can_make = True
+    assert "auto_off" in {a["kind"] for a in client.get("/api/state", headers=staff).json["alerts"]}  # with one: switch it on

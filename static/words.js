@@ -492,7 +492,8 @@ const WORDS = {
       diskLimit: "Stop making new songs when they use",
       languages: "Song languages guests can find (none ticked = all)",
       langNames: { English: "English", German: "German", French: "French", Spanish: "Spanish", Italian: "Italian", Dutch: "Dutch", Portuguese: "Portuguese" },
-      songCare: "Songs",
+      songCare: "Song maker",
+      noMakerHere: "This PC has no song maker: only Ready songs and karaoke videos play.", openTv: "Open the TV page",
       idleMaker: "The song maker has nothing to do.",
       makingNow: (what, stage, pct) => `Making ${what}: ${stage}, ${pct}%`,
       stages: {
@@ -775,7 +776,8 @@ const WORDS = {
         Dutch: "Niederländisch",
         Portuguese: "Portugiesisch",
       },
-      songCare: "Songs",
+      songCare: "Song-Macher",
+      noMakerHere: "Dieser PC hat keinen Song-Macher: Es laufen nur fertige Songs und Karaoke-Videos.", openTv: "TV-Seite öffnen",
       idleMaker: "Der Song-Macher hat gerade nichts zu tun.",
       makingNow: (what, stage, pct) => `Wird gemacht: ${what}: ${stage}, ${pct} %`,
       stages: {
@@ -1058,7 +1060,8 @@ const WORDS = {
         Dutch: "Neerlandés",
         Portuguese: "Portugués",
       },
-      songCare: "Canciones",
+      songCare: "Preparador de canciones",
+      noMakerHere: "Este PC no tiene preparador de canciones: solo suenan canciones listas y vídeos de karaoke.", openTv: "Abrir la página de la tele",
       idleMaker: "El preparador de canciones no tiene nada que hacer.",
       makingNow: (what, stage, pct) => `Preparando ${what}: ${stage}, ${pct}%`,
       stages: {
@@ -1347,7 +1350,8 @@ const WORDS = {
         Dutch: "Néerlandais",
         Portuguese: "Portugais",
       },
-      songCare: "Chansons",
+      songCare: "Préparateur de chansons",
+      noMakerHere: "Ce PC n'a pas de préparateur de chansons\u00a0: seules les chansons prêtes et les vidéos karaoké passent.", openTv: "Ouvrir la page télé",
       idleMaker: "Le préparateur de chansons n'a rien à faire.",
       makingNow: (what, stage, pct) => `${what} en préparation\u00a0: ${stage}, ${pct}\u00a0%`,
       stages: {

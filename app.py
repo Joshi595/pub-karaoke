@@ -1044,7 +1044,9 @@ def create_app(root):
             out.append({"kind": "disk_full"})
         if maintenance_status["error"]:
             out.append({"kind": "backup_error", "text": maintenance_status["error"][:200]})
-        if not settings["auto_download"]:
+        if not party.can_make:  # no song maker on this PC: nothing to switch on, no library to fill
+            pass
+        elif not settings["auto_download"]:
             out.append({"kind": "auto_off"})
         elif st["library_gb"] >= settings["library_max_gb"]:
             out.append({"kind": "library_full"})
@@ -1057,7 +1059,7 @@ def create_app(root):
     def entry_status(e):
         if e["song_id"] in songs:
             return "ready"
-        if e.get("video"):
+        if e.get("video") or (not party.can_make and e.get("yt")):  # no song maker: a wish plays as a karaoke video
             return "video"
         return "making" if making.get("wish") == e.get("wish") else "waiting"
 
@@ -1759,7 +1761,9 @@ def create_app(root):
                            making_minutes=math.ceil(make_estimate() / 60),
                            idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
-                           night=night_view or None, power={"here": not via_internet(), "off": CAN_SWITCH_OFF},
+                           night=night_view or None, can_make=party.can_make,
+                           power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
+                                  "tv": f"http://localhost:{settings['port']}/tv" if from_laptop(request.remote_addr) else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
                                                     "idle_music", "idle_volume", "idle_lyrics")})
 

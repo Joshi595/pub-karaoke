@@ -306,7 +306,8 @@ def test_setup_lists_what_the_first_night_still_needs(browser, stage):
 
 
 def test_staff_make_songs_ahead_and_look_through_the_library(browser, stage):
-    _, _, public = stage
+    web, _, public = stage
+    web.config["party"].can_make = True  # a PC with the song maker
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
     staff.on("pageerror", lambda e: errors.append(str(e)))
     def with_an_order(route):  # the song maker's list as it is while staff wait for a song they asked for
@@ -323,7 +324,8 @@ def test_staff_make_songs_ahead_and_look_through_the_library(browser, stage):
         library.get_by_text("Track, Test").wait_for()
         staff.locator("#libraryFilter").select_option("weak")          # songs whose timing may be off
         library.get_by_text("Made before timing was checked").wait_for()
-        staff.locator("#makeSearch").fill("Abba - Waterloo")
+        staff.route("**/api/admin/make", lambda r: r.fulfill(status=409, content_type="application/json", body='{"error": "no_maker"}'))
+        staff.locator("#makeSearch").fill("Abba - Waterloo")              # the song maker went missing since the page loaded
         staff.get_by_role("button", name="Make “Abba - Waterloo”").click()
         staff.get_by_text("There's no song maker on this PC.").wait_for()   # said beside the search, not lost in a toast
         staff.route("**/api/admin/songs*", with_an_order)
@@ -437,6 +439,7 @@ def test_staff_run_the_line_from_a_menu_on_each_row_and_undo(browser, stage):
 
 def test_staff_switch_on_the_music_and_see_how_many_songs_are_ready(browser, stage, monkeypatch):
     web, _, public = stage  # an updated venue: no idle_music in settings.json, so the room is silent until staff say
+    web.config["party"].can_make = True  # with the song maker: the library fills while nobody sings
     monkeypatch.setattr(app.shutil, "disk_usage", lambda root: shutil._ntuple_diskusage(0, 0, 2000e9))
     web.config["storage"](fresh=True)
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
@@ -549,15 +552,21 @@ def test_staff_see_the_tv_maker_and_disk_and_what_to_do(browser, stage):
     staff.on("pageerror", lambda e: errors.append(str(e)))
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
-        wait_js(staff, "document.querySelectorAll('#chips li').length === 3")
+        wait_js(staff, "document.querySelectorAll('#chips li').length === 2")
         chips = staff.locator("#chips").inner_text()
-        assert "No TV" in chips and "GB free" in chips, chips  # no TV page open in this test
+        assert "No TV" in chips and "No song maker" in chips and "GB" not in chips, chips  # the disk only when it's short
         assert staff.locator("#chips li").first.get_attribute("data-state") == "bad"
         alerts = staff.locator("#alerts").inner_text()
         assert "Open the TV page on the karaoke PC." in alerts, alerts
-        staff.get_by_role("button", name="Switch it on").click()  # songs made while nobody sings, in one tap
-        wait_js(staff, "!state.alerts.some(a => a.kind === 'auto_off')")
-        assert web.config["settings"]["auto_download"] is True and not errors
+        assert staff.get_by_role("button", name="Open the TV page").is_visible()  # this page is on the PC: one click
+        assert "Switch it on" not in alerts  # no song maker here: nothing to switch on
+        web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+        with web.config["lock"]: web.config["party"].next()          # on stage, with no TV page showing it
+        wait_js(staff, "state.now_playing?.name === 'Anna'")
+        assert staff.locator("#phase").inner_text() == "No TV"  # not "Singing" while no TV is showing it
+        staff.get_by_role("tab", name="Songs").click()
+        staff.get_by_text("This PC has no song maker: only Ready songs and karaoke videos play.").wait_for()
+        assert staff.locator("#makeAhead").is_hidden() and not errors
     finally: staff.close()
 
 

@@ -13,7 +13,7 @@ h1 { font: 400 var(--text-title)/1.1 var(--headline-font); margin: 0; }
 h2 { font: 400 var(--text-title)/1.15 var(--display-font); margin: 0 0 var(--space-sm); }
 h3 { font: 700 var(--text-body) var(--body-font); margin: var(--space-md) 0 var(--space-xxs); }
 p { margin: 0 0 var(--space-xs); }
-.sub, small { color: var(--muted); }
+.sub, small { color: var(--muted); text-wrap: pretty; }  /* no word left alone on a last line */
 small { font-size: var(--text-caption); }
 
 /* the bar: the page's name, the three tabs, the language */

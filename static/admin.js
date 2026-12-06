@@ -39,12 +39,15 @@ async function admin(path, body, method = "POST", say = null) {
     clearTimeout(busy); button?.removeAttribute("aria-busy");
   }
 }
+// The row menu is a popover. In a browser from before 2024 the selector itself throws, and with it every redraw.
+const POPOVERS = CSS.supports("selector(:popover-open)");
+const menuOpen = () => POPOVERS && $("rowMenu").matches(":popover-open");
 // Signed out (tonight's token is gone): the PIN again, then the change staff tried goes through.
 let retry = null;
 function lockUp(tried) {
   staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = $("tabs").hidden = $("chips").hidden = true;
   document.querySelectorAll("dialog[open]").forEach(d => d.close());  // the PIN screen, not a dialog over it
-  if ($("rowMenu").matches(":popover-open")) $("rowMenu").hidePopover();
+  if (menuOpen()) $("rowMenu").hidePopover();
   if (tried) { retry = tried; $("lockMsg").textContent = t().signedOut; }
   showMini(); $("pin").focus();
 }
@@ -59,6 +62,7 @@ function showTab(name, focus) {
     const on = n === tab;
     $(`tab-${n}`).setAttribute("aria-selected", on); $(`tab-${n}`).tabIndex = on ? 0 : -1; $(`panel-${n}`).hidden = !on;
   }
+  if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`);  // a shortcut moved here: the tab buttons still answer
   if (focus) $(`tab-${tab}`).focus();
   if (tab === "songs" && staff) loadCare();
   showMini();
@@ -253,7 +257,7 @@ function renderChecklist() {
 
 // The running order: place, singer, song, its state and the wait; each row's actions in one menu.
 function renderQueue() {
-  if ($("rowMenu").matches(":popover-open")) return;  // not under an open menu; redrawn when it closes
+  if (menuOpen()) return;  // not under an open menu; redrawn when it closes
   const key = JSON.stringify([lang, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs, e.status, e.pct, e.wait])]);
   if ($("queue").dataset.key === key) return;
   $("queue").dataset.key = key;
@@ -276,9 +280,9 @@ function openMenu(e, i, opener) {
   const last = state.queue.length - 1, close = () => $("rowMenu").hidePopover();
   const item = (text, act, off) => { const b = el("button", "btn", text); b.type = "button"; b.disabled = !!off; b.onclick = act; return b; };
   const items = [
-    item(t().playNext, () => { close(); move(e, i, 0); }, e.pinned),
-    item(t().moveUp, () => { close(); move(e, i, i - 1); }, i === 0),
-    item(t().moveDown, () => { close(); move(e, i, i + 1); }, i === last),
+    item(t().playNext, () => { close(); move(e, 0); }, e.pinned),
+    item(t().moveUp, () => { close(); move(e, i - 1); }, i === 0),
+    item(t().moveDown, () => { close(); move(e, i + 1); }, i === last),
     item(t().rename, () => renameIn(e)),
     item(t().remove, () => { close(); takeOff(e, false); }),
   ];
@@ -310,9 +314,9 @@ function renameIn(e) {
   form.append(input, save);
   $("rowMenuItems").replaceChildren(form); input.select();
 }
-async function move(e, from, to) {
-  if (!await admin("move", { id: e.id, to })) return;
-  showUndo(t().didMove(e.name), () => admin("move", { id: e.id, to: e.placed ? from : null }));  // back where it was
+async function move(e, to) {
+  const done = await admin("move", { id: e.id, to });
+  if (done) showUndo(t().didMove(e.name), () => admin("move", { places: done.places }));  // every place back as it was
 }
 async function takeOff(e, phone) {
   const done = await admin("remove", { id: e.id, phone });
@@ -378,7 +382,8 @@ $("keysOpen").onclick = showKeys;
 $("keysClose").onclick = () => $("keysDialog").close();
 document.addEventListener("keydown", e => {
   const on = document.activeElement, typing = on?.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, [contenteditable]");
-  if (e.ctrlKey || e.metaKey || e.altKey || typing || !staff || $("panel").hidden || document.querySelector("dialog[open], :popover-open")) return;
+  const altGr = e.getModifierState?.("AltGraph");  // [ and ] on German, Spanish and French keyboards
+  if ((e.ctrlKey || e.altKey) && !altGr || e.metaKey || typing || !staff || $("panel").hidden || document.querySelector("dialog[open]") || menuOpen()) return;
   const what = KEYS.find(([k]) => k === e.key.toLowerCase())?.[2];
   if (!what || (what === "pause" && on?.matches("button, a, input, summary"))) return;  // Space on a button presses that button
   e.preventDefault();
@@ -508,7 +513,7 @@ async function poll() {
 async function loadHealth() {
   try {
     const r = await fetch("/api/admin/health", { headers: { "X-Staff": staff }, signal: timeout(5000) });
-    if (r.status === 403) return lockUp([]);
+    if (r.status === 403) return lockUp();  // nothing tried: nothing to send again after the PIN
     if (!r.ok) throw new Error("health");
     const h = health = await r.json();
     renderChips();
@@ -660,9 +665,9 @@ function unask(back) {
 $("askYes").onclick = async () => {
   const a = asking, name = state.now_playing?.name;
   if (!a) return;
+  unask();  // first: a second tap must not ask twice (twice "come back later" takes the singer off)
   const done = await admin(a.route, { id: a.id });
-  unask();
-  if (done && a.route === "skip") showUndo(t().didSkip(name), () => admin("restore", { id: a.id }));  // a skip by mistake goes back
+  if (done?.ok && a.route === "skip") showUndo(t().didSkip(name), () => admin("restore", { id: a.id }));  // a skip by mistake goes back
 };
 $("askNo").onclick = () => unask(true);
 $("ask").onkeydown = e => { if (e.key === "Escape") unask(true); };

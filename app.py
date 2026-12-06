@@ -104,7 +104,7 @@ class Party:
 
     def new_event(self, opened=True):
         self.queue, self.turns, self.now_playing, self.gone, self.notes, self.blocked = [], {}, None, [], [], []
-        self.paused, self.synctest, self.nudge = False, False, 0.0
+        self.paused, self.synctest, self.nudge, self.last_failed = False, False, 0.0, None
         self.event_date, self.event_open = self.day(), opened
         self.save()
 
@@ -261,9 +261,24 @@ class Party:
     def pin(self, entry_id):  # "Play next"
         self.move(entry_id, 0)
 
+    def places(self):
+        """Every waiting song's place (None: fair order), so Undo can put them all back as they were."""
+        return {e["id"]: e.get("place") for e in self.queue}
+
+    def set_places(self, places):
+        """Undo of a move: the places as places() gave them. Songs gone meanwhile are left out."""
+        for e in self.queue:
+            to = places.get(e["id"], e.get("place"))
+            if type(to) is int and to >= 0:
+                e["place"] = to
+            else:
+                e.pop("place", None)
+            e["pinned"] = "place" in e
+        self.save()
+
     def move(self, entry_id, to):
         """Staff give a song a place in the line (0 plays next). Songs without one stay in fair order around it.
-        None takes the place away again (Undo): back in fair order."""
+        None takes the place away again: back in fair order."""
         e = self._find(entry_id)
         if to is None:
             e.pop("place", None)
@@ -2036,11 +2051,15 @@ def create_app(root):
     @admin
     def admin_move():
         b = body()
-        to = b.get("to", -1)  # None: back in fair order (Undo); left out: a mistake
+        if isinstance(b.get("places"), dict):  # Undo: every place as it was before the move
+            party.set_places(b["places"])
+            return jsonify(ok=True)
+        to = b.get("to", -1)  # None: back in fair order; left out: a mistake
         if to is not None and (type(to) is not int or to < 0):
             raise QueueError("bad_request")
+        before = party.places()
         party.move(b.get("id"), to)
-        return jsonify(ok=True)
+        return jsonify(ok=True, places=before)
 
     @app.post("/api/admin/remove")
     @admin
@@ -2104,7 +2123,7 @@ def create_app(root):
     @admin
     def admin_songs():
         """For the staff page: what the song maker is doing, songs whose timing may be guessed, songs it couldn't make."""
-        aligned = lambda s: s.get("sync", {}).get("aligned")  # None: made before timing was checked
+        aligned = lambda s: number(0, 1)((s.get("sync") if isinstance(s.get("sync"), dict) else {}).get("aligned"))  # None: not checked
         weak = sorted((aligned(s) or 0, slug) for slug, s in songs.items() if (aligned(s) or 0) < 0.5)
         failed_rows = [{**(catalog.get(cid) or {"artist": "", "title": cid}), "id": cid, "why": why} for cid, why in status.items()]
         upcoming = [e["wish"] for e in party.upcoming() if e.get("wish") and not party.ready(e) and not e.get("video")]

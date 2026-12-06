@@ -1793,3 +1793,42 @@ def test_the_tv_learns_who_is_next_and_how_many_have_sung(client):
     client.post("/api/done", json={"id": ben["id"]})
     st = client.get("/api/state").json
     assert st["next_up"] is None and st["event"]["sung"] == 2
+
+
+# ---------------------------------------------------------------- P3 review
+
+def test_undo_of_a_move_puts_every_place_back(client):
+    for i, name in enumerate(("Ben", "Cara", "Dan", "Eve")):
+        client.post("/api/queue", json={"name": name, "device": f"d{i}", "song_id": "a-b"})
+    ids = {e["name"]: e["id"] for e in client.get("/api/state").json["queue"]}
+    names = lambda: [e["name"] for e in client.get("/api/state").json["queue"]]
+    client.post("/api/admin/move", json={"id": ids["Eve"], "to": 0}, headers=PIN)     # Eve plays next
+    assert names() == ["Eve", "Ben", "Cara", "Dan"]
+    moved = client.post("/api/admin/move", json={"id": ids["Cara"], "to": 0}, headers=PIN).json  # then Cara, by mistake
+    assert names() == ["Cara", "Eve", "Ben", "Dan"]
+    client.post("/api/admin/move", json={"places": moved["places"]}, headers=PIN)    # Undo
+    assert names() == ["Eve", "Ben", "Cara", "Dan"]                                  # Eve next again, not second
+    client.post("/api/admin/move", json={"places": {ids["Eve"]: "x", "nobody": 3}}, headers=PIN)
+    assert names() == ["Ben", "Cara", "Dan", "Eve"]                                  # nonsense: fair order, no crash
+
+
+def test_a_fresh_night_forgets_last_nights_failed_song():
+    p = mk(); p.add("Anna", "d1", "s1")
+    p.done(p.next()["id"], failed="broken file")
+    assert p.last_failed
+    p.new_event()
+    assert p.last_failed is None
+
+
+def test_a_hand_edited_timing_score_never_breaks_the_songs_tab(client, tmp_path):
+    song = tmp_path / "library" / "c-d"
+    song.mkdir()
+    (song / "song.json").write_text('{"artist": "C", "title": "D", "sync": {"aligned": NaN}}')
+    complete_fixture(song)
+    odd = tmp_path / "library" / "e-f"
+    odd.mkdir()
+    (odd / "song.json").write_text('{"artist": "E", "title": "F", "sync": "yes"}')
+    complete_fixture(odd)
+    assert {"c-d", "e-f"} <= set(ready_shelf(client))   # the library is read again on a search
+    r = client.get("/api/admin/songs", headers=PIN)
+    assert r.status_code == 200 and b"NaN" not in r.data

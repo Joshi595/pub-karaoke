@@ -1025,3 +1025,89 @@ def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, s
         wait_js(tv, "document.getElementById('prep').textContent.includes(\"Mia's song is being made: about 6 minutes\")")
         assert not errors
     finally: ctx.close(); tv.close()
+
+
+def test_a_double_tap_or_a_late_tap_on_stage_does_no_harm(browser, stage):
+    web, _, public = stage
+    tv, head = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=head)
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        tv.post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    tv.post("/api/next", json={}, headers=head)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state?.now_playing?.name === 'Anna'")
+        staff.get_by_role("button", name="Come back later").click()
+        staff.locator("#askYes").dblclick()                               # one "come back later", not two (that removes her)
+        wait_js(staff, "state.now_playing === null")
+        staff.wait_for_timeout(500)
+        assert [e["name"] for e in web.config["party"].upcoming()] == ["Ben", "Cara", "Anna"]
+        tv.post("/api/next", json={}, headers=head)
+        wait_js(staff, "state.now_playing?.name === 'Ben'")
+        staff.route("**/api/admin/skip", lambda r: r.fulfill(content_type="application/json", body='{"ok": false}'))
+        staff.get_by_role("button", name="Skip").click(); staff.locator("#askYes").click()  # the song had already ended
+        staff.wait_for_timeout(500)
+        assert not staff.evaluate("document.getElementById('undo').classList.contains('show')") and not errors  # no Undo for a skip that never happened
+    finally: staff.close()
+
+
+def test_signing_in_again_after_the_pc_restarts_sends_nothing_by_mistake(browser, stage):
+    _, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    sent = []
+    staff.on("request", lambda r: sent.append(r.url))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null && health !== null")
+        staff.route("**/api/admin/health", lambda r: r.fulfill(status=403, content_type="application/json", body="{}"))
+        staff.evaluate("loadHealth()")                                    # tonight's token is gone (the PC restarted)
+        staff.locator("#lock").wait_for(state="visible")
+        staff.unroute("**/api/admin/health")
+        staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        staff.locator("#panel").wait_for(state="visible"); staff.wait_for_timeout(800)
+        assert not [u for u in sent if "undefined" in u] and not staff.evaluate("document.getElementById('toast').classList.contains('show')")
+    finally: staff.close()
+
+
+def test_shortcuts_keep_the_tabs_working_on_any_keyboard(browser, stage):
+    web, _, public = stage
+    tv, head = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=head)
+    tv.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"}); tv.post("/api/next", json={}, headers=head)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en#tonight"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state?.now_playing?.name === 'Anna'")
+        staff.locator("body").click(position={"x": 5, "y": 400})
+        staff.keyboard.press("/"); staff.locator("#panel-songs").wait_for()
+        staff.get_by_role("tab", name="Tonight").click()                  # the tab still answers after a shortcut moved away
+        staff.locator("#panel-tonight").wait_for()
+        staff.locator("body").click(position={"x": 5, "y": 400})
+        staff.evaluate("""document.dispatchEvent(new KeyboardEvent('keydown', { key: ']', bubbles: true,
+            ctrlKey: true, altKey: true, modifierAltGraph: true }))""")  # ] typed with AltGr on a German keyboard
+        wait_js(staff, "state.nudge === -0.1", timeout=5000)
+    finally: staff.close()
+
+
+def test_the_staff_desk_runs_where_the_browser_has_no_popovers(browser, stage):
+    web, _, public = stage
+    web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    staff.add_init_script("""(() => {  // a browser from before 2024: the selector itself is a syntax error
+        const bad = s => String(s).includes(':popover-open');
+        for (const [proto, name] of [[Element.prototype, 'matches'], [Element.prototype, 'querySelector'], [Document.prototype, 'querySelector']]) {
+            const real = proto[name];
+            proto[name] = function (s) { if (bad(s)) throw new DOMException('not a valid selector', 'SyntaxError'); return real.call(this, s); };
+        }
+        const supports = CSS.supports.bind(CSS);
+        CSS.supports = (...a) => bad(a.join(' ')) ? false : supports(...a);
+    })()""")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state?.queue?.length === 1")
+        staff.wait_for_timeout(2500)                                      # a few polls
+        assert "Anna" in staff.locator("#queue").inner_text() and not staff.evaluate("offlineSince") and not errors
+    finally: staff.close()

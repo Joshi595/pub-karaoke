@@ -93,12 +93,13 @@ class Party:
         self.event_date = self.day()
         self.event_open = True
         self.gone = []  # staff's last removes and skips, for undo: in memory only
+        self.notes = []  # why a phone's song left the line ({device, id, why, title, at}), for that phone
 
     def day(self):
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
 
     def new_event(self, opened=True):
-        self.queue, self.turns, self.now_playing, self.gone = [], {}, None, []
+        self.queue, self.turns, self.now_playing, self.gone, self.notes = [], {}, None, [], []
         self.paused, self.synctest, self.nudge = False, False, 0.0
         self.event_date, self.event_open = self.day(), opened
         self.save()
@@ -163,6 +164,7 @@ class Party:
         self._shift(before)
         if staff:
             self._gone(e, before.index(e))
+            self._note(e, "removed")
         self.save()
         return [e]
 
@@ -177,12 +179,41 @@ class Party:
         gone = [x for x in before if self.same_phone(x, e)]
         for x in gone:
             self._gone(x, before.index(x))
+            self._note(x, "removed")
         self.save()
         return gone
 
     def _gone(self, e, place, skipped=False):
         fresh = [g for g in self.gone if self.now() - g["at"] <= UNDO_SECONDS]
         self.gone = fresh[-4:] + [{"at": self.now(), "entry": e, "place": place, "skipped": skipped}]
+
+    def _note(self, e, why):
+        fresh = [n for n in self.notes if self.now() - n["at"] < 1800 and n["id"] != e["id"]]
+        title = self.songs.get(e["song_id"], {}).get("title") or e.get("wish", "")
+        self.notes = fresh[-99:] + [{"device": e["device"], "id": e["id"], "why": why, "title": title, "at": self.now()}]
+
+    def notes_for(self, device):
+        return [{k: n[k] for k in ("id", "why", "title")} for n in self.notes if device and n["device"] == device]
+
+    def _uncount(self, e):
+        self.turns[e["name"].lower()] = max(0, self.turns.get(e["name"].lower(), 0) - 1)
+
+    def defer(self, entry_id):
+        """"Come back later" for a singer who isn't there, on stage or in the line: they go back two places and
+        keep their turn. The second time they are taken off, and their phone says why. Answers whether they were."""
+        if self.now_playing and self.now_playing["id"] == entry_id:
+            e, self.now_playing = self.now_playing, None
+            self._uncount(e)  # they haven't sung
+            self.queue.append(e)
+            self.move(entry_id, 0)
+        e = self._find(entry_id)
+        if e.get("deferred"):
+            self.remove(entry_id, staff=True)
+            self._note(e, "no_show")
+            return True
+        e["deferred"] = True
+        self.move(entry_id, self.upcoming().index(e) + 2)
+        return False
 
     def restore(self, entry_id):
         """Staff take back a remove or a skip from the last minute: the song goes back where it was, and a skipped
@@ -193,8 +224,9 @@ class Party:
         e = g["entry"]
         self.check(e["name"], e["song_id"], e.get("wish"), staff=True)  # not twice, not into a full queue
         self.gone.remove(g)
+        self.notes = [n for n in self.notes if n["id"] != entry_id]
         if g["skipped"]:
-            self.turns[e["name"].lower()] = max(0, self.turns.get(e["name"].lower(), 0) - 1)
+            self._uncount(e)
         self.queue.append(e)
         self.move(e["id"], g["place"])
         return e
@@ -1582,7 +1614,7 @@ def create_app(root):
                 for v in queue:
                     e = party._find(v["id"])
                     v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
-            return jsonify(queue=queue, now_playing=playing(device),
+            return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device),
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
                            wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"],
@@ -1824,6 +1856,11 @@ def create_app(root):
     @admin
     def admin_skip():
         return jsonify(ok=party.done(body().get("id"), skipped=True))
+
+    @app.post("/api/admin/defer")
+    @admin
+    def admin_defer():
+        return jsonify(ok=True, removed=party.defer(body().get("id")))
 
     @app.post("/api/admin/restore")
     @admin

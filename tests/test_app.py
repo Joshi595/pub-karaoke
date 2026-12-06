@@ -177,6 +177,29 @@ def test_staff_undo_a_remove_or_a_skip_within_a_minute():
     with pytest.raises(QueueError, match="not_found"): p.restore(many[-1]["id"])  # and for a minute
 
 
+def test_come_back_later_moves_a_missing_singer_back_two_places_then_takes_them_off():
+    p = mk()
+    anna, ben, cara, dan = (p.add(n, "d" + n, "s1") for n in ("Anna", "Ben", "Cara", "Dan"))
+    names = lambda: [e["name"] for e in p.upcoming()]
+    assert p.next()["name"] == "Anna"
+    assert p.defer(anna["id"]) is False                          # called up, but not there
+    assert p.now_playing is None and p.turns.get("anna", 0) == 0  # she keeps her turn
+    assert names() == ["Ben", "Cara", "Anna", "Dan"]
+    p.defer(ben["id"])                                           # the top of the line works the same
+    assert names() == ["Cara", "Anna", "Ben", "Dan"]
+    assert p.next()["name"] == "Cara"
+    p.done(cara["id"])
+    assert p.next()["name"] == "Anna"
+    assert p.defer(anna["id"]) is True                           # the second time: off the list
+    assert p.now_playing is None and names() == ["Ben", "Dan"] and p.turns.get("anna", 0) == 0
+    assert [n["why"] for n in p.notes_for("dAnna")] == ["no_show"]  # her phone says why
+    p.restore(anna["id"])                                        # staff tapped it by mistake
+    assert names() == ["Anna", "Ben", "Dan"] and p.notes_for("dAnna") == []
+    p.remove(dan["id"], staff=True)
+    assert [n["why"] for n in p.notes_for("dDan")] == ["removed"] and p.notes_for("dBen") == []
+    with pytest.raises(QueueError, match="not_found"): p.defer("nobody")
+
+
 def test_a_song_put_first_in_an_older_saved_queue_still_goes_first(tmp_path):
     f = tmp_path / "state.json"
     p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); ben = p.add("Ben", "d2", "s2")
@@ -1138,6 +1161,19 @@ def test_damaged_saved_values_fall_back_one_by_one(tmp_path):
     p = Party.load(tmp_path / "state.json", {}, 2)
     assert p.turns == {"ben": 2} and p.volume == 1.0 and p.paused is False and p.help_vocals is None
     assert p.nudge == 0.0 and p.event_open is True and p.event_date == p.day()
+
+
+def test_staff_send_a_missing_singer_to_the_back_of_the_line(client):
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    anna = client.post("/api/next", json={}).json["entry"]
+    assert client.post("/api/admin/defer", json={"id": anna["id"]}).status_code == 403
+    assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json == {"ok": True, "removed": False}
+    assert client.get("/api/state").json["now_playing"] is None
+    assert client.post("/api/next", json={}).json["entry"]["id"] == anna["id"]  # nobody else: she's up again
+    assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json["removed"] is True
+    st = client.get("/api/state?device=d1").json
+    assert st["queue"] == [] and st["notes"] == [{"id": anna["id"], "why": "no_show", "title": "B"}]
+    assert client.get("/api/state?device=d2").json["notes"] == []
 
 
 def test_staff_put_a_song_first_and_set_the_volume(client):

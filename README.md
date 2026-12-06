@@ -284,7 +284,7 @@ rehearsal at the venue.
 | `static/` | The pages. `looks.css` holds the looks; `themes.js` holds the TV's song backgrounds. A look with a backdrop of the same name (`halloween`) shows it for every song: a new holiday look is one palette, one backdrop and its name in `LOOKS` and `THEME_NAMES`. |
 | `tests/` | The tests. |
 
-Pull requests are welcome. Please run the tests first.
+Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the checks and the house rules.
 
 ## Credits
 

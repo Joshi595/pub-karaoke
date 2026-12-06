@@ -13,6 +13,7 @@ permissions:
 jobs:
   windows-package:
     runs-on: ubuntu-latest
+    timeout-minutes: 30  # the whole test suite, the browser tests included, before anything is published
     permissions:
       contents: write
       id-token: write

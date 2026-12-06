@@ -1713,6 +1713,7 @@ def create_app(root):
     @app.get("/api/state")
     def api_state():
         device = guest_device() or (None if public_request() else request.args.get("device"))
+        on_pc = not via_internet() and from_laptop(request.remote_addr)  # before the lock: it may look up this PC's names
         if "X-Player" in request.headers and not public_request() and from_laptop(request.remote_addr):
             if tv_player():  # the TV's heartbeat: it keeps the queue while it's showing
                 player["sound"] = request.headers.get("X-Sound") != "off"  # off: nobody has clicked the TV page yet
@@ -1766,7 +1767,7 @@ def create_app(root):
                            night=night_view or None, can_make=party.can_make,
                            show_code=max(0, math.ceil(show_code_until[0] - time.monotonic())),  # seconds left, a whole number
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
-                                  "tv": f"http://localhost:{settings['port']}/tv" if from_laptop(request.remote_addr) else None},
+                                  "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
                                                     "idle_music", "idle_volume", "idle_lyrics")})
 
@@ -2249,13 +2250,15 @@ def create_app(root):
 
     @app.post("/api/admin/delete_song")
     @admin
+    @outside_lock
     def admin_delete_song():
         """A badly made song leaves the library; picking it again makes it afresh."""
         slug = body().get("slug")
-        if not isinstance(slug, str) or slug not in songs or (party.now_playing and party.now_playing["song_id"] == slug):
-            raise QueueError("not_found")
-        folder = library / songs[slug]["id"]  # the folder we loaded, never a path sent to us
-        shutil.rmtree(folder, ignore_errors=True)
+        with lock:
+            if not isinstance(slug, str) or slug not in songs or (party.now_playing and party.now_playing["song_id"] == slug):
+                raise QueueError("not_found")
+            folder = library / songs[slug]["id"]  # the folder we loaded, never a path sent to us
+        shutil.rmtree(folder, ignore_errors=True)  # the disk work outside the lock: a big folder must not stall the TV
         refresh_library(force=True)
         if folder.exists():  # a file open in another program (a media player, the antivirus) keeps the song
             return jsonify(error="in_use"), 409

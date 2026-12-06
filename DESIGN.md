@@ -64,6 +64,26 @@ typography:
     fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.35
+  display-pub:
+    fontFamily: "Fell, Georgia, serif"
+    fontSize: "2.8rem"
+    fontWeight: 400
+    lineHeight: 1.05
+  display-neon:
+    fontFamily: "Orbitron, sans-serif"
+    fontSize: "2.8rem"
+    fontWeight: 700
+    lineHeight: 1.05
+  display-daylight:
+    fontFamily: "Fredoka, system-ui, sans-serif"
+    fontSize: "2.8rem"
+    fontWeight: 600
+    lineHeight: 1.05
+  headline-halloween:
+    fontFamily: "Creepster, Oswald, sans-serif"
+    fontSize: "2.8rem"
+    fontWeight: 400
+    lineHeight: 1.05
 rounded:
   ticket: "8px"
   control: "14px"

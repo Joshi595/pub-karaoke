@@ -14,7 +14,7 @@
   --safe-x: 5vw; --safe-y: 5vh;  /* a TV can crop its edges: room information stays inside */
 }
 /* The TV is a dark stage in every look: Daylight keeps its fonts and its blue, not its pale sky */
-[data-look="daylight"] { --bg: #101B33; --accent: #8FB0FF; --accent-text: #8FB0FF; color-scheme: dark; }
+[data-look="daylight"] { --bg: #101B33; --accent: #8FB0FF; --accent-text: #8FB0FF; --on-accent: #101B33; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--tv-text); cursor: none; }
 body { font-family: var(--body-font); }
@@ -138,6 +138,7 @@ body { font-family: var(--body-font); }
 #dots { height: 6vh; display: flex; justify-content: center; gap: 2.2vh; margin-bottom: 2vh; }
 #dots i { width: 3.6vh; height: 3.6vh; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 .4vh var(--ink); }
 #gap, #outro { z-index: 1; }  /* over the lyrics: the scrim's blur is for the backdrop, not for these */
+#lines.outro { visibility: hidden; }  /* the play-out: the sung lines make way for the singer's name */
 #gap { position: fixed; left: 50%; top: 24vh; transform: translateX(-50%); text-align: center; font-size: var(--tv-l); }
 #gapLeft { font: 700 var(--tv-l) var(--lyric-font); font-variant-numeric: tabular-nums; }
 /* the song plays out after its last line: the room claps the singer */

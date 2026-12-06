@@ -1112,6 +1112,22 @@ def test_wrong_pins_never_look_up_names_while_holding_the_queue(client, monkeypa
     assert looked == [False]  # once, not once per guess, and never while the TV and the phones wait for the lock
 
 
+def test_the_staff_view_looks_up_no_names_under_the_lock_and_opens_the_tv_only_on_the_pc(client, monkeypatch):
+    import app
+    lock, looked = client.application.config["lock"], []
+    def lookup(name):
+        looked.append(lock._is_owned())
+        return (name, [], ["192.168.1.5"])
+    monkeypatch.setattr(app.socket, "gethostbyname_ex", lookup)
+    token = client.post("/api/admin/check", headers=PIN).json["token"]
+    staff = {"X-Staff": token}
+    assert client.get("/api/state", headers=staff, environ_base={"REMOTE_ADDR": "10.0.0.5"}).json["power"]["tv"] is None
+    assert looked == [False]  # a staff phone's poll: this PC's names are looked up before the TV's lock is taken
+    over = internet("203.0.113.5"); over["headers"].update(staff)
+    assert client.get("/api/state", **over).json["power"]["tv"] is None  # a phone over the internet link: not this PC
+    assert client.get("/api/state", headers=staff).json["power"]["tv"].endswith("/tv")  # the PC itself opens the TV
+
+
 def test_a_lockout_says_how_long_and_who_it_covers(client):
     phone = {"REMOTE_ADDR": "10.0.0.9"}
     for _ in range(5):
@@ -1151,6 +1167,15 @@ def test_a_song_that_could_not_be_deleted_says_so(client, monkeypatch, tmp_path)
     r = client.post("/api/admin/delete_song", json={"slug": "a-b"}, headers=PIN)
     assert r.status_code == 409 and r.json["error"] == "in_use"  # not "is the disk full?": something has its files open
     assert (tmp_path / "library" / "a-b").exists()
+
+
+def test_deleting_a_song_never_holds_the_queue_while_the_disk_works(client, monkeypatch, tmp_path):
+    import app
+    lock, held, rmtree = client.application.config["lock"], [], app.shutil.rmtree
+    monkeypatch.setattr(app.shutil, "rmtree", lambda *a, **kw: (held.append(lock._is_owned()), rmtree(*a, **kw)))
+    assert client.post("/api/admin/delete_song", json={"slug": "a-b"}, headers=PIN).json == {"ok": True}
+    assert held == [False] and not (tmp_path / "library" / "a-b").exists()  # a big folder on a slow disk: the TV goes on
+    assert client.post("/api/admin/delete_song", json={"slug": "a-b"}, headers=PIN).status_code == 404  # gone: not found
 
 
 def test_staff_status_never_waits_for_a_slow_disk(client, monkeypatch):

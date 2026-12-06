@@ -265,7 +265,8 @@ function updateLyrics(t) {
     if (ball) moveBall(slots[i % 2], line, t);
   }
   const length = DEMO ? DEMO_LENGTH : song?.inst.duration || 0, last = lines[lines.length - 1];
-  $("outro").hidden = !(last && t > last.end + 0.5 && length - last.end >= 8);  // a long play-out: the room claps the singer
+  const outro = !!last && t > last.end + 0.5 && length - last.end >= 8;  // a long play-out: the room claps the singer
+  $("outro").hidden = !outro; $("lines").classList.toggle("outro", outro);  // the sung lines make way for it
   if (!line) { $("dots").replaceChildren(); $("gap").hidden = true; return; }
   const prevEnd = i > 0 ? lines[i - 1].end : 0, wait = line.start - t, gapLen = line.start - prevEnd;
   const dots = look.dots && gapLen > 3 && wait > 0 && wait <= 3 ? Math.ceil(wait) : 0;
@@ -478,7 +479,8 @@ async function poll() {
   const response = await fetch("/api/state", { headers, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");
   state = await response.json(); stateAt = asked;
-  if (state.show_code > shownCode) codeAsked = true;  // staff pressed "Show the join code": the next card between songs is longer
+  // staff pressed "Show the join code": the next card between songs is longer. In the lobby its big code is the answer.
+  if (state.show_code > shownCode) codeAsked = scene !== "lobby";
   shownCode = state.show_code;
   $("connection").hidden = $("reconnecting").hidden = true; poll.fails = 0;
   master.gain.setTargetAtTime(state.volume, ctx.currentTime, 0.05);
@@ -622,8 +624,8 @@ async function performSong(entry) {
 let codeAsked = false, shownCode = 0;
 async function interlude(alive) {
   const asked = codeAsked, seconds = asked ? 20 : state?.interlude_seconds || 0;
+  codeAsked = false;  // one card per press, shown now or never: not kept for a song much later
   if (!seconds || !state?.queue.length || state.event?.open === false) return;  // requests closed: no code to show
-  codeAsked = false;
   qr($("interQr"), state.join_url);
   $("interNext").replaceChildren(...lineup(3));
   $("interlude").classList.toggle("big", asked);

@@ -1310,6 +1310,8 @@ TV_PANEL_CHECK = """look => {  // the line-up panel over the blackest and the wh
       return ratio(paint([`rgb(${under})`, 1], [getComputedStyle(node).color, alpha]), under);
     }));
   }
+  const badge = getComputedStyle(document.getElementById("upPaused"));  // the call-up's "Paused" badge: accent fill
+  out.badge = ratio(paint([badge.backgroundColor, 1]), paint([badge.color, 1]));
   return out;
 }"""
 
@@ -1324,6 +1326,7 @@ def test_the_tv_is_a_dark_stage_in_every_look(browser, stage):
         wait_js(tv, "scene === 'lobby' && document.querySelectorAll('#lineup li').length === 1")
         for look in ("stage", "pub", "neon", "daylight", "halloween"):
             got = tv.evaluate(TV_PANEL_CHECK, look)
+            assert got.pop("badge") >= 4.5, look                              # words on the accent, as on the phones
             assert min(got.values()) >= 7, (look, got)                       # Daylight too: the room is dark
     finally: tv.close()
 
@@ -1545,6 +1548,26 @@ def test_the_join_code_is_big_when_nobody_sings_and_staff_can_put_it_up(browser,
     finally: tv.close()
 
 
+def test_a_confirmed_button_gets_its_name_back_and_an_unseen_code_press_is_not_kept(browser, stage):
+    web, local, _ = stage
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    try:
+        tv.goto(local + "/tv"); wait_js(tv, "scene === 'lobby' && state !== null")
+        web.test_client().post("/api/admin/showcode", headers={"X-Pin": "999999"})  # pressed while the lobby's big code is up
+        wait_js(tv, "shownCode > 0")
+        assert tv.evaluate("codeAsked") is False                                     # no 20 s card ten minutes later
+        assert tv.evaluate("async () => { codeAsked = true; await interlude(() => true); return codeAsked; }") is False
+        two = """async () => {  // two presses, 0.7 s apart: the action runs once and the button says its own name again
+          const b = document.body.appendChild(document.createElement("button")); b.textContent = "Remove"; let done = 0;
+          confirmTap(b, "Press again", () => done++); await new Promise(r => setTimeout(r, 700));
+          confirmTap(b, "Press again", () => done++); const after = b.textContent; await new Promise(r => setTimeout(r, 1000));
+          confirmTap(b, "Press again", () => done++); await new Promise(r => setTimeout(r, 2300));
+          return [done, after, b.textContent, b.classList.contains("armed")];  // armed again 1.7 s ago: the first timer must not end it
+        }"""
+        assert tv.evaluate(two) == [1, "Remove", "Press again", True]
+    finally: tv.close()
+
+
 def test_staff_put_the_join_code_up_on_the_tv_with_one_press(browser, stage):
     _, _, public = stage
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
@@ -1691,6 +1714,8 @@ def test_the_tv_says_what_happens_around_the_song(browser, stage):
         wait_js(song, "!document.getElementById('outro').hidden")
         assert "Give it up for Anna!" in song.locator("#outro").inner_text()
         assert song.evaluate("document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#outro') !== null")  # not under the scrim
+        song.goto(local + "/tv?demo=ballad&t=56"); wait_js(song, "!document.getElementById('outro').hidden")
+        assert song.locator("#lines").evaluate("n => getComputedStyle(n).visibility") == "hidden"  # the sung lines make way
     finally: song.close()
 
 

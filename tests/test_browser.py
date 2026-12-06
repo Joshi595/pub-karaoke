@@ -164,6 +164,40 @@ def test_staff_controls_and_pause_restart(browser, stage):
     finally: tv.close(); staff.close()
 
 
+def test_the_staff_desk_fits_a_laptop_a_tablet_and_a_phone(browser, stage):
+    web, _, public = stage
+    for i in range(14):  # a busy night: the running order scrolls in its own column, the page doesn't
+        web.test_client().post("/api/queue", json={"name": f"Singer {i}", "device": f"d{i}", "song_id": "test-track"})
+    for (w, h), columns in (((1366, 768), 3), ((900, 1000), 2), ((390, 844), 1)):
+        staff = browser.new_page(viewport={"width": w, "height": h}, reduced_motion="reduce"); errors = []
+        staff.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+        try:
+            staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+            wait_js(staff, "state?.queue?.length === 14")
+            grid = staff.evaluate("getComputedStyle(document.querySelector('.tonight')).gridTemplateColumns.split(' ').length")
+            assert grid == columns, (w, grid)
+            assert not staff.evaluate("document.documentElement.scrollWidth > innerWidth"), w
+            if w == 1366:  # everything for the night in sight, nothing below the fold
+                assert staff.evaluate("document.documentElement.scrollHeight <= innerHeight")
+                assert staff.evaluate("document.querySelector('.order').scrollHeight > document.querySelector('.order').clientHeight")
+            if w == 390:  # the tabs are a bar at the bottom
+                assert staff.evaluate("Math.round(document.getElementById('tabs').getBoundingClientRect().bottom) === innerHeight")
+            assert not errors
+        finally: staff.close()
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en#setup"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        staff.locator("#panel-setup").wait_for(state="visible")  # the address picks the tab
+        assert staff.get_by_role("tab", name="Setup").get_attribute("aria-selected") == "true"
+        staff.get_by_role("tab", name="Songs").click()
+        staff.locator("#panel-setup").wait_for(state="hidden")
+        assert staff.evaluate("location.hash") == "#songs" and staff.locator("#panel-songs").is_visible()
+        staff.keyboard.press("ArrowLeft")  # along the tab list with the arrows
+        assert staff.evaluate("document.activeElement.id") == "tab-tonight" and staff.locator("#panel-tonight").is_visible()
+        staff.go_back(); staff.locator("#panel-setup").wait_for(state="visible")  # the back button goes back a tab
+    finally: staff.close()
+
+
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
     for name in ("Prank", "Prank Two", "Prank Three"):
@@ -192,7 +226,7 @@ def test_staff_switch_on_the_music_and_see_how_many_songs_are_ready(browser, sta
         staff.get_by_label("Play made songs while nobody is on stage").check()
         wait_js(staff, "state?.idle?.music === true")
         assert web.config["settings"]["idle_music"] is True
-        staff.locator("#songCare summary").click()
+        staff.get_by_role("tab", name="Songs").click()
         wait_js(staff, "/1 song ready/.test(document.getElementById('library').textContent)")
         staff.get_by_role("button", name="Raise the limit to 200 GB").click()  # a tenth of the free disk
         wait_js(staff, "state?.rules?.library_max_gb === 200")
@@ -228,7 +262,7 @@ def test_staff_set_the_guest_wifi_and_the_call_up_time(browser, stage):
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
         staff.locator("#panel").wait_for(state="visible")
-        staff.evaluate("document.getElementById('network').open = true; document.getElementById('rules').open = true")
+        staff.locator("#tab-setup").click()
         staff.get_by_label("Wi-Fi name").fill("Pub Guests"); staff.get_by_label("Wi-Fi name").press("Tab")
         wait_js(staff, "state?.wifi?.name === 'Pub Guests'")
         staff.get_by_label("New Wi-Fi password").fill("sing it loud"); staff.get_by_label("New Wi-Fi password").press("Tab")
@@ -345,7 +379,7 @@ def test_adding_a_night_changes_nothing_tonight(browser, stage):
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
         staff.locator("#panel").wait_for(state="visible")
         everyday = staff.evaluate("state.look.look")
-        staff.evaluate("document.getElementById('addNight').closest('details').open = true")
+        staff.locator("#tab-setup").click()
         staff.locator("#addNight").click()
         wait_js(staff, "state?.nights?.length === 1")
         assert staff.evaluate("state.nights[0]") == {"date": (date.today() + timedelta(days=1)).isoformat(), "look": everyday, "yearly": True}
@@ -565,11 +599,20 @@ def test_pages_pass_automated_accessibility_checks(browser, stage):
     p = browser.new_page(reduced_motion="reduce")
     problems = []
     p.on("pageerror", lambda e: problems.append(f"{p.url} script error: {e}"))
-    for url in (public + "/", public + "/admin", local + "/tv", local + "/print"):
-        p.goto(url); p.wait_for_timeout(1500)
+    def check(url):
         for v in Axe().run(p).response["violations"]:
             if v["impact"] in ("serious", "critical"):
                 problems.append(f"{url} {v['id']}: {v['help']} ({len(v['nodes'])}x, e.g. {v['nodes'][0]['target']})")
+    for url in (public + "/", public + "/admin", local + "/tv", local + "/print"):
+        p.goto(url); p.wait_for_timeout(1500)
+        check(url)
+    p.goto(public + "/admin"); p.locator("#pin").fill("999999"); p.locator("#pinForm button").click()  # the staff desk: each tab, each look
+    p.locator("#panel").wait_for(state="visible")
+    for look in ("stage", "pub", "neon", "daylight", "halloween"):
+        web.config["settings"]["look"] = look
+        for tab in ("songs", "setup", "tonight"):
+            p.goto(f"{public}/admin#{tab}"); p.wait_for_timeout(900)
+            check(f"{public}/admin#{tab} in {look}")
     p.close()
     assert not problems, "\n".join(problems)
 

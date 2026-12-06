@@ -388,6 +388,11 @@ const WORDS = {
   staff: {
     en: {
       title: "Karaoke staff",
+      tabTonight: "Tonight",
+      tabSongs: "Songs",
+      tabSetup: "Setup",
+      sections: "Staff page sections",
+      onStage: "On stage",
       pinText: "Enter the staff PIN.",
       pin: "PIN",
       unlock: "Unlock",
@@ -611,6 +616,11 @@ const WORDS = {
     },
     de: {
       title: "Karaoke-Personal",
+      tabTonight: "Heute Abend",
+      tabSongs: "Songs",
+      tabSetup: "Einrichtung",
+      sections: "Bereiche der Personal-Seite",
+      onStage: "Auf der Bühne",
       pinText: "Gib die Personal-PIN ein.",
       pin: "PIN",
       unlock: "Entsperren",
@@ -842,6 +852,11 @@ const WORDS = {
     },
     es: {
       title: "Personal del karaoke",
+      tabTonight: "Esta noche",
+      tabSongs: "Canciones",
+      tabSetup: "Ajustes",
+      sections: "Secciones de la página del personal",
+      onStage: "En el escenario",
       pinText: "Introduce el PIN del personal.",
       pin: "PIN",
       unlock: "Desbloquear",
@@ -1079,6 +1094,11 @@ const WORDS = {
     },
     fr: {
       title: "Équipe du karaoké",
+      tabTonight: "Ce soir",
+      tabSongs: "Chansons",
+      tabSetup: "Réglages",
+      sections: "Parties de la page de l'équipe",
+      onStage: "Sur scène",
       pinText: "Entre le PIN de l'équipe.",
       pin: "PIN",
       unlock: "Déverrouiller",

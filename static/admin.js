@@ -26,7 +26,39 @@ async function admin(path, body, method = "POST") {
     return false;
   }
 }
-function lockUp() { staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = true; }
+function lockUp() { staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = $("tabs").hidden = true; }
+
+// Tabs: Tonight, Songs, Setup, switched by the address (#songs), so the back button and a bookmark work.
+const TABS = ["tonight", "songs", "setup"];
+let tab = "tonight";
+function showTab(name, focus) {
+  tab = TABS.includes(name) ? name : "tonight";
+  for (const n of TABS) {
+    const on = n === tab;
+    $(`tab-${n}`).setAttribute("aria-selected", on); $(`tab-${n}`).tabIndex = on ? 0 : -1; $(`panel-${n}`).hidden = !on;
+  }
+  if (focus) $(`tab-${tab}`).focus();
+  if (tab === "songs" && staff) loadCare();
+  showMini();
+}
+document.querySelectorAll("[role=tab]").forEach(b => {
+  b.onclick = () => { location.hash = b.dataset.tab; };
+  b.onkeydown = e => {  // the arrows move along the tabs, as in any tab list
+    const i = TABS.indexOf(b.dataset.tab), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const name = TABS[(to + TABS.length) % TABS.length];
+    history.replaceState(null, "", `#${name}`); showTab(name, true);
+  };
+});
+addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+
+// On a phone, who is on stage stays in sight at the top once the stage has scrolled away (CSS shows it under 700px).
+let whoInSight = true;
+const bar = document.querySelector(".bar");
+new ResizeObserver(() => document.documentElement.style.setProperty("--bar-height", `${bar.offsetHeight}px`)).observe(bar);
+new IntersectionObserver(([e]) => { whoInSight = e.isIntersecting; showMini(); }, { rootMargin: "-80px 0px 0px 0px" }).observe($("who"));
+function showMini() { $("mini").hidden = whoInSight || tab !== "tonight" || $("panel").hidden; }
 
 function debounce(fn, ms) { let h; return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); }; }
 const sendHelp = debounce(v => admin("help_vocals", { level: v / 100 }).finally(() => dragging.help = false), 300);
@@ -84,8 +116,9 @@ function render() {
   $("eventStatus").textContent = state.event?.open === false ? t().requestClosed : t().requestOpen;
   $("eventToggle").textContent = state.event?.open === false ? t().openRequests : t().closeRequests;
   $("newEvent").disabled = !!np;
-  $("who").textContent = np ? np.name : t().nobody;
+  $("who").textContent = $("miniWho").textContent = np ? np.name : t().nobody;
   $("what").textContent = np ? `${np.title}, ${np.artist}` : t().idle;
+  $("miniWhat").textContent = np ? np.title : "";
   for (const [b, id, text] of [[$("skip"), skipId, t().skip], [$("restart"), restartId, t().restart]]) {
     b.disabled = !np;
     if (b.dataset.armed && (!np || np.id !== id)) { delete b.dataset.armed; b.classList.remove("armed"); }
@@ -187,7 +220,7 @@ function renderAlerts() {
   const list = state.alerts || [], key = JSON.stringify([lang, list]);
   if ($("alerts").dataset.key === key) return;  // a live region: written only when it changes
   $("alerts").dataset.key = key;
-  $("alerts").replaceChildren(...list.map(a => {
+  $("alerts").firstElementChild.replaceChildren(...list.map(a => {
     if (a.kind !== "failed") return el("li", null, a.text ? `${say[a.kind]}: ${a.text}` : say[a.kind] || a.kind);
     const li = el("li", null, t().failedSong(a.name, a.title) + " "), back = el("button", "btn", t().putBack);
     back.type = "button"; back.onclick = () => admin("restore", { id: a.id });
@@ -254,7 +287,7 @@ async function poll() {
   if (staff && Date.now() - (poll.healthAt || 0) > 10000) {
     poll.healthAt = Date.now(); loadHealth();
   }
-  if ($("songCare").open) loadCare();
+  if (tab === "songs") loadCare();
 }
 
 async function loadHealth() {
@@ -317,7 +350,6 @@ function renderCare() {
     item(`${s.artist} - ${s.title}`, t().why[s.why] || s.why, [button(t().retry, () => after(admin("retry", { id: s.id })), `${s.artist} - ${s.title}`)])
   ) : [el("li", "empty", t().none)]));
 }
-$("songCare").addEventListener("toggle", () => { if ($("songCare").open) loadCare(); });
 
 $("pinForm").addEventListener("submit", async ev => {
   ev.preventDefault();
@@ -330,7 +362,7 @@ $("pinForm").addEventListener("submit", async ev => {
   staff = (await r.json()).token; store("staff", staff); unlock();  // tonight's token: the PIN isn't kept on the phone
   $("eventTitle").tabIndex = -1; $("eventTitle").focus();
 });
-function unlock() { $("lock").hidden = true; $("panel").hidden = false; poll(); }
+function unlock() { $("lock").hidden = true; $("panel").hidden = $("tabs").hidden = false; showTab(location.hash.slice(1)); poll(); }
 // the song is chosen at the first tap: if it changes before the second tap, that tap must not skip the new singer
 let skipId = null, restartId = null;
 $("skip").onclick = () => {

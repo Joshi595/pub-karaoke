@@ -14,58 +14,37 @@
 <link rel="stylesheet" href="/static/admin.css">
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1 data-t="title"></h1>
-    <div class="lang" role="group" aria-label="Language / Sprache" hidden></div>
-  </header>
+<header class="bar">
+  <h1 data-t="title"></h1>
+  <nav class="tabs" id="tabs" role="tablist" data-tl="sections" hidden>
+    <button type="button" role="tab" id="tab-tonight" aria-controls="panel-tonight" data-tab="tonight" data-t="tabTonight"></button>
+    <button type="button" role="tab" id="tab-songs" aria-controls="panel-songs" data-tab="songs" data-t="tabSongs"></button>
+    <button type="button" role="tab" id="tab-setup" aria-controls="panel-setup" data-tab="setup" data-t="tabSetup"></button>
+  </nav>
+  <div class="lang" role="group" aria-label="Language / Sprache" hidden></div>
+</header>
 
-  <section class="lock" id="lock">
-    <p data-t="pinText"></p>
-    <form id="pinForm">
-      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" data-tp="pin">
-      <button class="btn main" data-t="unlock"></button>
-    </form>
-  </section>
+<section class="lock" id="lock">
+  <p data-t="pinText"></p>
+  <form id="pinForm">
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" data-tp="pin">
+    <button class="btn main" data-t="unlock"></button>
+  </form>
+</section>
 
-  <main id="panel" hidden>
-    <p id="connection" role="status" data-t="offline" hidden></p>
-    <section aria-labelledby="eventTitle">
-      <h2 id="eventTitle" data-t="eventTitle"></h2>
-      <p id="eventStatus" role="status"></p>
-      <ul class="alerts" id="alerts" role="status" hidden></ul>
-      <div class="buttons">
-        <button class="btn" type="button" id="eventToggle"></button>
-        <button class="btn" type="button" id="newEvent" data-t="newEvent"></button>
+<main id="panel" hidden>
+  <p id="connection" role="status" data-t="offline" hidden></p>
+
+  <!-- Tonight: the night's work, in three columns on a laptop -->
+  <div class="tonight" id="panel-tonight" role="tabpanel" aria-labelledby="tab-tonight">
+    <div class="alerts" id="alerts" aria-live="polite" hidden><ul></ul></div>
+
+    <section class="col stage" aria-labelledby="stageTitle">
+      <h2 id="stageTitle" data-t="onStage"></h2>
+      <div aria-live="polite">
+        <p class="who" id="who"></p>
+        <p class="what" id="what"></p>
       </div>
-      <fieldset class="music"><legend data-t="music"></legend>
-        <label class="check"><input type="checkbox" data-key="idle_music" data-top="1"><span data-t="idleMusicOn"></span></label>
-        <p class="sub" id="idlePlaying"></p>
-        <div class="slider">
-          <label for="idleVol" data-t="idleVolume"></label><output id="idleVolOut" for="idleVol"></output>
-          <input id="idleVol" type="range" min="10" max="100" step="5">
-        </div>
-        <label class="check"><input type="checkbox" data-key="idle_lyrics" data-top="1"><span data-t="idleLyrics"></span></label>
-        <div class="buttons"><button type="button" class="btn" id="idleNext" data-t="idleNext"></button></div>
-      </fieldset>
-      <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
-        <p class="sub" id="nightNote"></p>
-        <div class="buttons" id="nightHours">
-          <button type="button" class="btn" data-hours="1"></button>
-          <button type="button" class="btn" data-hours="2"></button>
-          <button type="button" class="btn" data-hours="4"></button>
-        </div>
-        <p id="nightStatus"></p>
-        <div class="buttons"><button type="button" class="btn main" id="nightCancel" data-t="keepOn" hidden></button></div>
-      </fieldset>
-    </section>
-    <details class="settings">
-      <summary data-t="healthTitle"></summary>
-      <p id="tvStatus"></p><p id="networkStatus"></p><p id="diskStatus"></p><p id="workerStatus"></p><p id="backupStatus"></p><p class="sub" id="versionStatus"></p>
-    </details>
-    <section class="stage" aria-live="polite">
-      <p class="who" id="who"></p>
-      <p class="what" id="what"></p>
       <div class="buttons">
         <button type="button" class="btn main" id="skip" data-t="skip"></button>
         <button type="button" class="btn" id="restart" data-t="restart"></button>
@@ -90,16 +69,72 @@
       </div>
     </section>
 
-    <section class="theme" aria-labelledby="themeTitle">
-      <h2 id="themeTitle" data-t="themeTitle"></h2>
-      <div class="banner" id="themeBanner" aria-hidden="true"><img class="logo" alt=""></div>
-      <select id="tonightLook" aria-labelledby="themeTitle"></select>
-      <p class="sub" id="tonightNote"></p>
-      <label class="check"><input type="checkbox" id="everywhere"><span data-t="everywhere"></span></label>
+    <section class="col order" aria-labelledby="nextTitle">
+      <h2 id="nextTitle"></h2>
+      <ol class="queue" id="queue"></ol>
     </section>
 
-    <details class="settings" id="venue">
-      <summary data-t="venue"></summary>
+    <section class="col night" aria-labelledby="eventTitle">
+      <h2 id="eventTitle" data-t="eventTitle"></h2>
+      <p id="eventStatus" role="status"></p>
+      <div class="buttons">
+        <button class="btn" type="button" id="eventToggle"></button>
+        <button class="btn" type="button" id="newEvent" data-t="newEvent"></button>
+      </div>
+      <fieldset class="music"><legend data-t="music"></legend>
+        <label class="check"><input type="checkbox" data-key="idle_music" data-top="1"><span data-t="idleMusicOn"></span></label>
+        <p class="sub" id="idlePlaying"></p>
+        <div class="slider">
+          <label for="idleVol" data-t="idleVolume"></label><output id="idleVolOut" for="idleVol"></output>
+          <input id="idleVol" type="range" min="10" max="100" step="5">
+        </div>
+        <label class="check"><input type="checkbox" data-key="idle_lyrics" data-top="1"><span data-t="idleLyrics"></span></label>
+        <div class="buttons"><button type="button" class="btn" id="idleNext" data-t="idleNext"></button></div>
+      </fieldset>
+      <section class="theme" aria-labelledby="themeTitle">
+        <h3 id="themeTitle" data-t="themeTitle"></h3>
+        <div class="banner" id="themeBanner" aria-hidden="true"><img class="logo" alt=""></div>
+        <select id="tonightLook" aria-labelledby="themeTitle"></select>
+        <p class="sub" id="tonightNote"></p>
+        <label class="check"><input type="checkbox" id="everywhere"><span data-t="everywhere"></span></label>
+      </section>
+      <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
+        <p class="sub" id="nightNote"></p>
+        <div class="buttons" id="nightHours">
+          <button type="button" class="btn" data-hours="1"></button>
+          <button type="button" class="btn" data-hours="2"></button>
+          <button type="button" class="btn" data-hours="4"></button>
+        </div>
+        <p id="nightStatus"></p>
+        <div class="buttons"><button type="button" class="btn main" id="nightCancel" data-t="keepOn" hidden></button></div>
+      </fieldset>
+    </section>
+  </div>
+
+  <!-- Songs: the library and the song maker -->
+  <div class="sheet" id="panel-songs" role="tabpanel" aria-labelledby="tab-songs" hidden>
+    <section class="group" id="songCare" aria-labelledby="songCareTitle">
+      <h2 id="songCareTitle" data-t="songCare"></h2>
+      <p id="library"></p>
+      <div class="buttons" id="raiseBox" hidden><button type="button" class="btn" id="raiseLimit"></button></div>
+      <p id="makingNow"></p>
+      <p class="sub" id="nextUp"></p>
+    </section>
+    <section class="group" aria-labelledby="weakTitle">
+      <h2 id="weakTitle" data-t="weakTitle"></h2>
+      <small class="sub" data-t="weakNote"></small>
+      <ul class="care" id="weakList"></ul>
+    </section>
+    <section class="group" aria-labelledby="failedTitle">
+      <h2 id="failedTitle" data-t="failedTitle"></h2>
+      <ul class="care" id="failedList"></ul>
+    </section>
+  </div>
+
+  <!-- Setup: what changes once a month, never above the night's work -->
+  <div class="sheet" id="panel-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+    <section class="group" id="venue" aria-labelledby="venueTitle">
+      <h2 id="venueTitle" data-t="venue"></h2>
       <div class="field"><label for="venueName" data-t="venueName"></label><input id="venueName" class="text" maxlength="40" autocomplete="off"></div>
       <fieldset class="looks"><legend data-t="lookPick"></legend><div id="looks"></div></fieldset>
       <fieldset class="nights"><legend data-t="nights"></legend><small class="sub" data-t="nightsNote"></small>
@@ -113,14 +148,10 @@
         <input id="logoFile" type="file" accept="image/jpeg,image/png,image/webp" data-tl="logoFile">
         <small class="sub" data-t="logoNote"></small></fieldset>
       <fieldset class="langs"><legend data-t="shelvesPick"></legend><div id="shelfBoxes"></div></fieldset>
-      <fieldset class="langs"><legend data-t="uiLangs"></legend>
-        <div class="field"><label for="uiMain" data-t="uiMain"></label><select id="uiMain"></select></div>
-        <fieldset class="langs"><legend data-t="uiAlso"></legend><div id="uiAlso"></div></fieldset>
-        <small class="sub" data-t="uiNote"></small></fieldset>
-    </details>
+    </section>
 
-    <details class="settings" id="screen">
-      <summary data-t="screen"></summary>
+    <section class="group" id="screen" aria-labelledby="screenTitle">
+      <h2 id="screenTitle" data-t="screen"></h2>
       <div class="field"><label for="set-layout" data-t="layout"></label><select id="set-layout" data-key="layout"></select></div>
       <div class="field"><label for="set-highlight" data-t="highlight"></label><select id="set-highlight" data-key="highlight"></select></div>
       <div class="field"><label for="set-size" data-t="size"></label><select id="set-size" data-key="size"></select></div>
@@ -139,10 +170,10 @@
         <button type="button" class="btn" id="syncTest"></button>
         <a class="btn" id="preview" target="_blank" rel="noopener" data-t="preview"></a>
       </div>
-    </details>
+    </section>
 
-    <details class="settings" id="rules">
-      <summary data-t="rules"></summary>
+    <section class="group" id="rules" aria-labelledby="rulesTitle">
+      <h2 id="rulesTitle" data-t="rules"></h2>
       <div class="field"><label for="set-songs_per_singer" data-t="perSinger"></label><select id="set-songs_per_singer" data-key="songs_per_singer" data-top="1"></select></div>
       <div class="field"><label for="set-upnext_seconds" data-t="callUp"></label><select id="set-upnext_seconds" data-key="upnext_seconds" data-top="1"></select></div>
       <div class="field"><label for="set-interlude_seconds" data-t="interlude"></label><select id="set-interlude_seconds" data-key="interlude_seconds" data-top="1"></select></div>
@@ -151,33 +182,31 @@
       <label class="check"><input type="checkbox" data-key="auto_download" data-top="1"><span data-t="autoDownload"></span></label>
       <div class="field"><label for="set-library_max_gb" data-t="diskLimit"></label><select id="set-library_max_gb" data-key="library_max_gb" data-top="1"></select></div>
       <fieldset class="langs"><legend data-t="languages"></legend><div id="langs"></div></fieldset>
-    </details>
+    </section>
 
-    <details class="settings" id="network">
-      <summary data-t="network"></summary>
+    <section class="group" id="network" aria-labelledby="networkTitle">
+      <h2 id="networkTitle" data-t="network"></h2>
       <div class="field"><label for="wifiName" data-t="wifiName"></label><input id="wifiName" class="text" maxlength="32" autocomplete="off"></div>
       <div class="field"><label for="wifiPass" data-t="wifiPass"></label>
         <input id="wifiPass" class="text" type="password" maxlength="63" autocomplete="new-password"><small class="sub" id="wifiPassNote"></small></div>
       <div class="buttons"><button type="button" class="btn" id="wifiOpen" data-t="wifiOpen"></button></div>
       <small class="sub" data-t="wifiNote"></small>
-    </details>
+    </section>
 
-    <details class="settings" id="songCare">
-      <summary data-t="songCare"></summary>
-      <p id="library"></p>
-      <div class="buttons" id="raiseBox" hidden><button type="button" class="btn" id="raiseLimit"></button></div>
-      <p id="makingNow"></p>
-      <p class="sub" id="nextUp"></p>
-      <h3 data-t="weakTitle"></h3>
-      <small class="sub" data-t="weakNote"></small>
-      <ul class="care" id="weakList"></ul>
-      <h3 data-t="failedTitle"></h3>
-      <ul class="care" id="failedList"></ul>
-    </details>
-    <h2 id="nextTitle"></h2>
-    <ol class="queue" id="queue"></ol>
-  </main>
-</div>
+    <section class="group" id="languages" aria-labelledby="uiLangsTitle">
+      <h2 id="uiLangsTitle" data-t="uiLangs"></h2>
+      <div class="field"><label for="uiMain" data-t="uiMain"></label><select id="uiMain"></select></div>
+      <fieldset class="langs"><legend data-t="uiAlso"></legend><div id="uiAlso"></div></fieldset>
+      <small class="sub" data-t="uiNote"></small>
+    </section>
+
+    <section class="group" id="system" aria-labelledby="healthTitle">
+      <h2 id="healthTitle" data-t="healthTitle"></h2>
+      <p id="tvStatus"></p><p id="networkStatus"></p><p id="diskStatus"></p><p id="workerStatus"></p><p id="backupStatus"></p><p class="sub" id="versionStatus"></p>
+    </section>
+  </div>
+</main>
+<div class="mini" id="mini" aria-hidden="true" hidden><b id="miniWho"></b> <span id="miniWhat"></span></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/admin.js"></script>

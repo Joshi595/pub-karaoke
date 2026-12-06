@@ -2,10 +2,11 @@
 :root {
   --ink: #0B1A13;          /* outline and shadows */
   --tv-text: #FFF8E7;      /* everything the room reads that is not a lyric word */
-  --unsung: oklch(0.66 0.03 85);  /* words still to sing: dimmer than the sung word (DESIGN.md) */
+  --unsung: oklch(0.66 0.012 85);  /* words still to sing: a dimmer warm grey, near neutral over any backdrop (DESIGN.md) */
   --sung: #F4C54A;         /* words already sung; themes override */
   --panel: color-mix(in srgb, var(--bg) 88%, transparent);  /* 7:1 for its text over any backdrop (DESIGN.md) */
   --title-font: var(--headline-font);
+  --display-weight: 700;  /* the weight the look's display face ships in (looks.css) */
   --lyric-font: "Atkinson", system-ui, sans-serif;
   --lyric-weight: 700;
   --lyric-transform: none;
@@ -14,7 +15,14 @@
   --safe-x: 5vw; --safe-y: 5vh;  /* a TV can crop its edges: room information stays inside */
 }
 /* The TV is a dark stage in every look: Daylight keeps its fonts and its blue, not its pale sky */
-[data-look="daylight"] { --bg: #101B33; --accent: #8FB0FF; --accent-text: #8FB0FF; --on-accent: #101B33; color-scheme: dark; }
+[data-look="daylight"] { --bg: #101B33; --accent: #8FB0FF; --accent-text: #8FB0FF; --on-accent: #101B33; color-scheme: dark; --display-weight: 600; }
+[data-look="pub"] { --display-weight: 400; }
+/* Halloween: Creepster for the venue's name only (#lobby h1); every other heading in the look's Oswald */
+[data-look="halloween"] { --title-font: var(--display-font); }
+/* the venue's sign, one fixed corner, on the scenes around a song: the lobby says the name big already */
+#sign { position: fixed; top: var(--safe-y); left: var(--safe-x); z-index: 2; margin: 0; max-width: 40vw; display: none;
+  font: 400 var(--tv-s)/1.5 var(--title-font); text-wrap: balance; }  /* wraps, never clipped: its pool must reach past it */
+:is([data-scene="upnext"], [data-scene="applause"], [data-scene="interlude"], [data-scene="oops"]) #sign { display: block; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--tv-text); cursor: none; }
 body { font-family: var(--body-font); }
@@ -27,9 +35,9 @@ body { font-family: var(--body-font); }
 .qr svg { width: 100%; height: auto; display: block; }
 /* Words outside the lyrics over any backdrop (a moon, an orb, an aurora): a soft dark pool behind them, as the scrim is
    behind the lyrics. Drawn, not blurred: cheap on a small graphics chip. */
-#upnext, #applause, #oops, #recovering { background: radial-gradient(ellipse 60vw 60vh at 50% 50%, var(--scrim) 60%, transparent); }
+#upnext, #applause, #oops, #recovering { background: radial-gradient(ellipse 64vw 80vh at 50% 50%, var(--scrim) 60%, transparent); }  /* a paused call-up is 80vh tall */
 #lobby .brand, .join, .interjoin { position: relative; }
-:is(#lobby .brand, .join, .interjoin, .joincard, #upnext .qrcorner)::before { content: ""; position: absolute; inset: -6vh -5vw; z-index: -1;
+:is(#sign, #lobby .brand, .join, .interjoin, .joincard, #upnext .qrcorner)::before { content: ""; position: absolute; inset: -6vh -5vw; z-index: -1;
   pointer-events: none; background: var(--scrim);  /* feathered on every side, as the lyric scrim: no box edge to see */
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 5vw, #000 calc(100% - 5vw), transparent), linear-gradient(transparent, #000 6vh, #000 calc(100% - 6vh), transparent);
   -webkit-mask-composite: source-in;
@@ -40,7 +48,7 @@ body { font-family: var(--body-font); }
 #lobby { display: grid; grid-template-columns: auto 1fr; gap: 4vh 6vw; align-content: center; padding: 6vh 7vw; }
 #lobby .brand { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 3vw; }
 #lobby .logo { max-height: 22vh; max-width: 40vw; width: auto; border-radius: 1.2vh; }  /* the name stays beside it */
-#lobby h1 { margin: 0; font: 400 var(--tv-title)/1 var(--title-font); }
+#lobby h1 { margin: 0; font: 400 var(--tv-title)/1 var(--headline-font); }
 .join { display: grid; grid-template-columns: 34vh auto; gap: 2vh 3vw; align-items: end; }
 .join .qr { width: 34vh; }
 .join .wifi .qr { width: 20vh; }
@@ -50,6 +58,23 @@ body { font-family: var(--body-font); }
 .join > div:first-child { display: contents; }
 .join > div:first-child > .big { grid-column: 1 / -1; }
 .join .wifi { grid-column: 2; grid-row: 2 / span 2; align-self: end; }
+/* a local address: the Wi-Fi first (1, left), then the code (2) */
+.join.steps { grid-template-columns: auto auto; }
+.join.steps .wifi { grid-column: 1; grid-row: 1 / span 2; align-self: start; }  /* the two headings side by side */
+.join.steps > div:first-child > * { grid-column: 2; }
+.join.steps .big { white-space: nowrap; }  /* a numbered heading on one line per language */
+.join.steps #joinUrl { grid-column: 1 / -1; justify-self: end; white-space: nowrap; }  /* under the code, never broken */
+.join.steps .big::before { display: inline-grid; place-content: center; width: 1.3em; height: 1.3em; margin-right: .35em; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); font-size: .85em; text-shadow: none; vertical-align: .08em; }
+.join.steps .wifi .big::before { content: "1"; }
+.join.steps > div:first-child > .big::before { content: "2"; }
+/* 4:3 and 16:10: smaller codes, so the line-up keeps half the width */
+@media (max-aspect-ratio: 3/2) {
+  .join { grid-template-columns: 26vh auto; }
+  .join .qr { width: 26vh; } .join .wifi .qr { width: 16vh; }
+  .join .big { font-size: var(--tv-floor); }
+  #upnext .count { width: 12vh; height: 12vh; font-size: var(--tv-lyric); }  /* the call-up fits 768 px with its two lines more */
+}
 .lineup { align-self: center; background: var(--panel); border-radius: 2vh; padding: 3vh 3vw; backdrop-filter: blur(6px); }
 .lineup h2 { margin: 0 0 1.5vh; font: 400 var(--tv-s) var(--title-font); }
 .lineup ol { margin: 0; padding: 0 0 0 1.2em; font-size: var(--tv-s); line-height: 1.35; }  /* the names: read from the back */
@@ -75,11 +100,12 @@ body { font-family: var(--body-font); }
 
 /* up next */
 #upnext { display: grid; place-content: center; text-align: center; gap: 2vh; }
-#upnext .who { font: 700 var(--tv-marquee)/1 var(--lyric-font); margin: 0; color: var(--accent); max-width: 92vw;  /* fitName() sizes it */
+#upnext .who { font: var(--display-weight) var(--tv-marquee)/1 var(--display-font); margin: 0; color: var(--accent); max-width: 92vw;  /* fitName() sizes it */
   animation: sweep var(--slow) var(--ease) both; }  /* the name sweeps in, each call-up (a shown scene starts it again) */
 @keyframes sweep { from { transform: translateX(-12vw); opacity: 0; } }
 #upnext .then { margin: 0; font-size: var(--tv-s); opacity: .85; }
-#upnext .notready { margin: 0; font-size: var(--tv-floor); opacity: .85; }
+#upnext .notready { margin: 0 auto; font-size: var(--tv-floor); opacity: .85; text-wrap: balance;
+  max-width: calc(100vw - 2 * (var(--safe-x) + 28vh)); }  /* clear of the code in the corner, on both sides to stay centred */
 #upnext .paused { justify-self: center; margin: 0; padding: .6vh 2vw; border-radius: 999px; font: 700 var(--tv-s)/1.2 var(--lyric-font);
   background: var(--accent); color: var(--on-accent); text-shadow: none; }
 #upnext .call { font: 400 var(--tv-lyric) var(--title-font); margin: 0; }
@@ -147,6 +173,7 @@ body { font-family: var(--body-font); }
 .hl-pop .w { display: inline-block; transition: transform .14s ease-out; }
 .hl-pop .w.on { transform: translateY(-.07em) scale(1.12); }
 @media (prefers-reduced-motion: reduce) { .hl-pop .w, .layout-scroll #lines, .layout-scroll #lines .line, #title, #ball { transition: none; } }
+.theme-pop .w { -webkit-text-stroke: 0; }  /* Fredoka's overlapping contours: a stroke draws hairlines inside its letters */
 #ball { position: absolute; left: 0; top: 0; width: calc(3vh * var(--scale)); height: calc(3vh * var(--scale)); border-radius: 50%;
   background: var(--accent); box-shadow: 0 0 0 .4vh var(--ink), 0 .8vh 1.2vh #0009; opacity: 0; transition: opacity .3s; pointer-events: none; }
 #ball[hidden] { display: none; }
@@ -157,8 +184,10 @@ body { font-family: var(--body-font); }
 #gap { position: fixed; left: 50%; top: 24vh; transform: translateX(-50%); text-align: center; font-size: var(--tv-l); }
 #gapLeft { font: 700 var(--tv-l) var(--lyric-font); font-variant-numeric: tabular-nums; }
 /* the song plays out after its last line: the room claps the singer */
-#outro { position: fixed; left: var(--safe-x); right: var(--safe-x); top: 50%; transform: translateY(-50%); margin: 0; text-align: center;
-  font: 400 var(--tv-l)/1.15 var(--title-font); color: var(--accent); }
+#outro { position: fixed; left: var(--safe-x); right: var(--safe-x); top: 50%; transform: translateY(-50%); text-align: center; }
+#outro p { margin: 0; }
+#outro .for { font: 700 var(--tv-lyric)/1.25 var(--lyric-font); }  /* the label smaller, the name on its own line */
+#outro .who { font: 400 var(--tv-l)/1.15 var(--title-font); color: var(--accent); }
 #outro[hidden] { display: none; }
 #gap .bar { width: 30vw; height: 1.2vh; margin: 2vh auto 0; background: #ffffff33; border-radius: 1vh; overflow: hidden; }
 #gap .bar i { display: block; height: 100%; background: var(--accent); width: 0; }
@@ -176,12 +205,16 @@ body { font-family: var(--body-font); }
 .bottom .progress i { display: block; height: 100%; width: 0; background: var(--accent); }
 .bottom .next { opacity: .85; text-align: right; }
 .bottom .next, .videobar .next { display: flex; justify-content: flex-end; }
-.next > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: .3em; }  /* the label gives way */
-.next > span:last-child { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }  /* before the name */
+/* the bars only: a lyric line is .next too, and overflow on its words would lift them off the baseline */
+:is(.bottom, .videobar) .next > span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: .3em;  /* the label gives way */
+  font-weight: 400; font-size: var(--tv-floor); }  /* and stays under the name */
+.bottom .next, .videobar .next { align-items: baseline; }
+:is(.bottom, .videobar) .next > span:last-child { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }  /* before the name */
 /* the join code during a song: a labelled card top right, bigger while nothing is sung (title card, long breaks) */
 .joincard { position: fixed; top: var(--safe-y); right: var(--safe-x); display: flex; flex-direction: column; align-items: flex-end; }
 .joincard .qr { width: 18vh; transition: width var(--slow) var(--ease); }
 .joincard.big .qr { width: 30vh; }
+@media (max-aspect-ratio: 16/10) { .joincard.big .qr { width: 22vh; } }  /* 4:3: the lyrics are wider than the gap beside them */
 .joincard p { margin: 1vh 0 0; font-size: var(--tv-floor); line-height: 1.2; text-align: right; white-space: nowrap; }
 
 /* between two songs: the code at half the screen and who is next */
@@ -190,13 +223,15 @@ body { font-family: var(--body-font); }
 #interlude.big .qr { width: 60vh; }
 .interjoin p { margin: 2vh 0 0; font: 700 var(--tv-s)/1.2 var(--lyric-font); text-align: center; }
 .inter { background: var(--panel); border-radius: 2vh; padding: 4vh 3vw; backdrop-filter: blur(6px); }
+.inter .bar { height: .8vh; margin-top: 3vh; background: #ffffff33; border-radius: 1vh; overflow: hidden; }
+.inter .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
 .inter h2 { margin: 0 0 2vh; font: 400 var(--tv-s)/1.2 var(--title-font); }
 .inter ol { margin: 0; padding: 0 0 0 1.2em; font-size: var(--tv-lyric); line-height: 1.3; overflow-wrap: anywhere; }
 .inter li span { font-size: var(--tv-s); opacity: .85; }
 
 /* applause */
 #applause { display: grid; place-content: center; text-align: center; }
-#applause p { margin: 0; font: 400 var(--tv-l)/1.1 var(--title-font); }
+#applause p { margin: 0; font: 400 var(--tv-lyric)/1.2 var(--title-font); }  /* the label under the name's size */
 /* a burst of the venue's colours behind the name, then who sings next */
 #applause::before, #applause::after { content: ""; position: absolute; left: 50%; top: 50%; width: 24vh; height: 24vh; margin: -12vh; border-radius: 50%;
   border: 1.4vh solid var(--accent); z-index: -1; pointer-events: none; animation: burst 1.6s var(--ease) both; }
@@ -204,7 +239,7 @@ body { font-family: var(--body-font); }
 @keyframes burst { from { transform: scale(.2); opacity: .9; } to { transform: scale(5); opacity: 0; } }
 #applause .then { margin-top: 5vh; font: 700 var(--tv-s)/1.3 var(--lyric-font); animation: arrive var(--slow) var(--ease) 1.5s both; }
 @keyframes arrive { from { opacity: 0; } }
-#applause .who { font: 700 var(--tv-marquee)/1 var(--lyric-font); color: var(--accent); max-width: 92vw; }
+#applause .who { font: var(--display-weight) var(--tv-marquee)/1 var(--display-font); color: var(--accent); max-width: 92vw; }
 /* a song that wouldn't play: the news is the headline; the name is smaller and not the accent, so it is no call-up */
 #oops { display: grid; place-content: center; text-align: center; gap: 2vh; }
 #oops p { margin: 0 auto; max-width: 84vw; }
@@ -220,6 +255,8 @@ body { font-family: var(--body-font); }
 .videobar .singer { color: var(--accent); }
 .videobar .song { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .videobar .next { opacity: .85; }
+.videobar .progress { grid-column: 1 / -1; height: .8vh; background: #ffffff33; border-radius: 1vh; overflow: hidden; }
+.videobar .progress i { display: block; height: 100%; width: 0; background: var(--accent); }
 
 /* sync test: the flash should land on the click */
 #synctest { display: grid; place-content: center; text-align: center; gap: 2vh; }
@@ -238,12 +275,16 @@ body { font-family: var(--body-font); }
 #start { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; text-align: center; background: #000d; font-size: var(--tv-s); padding: var(--safe-y) var(--safe-x); cursor: pointer; }
 #start[hidden] { display: none; }
 /* Connection feedback stays outside the song canvas. Prepared audio continues locally. */
-#connection { position: fixed; top: var(--safe-y); left: var(--safe-x); max-width: 60vw; z-index: 100;  /* clear of the song's bar */ background: #331a09; color: #fff;
+#connection { position: fixed; top: var(--safe-y); left: 50%; transform: translateX(-50%); max-width: 60vw; z-index: 100;  /* clear of the song's bar */ background: #331a09; color: #fff;
   padding: 1vh 2vw; border-radius: 1.2vh; text-align: center; font: 700 var(--tv-floor) var(--body-font); }
 /* start-up and a PC that stopped answering, over the lobby: never an empty lobby with a blank code */
 #reconnecting { position: fixed; inset: 0; z-index: 8; display: grid; place-content: center; text-align: center; padding: 0 var(--safe-x);
   background: var(--bg); font: 700 var(--tv-lyric)/1.3 var(--lyric-font); }
 #reconnecting[hidden] { display: none; }
+#reconnecting p { margin: 0; }
+#reconnecting p:first-child { animation: breathe 3s ease-in-out infinite; }  /* slow: alive, not alarming */
+@keyframes breathe { 50% { opacity: .6; } }
+#lostFor { margin-top: 3vh; font: 400 var(--tv-s)/1.3 var(--body-font); font-variant-numeric: tabular-nums; opacity: .85; }
 /* requests closed: no code to join, "Last songs" where it said "Scan to sing" */
 .lastsongs { display: none; }
 .closed .lastsongs { display: block; }
@@ -252,6 +293,6 @@ body { font-family: var(--body-font); }
 .lineup .lastsongs { margin: 0 0 1.5vh; font: 400 var(--tv-s)/1.2 var(--title-font); color: var(--accent); }
 /* nobody left to sing: the night's last word, big */
 #lobby.ended .lastsongs { display: none; }
-#lobby.ended .free { font: 400 var(--tv-l)/1.15 var(--title-font); color: var(--accent); opacity: 1; }
+#lobby.ended .free { font: 400 var(--tv-lyric)/1.2 var(--title-font); color: var(--accent); opacity: 1; }  /* with its count: a sentence */
 .joincard .lastsongs { margin: 0; font: 700 var(--tv-s)/1.2 var(--lyric-font); }
 #recovering { display: grid; place-content: center; text-align: center; padding: 0 var(--safe-x); font-size: var(--tv-lyric); }

@@ -17,6 +17,7 @@
 </head>
 <body>
 <div id="bg" aria-hidden="true"></div>
+<p id="sign" class="shade"></p>
 
 <section class="scene" id="lobby">
   <div class="brand shade"><img class="logo" alt=""><h1 id="pub">Karaoke</h1></div>
@@ -63,7 +64,7 @@
 <section class="scene" id="singing" hidden>
   <div id="title" class="shade"><p class="t" id="tTitle"></p><p class="a" id="tArtist"></p><p class="s" id="tSinger"></p></div>
   <div id="gap" class="shade" hidden>♪ <span id="gapLeft"></span><div class="bar"><i id="gapBar"></i></div></div>
-  <p id="outro" class="shade" hidden></p>
+  <div id="outro" class="shade" hidden><p class="for" data-say="tvGiveItUpFor" data-join="br">Give it up for</p><p class="who" id="outroWho"></p></div>
   <div id="lyrics"><div id="dots"></div><div id="lines"></div><span id="ball" hidden></span></div>
   <div class="bottom shade">
     <img class="logo" alt="">
@@ -77,7 +78,9 @@
 
 <section class="scene" id="video" hidden>
   <div id="ytHolder"></div>
-  <div class="videobar shade"><span class="singer" id="vidSinger"></span><span class="song" id="vidSong"></span><span class="next" id="vidNext"></span></div>
+  <div class="videobar shade"><span class="singer" id="vidSinger"></span><span class="song" id="vidSong"></span><span class="next" id="vidNext"></span>
+    <div class="progress"><i id="vidProgress"></i></div></div>
+  <div class="joincard" id="vidCard"><div class="qr" id="vidQr"></div><p class="shade" data-say="tvScan" data-join="br">Scan to sing</p></div>
 </section>
 
 <section class="scene shade" id="synctest" hidden>
@@ -97,6 +100,7 @@
   <div class="inter shade">
     <h2 data-say="tvNextUp" data-join="br">Next up</h2>
     <ol id="interNext"></ol>
+    <div class="bar"><i id="interBar"></i></div>
   </div>
 </section>
 
@@ -113,7 +117,7 @@
   <p class="off" id="nightOff" data-say="tvOff" data-join="br" hidden></p>
 </div>
 <div id="connection" role="status" data-say="tvLost" hidden>Connection lost, retrying</div>
-<div id="reconnecting" data-say="tvRecovering" data-join="br">Reconnecting… Your place in the queue is safe.</div>
+<div id="reconnecting"><p data-say="tvRecovering" data-join="br">Reconnecting… Your place in the queue is safe.</p><p id="lostFor"></p></div>
 
 <div id="start" data-say="tvStart" data-join="br" hidden>Click or press any key to start the karaoke screen</div>
 <script src="/static/tv.js"></script>

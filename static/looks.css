@@ -64,12 +64,11 @@
   --quote-style: normal;
   color-scheme: light;
 }
-/* the venue's own logo, uploaded on the staff page (look.js sets data-logo). Shown like a lit sign: a rim in the
-   look's accent and a soft glow of it, so any picture, whatever its own background, belongs to the page. */
+/* the venue's own logo, uploaded on the staff page (look.js sets data-logo). Framed like a sign: a rim in the
+   look's accent and a shadow under it, so any picture, whatever its own background, belongs to the page. */
 img.logo { display: none; }
 [data-logo] img.logo[src] { display: block; max-width: 100%; height: auto; border-radius: .5em;
-  box-shadow: 0 0 0 .14em color-mix(in srgb, var(--accent) 75%, transparent), 0 .6em 1.6em rgb(0 0 0 / .45),
-              0 0 2.4em color-mix(in srgb, var(--accent) 30%, transparent); }
+  box-shadow: 0 0 0 .14em color-mix(in srgb, var(--accent) 75%, transparent), 0 .6em 1.6em rgb(0 0 0 / .45); }  /* no coloured halo: a glow on a dark page is decoration */
 
 /* tonight's theme in a strip (look.js themeBanner): the TV's backdrop, with the logo hanging in it like a sign */
 .banner { position: relative; }

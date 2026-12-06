@@ -330,11 +330,11 @@ THEMES.halloween = sketchTheme("theme-halloween", 640, 360, p => {
       for (const l of lanterns) lantern(l.x, l.y, l.s, Math.max(0, Math.min(1, 0.55 + 0.45 * beat + (p.noise(l.o, t * 8) - 0.5) * 0.5)));
     },
   };
-}, () => ({ "--sung": "#FF8A1F", "--accent": "#FF7A1A", "--title-font": "Creepster, Oswald, sans-serif" }));
+}, () => ({ "--sung": "#FF8A1F", "--accent": "#FF7A1A" }));  // titles in the look's Oswald: Creepster is for the venue's name
 
 // ---- more scenes for one theme all night: tonight's look picks a family of them (look.js), a different one each song
 
-const spooky = () => ({ "--accent": "#FF7A1A", "--title-font": "Creepster, Oswald, sans-serif" });
+const spooky = () => ({ "--accent": "#FF7A1A" });
 
 // graveyard: ghosts drift up out of the graves under a thin moon, swaying to the music.
 THEMES.graveyard = sketchTheme("theme-graveyard", 640, 360, p => {

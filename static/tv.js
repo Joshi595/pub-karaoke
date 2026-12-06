@@ -402,7 +402,8 @@ function idleLyrics() {
 // ---------------------------------------------------------------- scenes
 
 let state = null, scene = "lobby", current = null, song = null, run = 0, busy = false, unlocked = false, polling = false;
-function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden = s.id !== name); scene = name; }
+function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden = s.id !== name); scene = document.documentElement.dataset.scene = name; }
+const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // Words with more than one blank, in the venue's languages, a line each (speak() takes one).
 function sayAll(node, key, ...args) {
@@ -417,11 +418,12 @@ function sayNext(node, name) {
   node.replaceChildren(...(name ? [parts[0], " ", parts[1]] : []));
 }
 function renderLobby() {
-  $("pub").textContent = state.pub_name;
+  $("pub").textContent = $("sign").textContent = state.pub_name;  // the sign: the venue's name on the scenes around a song
   const closed = state.event?.open === false;  // requests closed: no code; once the line is empty, the night's end
   document.documentElement.classList.toggle("closed", closed);
   $("lobby").classList.toggle("ended", closed && !state.queue.length && !state.now_playing);
-  $("free").dataset.say = !closed ? "tvFree" : state.event.sung > 0 ? "tvBye" : "tvClosed";
+  $("free").dataset.say = !closed ? "tvFree" : state.event.sung > 0 ? "tvByeSung" : "tvClosed";
+  $("free").dataset.arg = Math.max(0, Math.floor(Number(state.event?.sung) || 0));  // the night's songs, a real number
   applyVenueLook({ ...state.look, logo: logoNow() });
   useVoice(state); speak();  // tonight's words, when staff want the theme everywhere
   if (lookShown() !== lobbyLook) cycleLobbyTheme();  // staff changed the look, or a special night began
@@ -430,6 +432,8 @@ function renderLobby() {
   $("joinUrl").textContent = state.join_url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const w = state.wifi;
   $("wifi").hidden = !w.name;
+  // a local address works on the venue's Wi-Fi only: the Wi-Fi first, numbered 1 and 2
+  document.querySelector("#lobby .join").classList.toggle("steps", !!w.name && /^http:\/\/[\d.]+[:/]/.test(state.join_url));
   if (w.name) { qr($("wifiQr"), wifiCode(w)); $("wifiText").textContent = w.password ? `${w.name}
 ${both("tvPassword").join(" / ")}:
 ${w.password}` : w.name; }  // the label on its own line: the column stays narrow
@@ -470,6 +474,7 @@ function renderBar() {
   sayNext($("barNext"), nxt?.name); sayNext($("vidNext"), nxt?.name);
   qr($("barQr"), state.join_url);
   qr($("upQr"), state.join_url);
+  qr($("vidQr"), state.join_url);  // a wished video: the code stays up
   $("vidSinger").textContent = current.name; $("vidSong").textContent = $("barSong").textContent;
   const nu = state.next_up;  // who follows: the first song that is ready
   $("upThen").hidden = !nu;
@@ -490,7 +495,7 @@ async function poll() {
   // staff pressed "Show the join code": the next card between songs is longer. In the lobby its big code is the answer.
   if (state.show_code > shownCode) codeAsked = scene !== "lobby";
   shownCode = state.show_code;
-  $("connection").hidden = $("reconnecting").hidden = true; poll.fails = 0;
+  $("connection").hidden = $("reconnecting").hidden = true; poll.fails = 0; poll.lostAt = 0;
   master.gain.setTargetAtTime(state.volume, ctx.currentTime, 0.05);
   vocGain.gain.setTargetAtTime(state.help_vocals ?? 0.25, ctx.currentTime, 0.05);
   if (unlocked) {
@@ -515,6 +520,8 @@ async function poll() {
   idleMusic();
   } catch (e) {  // a song goes on from what it has: a note; the lobby would show a dead code: say so on the whole screen
     if (++poll.fails >= 2 && ["lobby", "interlude", "applause"].includes(scene)) $("reconnecting").hidden = false;
+    poll.lostAt ||= stateAt || performance.now();  // since the last answer: a counting clock, so the screen is not frozen
+    sayAll($("lostFor"), "tvTrying", clockText(Math.floor((performance.now() - poll.lostAt) / 1000)));
     $("connection").hidden = !$("reconnecting").hidden;  // said once, not twice
   }
   finally { polling = false; }
@@ -638,7 +645,10 @@ async function interlude(alive) {
   $("interNext").replaceChildren(...lineup(3));
   $("interlude").classList.toggle("big", asked);
   show("interlude");
-  for (const end = performance.now() + seconds * 1000; alive() && performance.now() < end;) await sleep(250);
+  for (const end = performance.now() + seconds * 1000; alive() && performance.now() < end;) {  // a line fills up to the call-up
+    $("interBar").style.width = `${Math.min(100, 100 - 100 * (end - performance.now()) / (seconds * 1000))}%`;
+    await sleep(250);
+  }
 }
 
 // YouTube's player: loaded only the first time a wish is played, so the TV works without internet otherwise.
@@ -670,6 +680,8 @@ async function playVideo(ids) {
       videoWatch = setInterval(() => {
         const now = player?.getCurrentTime?.() ?? -1;
         if (state?.paused || now > lastTime + 0.01) { advanced = Date.now(); lastTime = now; }
+        const length = player?.getDuration?.();
+        $("vidProgress").style.width = length > 0 && now > 0 ? `${Math.min(100, 100 * now / length)}%` : "0";
         if (Date.now() - advanced > 30000) stopVideo("YouTube playback stalled");
       }, 1000);
       player = new YT.Player($("ytHolder").firstChild, { videoId: id, playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, origin: location.origin }, events: {
@@ -691,7 +703,7 @@ async function sing(entry, bufs, alive) {
   if (!alive()) return;
   song = bufs; lyrics = bufs.lyrics; look = null; applyLook();
   $("tTitle").textContent = entry.title; $("tArtist").textContent = entry.artist; $("tSinger").textContent = entry.name;
-  sayAll($("outro"), "tvGiveItUp", entry.name);
+  $("outroWho").textContent = entry.name;
   titleUntil = Math.max(0, Math.min(5, (lyrics[0] ? lyrics[0].start : 5) - 0.5));
   $("title").classList.remove("gone");
   show("singing");
@@ -718,7 +730,7 @@ function frame() {
     try { updateLyrics(lyricTime()); } catch (e) { console.error(e); }
     const length = DEMO ? DEMO_LENGTH : song?.inst.duration;
     if (length) {  // progress and the time left, written only when the second changes
-      const at = songTime(), left = Math.max(0, Math.ceil(length - at)), said = both("tvLeft", `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`).join(" / ");
+      const at = songTime(), left = Math.max(0, Math.ceil(length - at)), said = `\u2212${clockText(left)}`;  // no language: one number
       $("barProgress").style.width = `${Math.min(100, 100 * at / length)}%`;
       if ($("barLeft").textContent !== said) $("barLeft").textContent = said;
     }
@@ -789,7 +801,7 @@ function startDemo(name) {
             line(42.4, hook), line(45.6, "And round we go again", { again: 1.6 })];
   current = { name: "Anna", artist: "Demo Artist", title: `Theme: ${name}` };
   $("barSinger").textContent = "Anna"; $("barSong").textContent = `Theme: ${name} – Demo Artist`; sayNext($("barNext"), "Ben");
-  titleUntil = 0; $("reconnecting").hidden = true; sayAll($("outro"), "tvGiveItUp", "Anna");
+  titleUntil = 0; $("reconnecting").hidden = true; $("outroWho").textContent = "Anna";
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
   show("singing");
   requestAnimationFrame(frame);

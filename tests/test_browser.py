@@ -1283,7 +1283,7 @@ def test_the_tv_reads_from_the_back_of_the_room(browser, stage):
     try:
         song.goto(local + "/tv?demo=cover&t=5")
         wait_js(song, "scene === 'singing' && document.getElementById('barLeft').textContent !== ''")
-        assert "0:55 left" in song.locator("#barLeft").inner_text()           # the song's time left, beside its progress
+        assert song.locator("#barLeft").inner_text() == "−0:55"                 # time left, in no language: one number           # the song's time left, beside its progress
         for w, h in sizes:
             song.set_viewport_size({"width": w, "height": h}); song.wait_for_timeout(150)
             assert song.evaluate(TV_TEXT_CHECK) == [], ("singing", w, h)
@@ -1390,8 +1390,8 @@ WHITE_STAGE = """() => {  // the whitest backdrop there could be: the words outs
 TEXT_UNDER = """sel => {  // a text's colour as sRGB, then the scene's words hidden so a screenshot shows only what is behind them
   const n = document.querySelector(sel), c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   c.fillStyle = getComputedStyle(n).color; c.fillRect(0, 0, 1, 1);
-  const scene = n.closest(".scene");  // the words made transparent: their pools (drawn on ::before) must stay
-  for (const m of scene.querySelectorAll("*")) { m.style.color = "transparent"; m.style.textShadow = "none"; if (m.matches(".qr, img")) m.style.visibility = "hidden"; }
+  const scene = n.closest(".scene") || n;  // the words made transparent: their pools (drawn on ::before) must stay
+  for (const m of [n, ...scene.querySelectorAll("*")]) { m.style.color = "transparent"; m.style.textShadow = "none"; if (m.matches(".qr, img")) m.style.visibility = "hidden"; }
   const range = document.createRange(); range.selectNodeContents(n); const r = range.getBoundingClientRect(), line = n.getBoundingClientRect();
   const top = Math.max(r.top, line.top), bottom = Math.min(r.bottom, line.bottom);  // the glyphs, within their lines: not the font's whole ascent
   return { rgb: [...c.getImageData(0, 0, 1, 1).data].slice(0, 3), box: { x: r.x, y: top, width: r.width, height: bottom - top } };
@@ -1401,12 +1401,13 @@ TEXT_UNDER = """sel => {  // a text's colour as sRGB, then the scene's words hid
 def test_words_outside_the_lyrics_read_over_the_brightest_backdrop(browser, stage):
     web, local, _ = stage
     web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    with web.config["lock"]: web.config["party"].paused = True              # a line-up in the lobby, not sung while this looks
     tv, blank = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"), browser.new_page()
     problems = []
     try:
         tv.goto(local + "/tv"); wait_js(tv, "scene === 'lobby' && state !== null")
         tv.evaluate(WHITE_STAGE)
-        checks = {"lobby": ["#pub", "#lobby .join .big"], "upnext": ["#upWho", "#upnext .call", "#upSong"],
+        checks = {"lobby": ["#pub", "#lobby .join .big"], "upnext": ["#upWho", "#upnext .call", "#upSong", "#sign"],
                   "applause": ["#clapWho", "#applause p"], "oops": ["#oopsWho", "#oops p:last-child"],
                   "interlude": [".interjoin p"]}
         for scene, sels in checks.items():
@@ -1414,7 +1415,7 @@ def test_words_outside_the_lyrics_read_over_the_brightest_backdrop(browser, stag
                 tv.evaluate(f"""() => {{ current = {{id: 'x', name: 'Anna', title: 'Africa', artist: 'Toto'}};
                   for (const id of ['upWho', 'clapWho', 'oopsWho']) document.getElementById(id).textContent = 'Anna';
                   document.getElementById('upSong').textContent = 'Africa – Toto';
-                  document.querySelectorAll('.scene *').forEach(m => {{ m.style.visibility = m.style.color = m.style.textShadow = ''; }});
+                  document.querySelectorAll('.scene *, #sign').forEach(m => {{ m.style.visibility = m.style.color = m.style.textShadow = ''; }});
                   qr(document.getElementById('interQr'), state.join_url); show('{scene}'); }}""")
                 tv.wait_for_timeout(400)
                 tv.evaluate("document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).forEach(a => a.finish())")
@@ -1447,7 +1448,7 @@ def test_the_tv_says_who_what_and_why_in_plain_view(browser, stage):
         assert tv.evaluate(vh, "#tSinger") >= 6                                     # the singer's own name on the title card
         tv.evaluate("document.getElementById('connection').hidden = false")
         assert tv.locator("#connection").bounding_box()["y"] < 200                  # never over the singer and the next name
-        de = tv.evaluate("[WORDS.for('tv', 'de').tvGiveItUp('Cara'), WORDS.for('tv', 'de').tvRecovering]")
+        de = tv.evaluate("[WORDS.for('tv', 'de').tvGiveItUpFor, WORDS.for('tv', 'de').tvRecovering]")
         assert de[0].startswith("Ein Riesenapplaus") and "Dein Platz" in de[1]   # not "Applaus für" twice; your place is kept
         assert not errors
     finally: tv.close()
@@ -1459,6 +1460,58 @@ def test_the_tv_says_who_what_and_why_in_plain_view(browser, stage):
         song.wait_for_timeout(700)
         past = song.evaluate("[...document.querySelectorAll('#lines .line.past')].map(l => getComputedStyle(l).opacity)")
         assert past and set(past) == {"0"}                                          # the gap note is not drawn over sung lines
+    finally: song.close()
+
+
+def test_the_tv_names_the_venue_and_the_singer_in_their_own_faces(browser, stage):
+    web, local, _ = stage
+    settings, party = web.config["settings"], web.config["party"]
+    settings["wifi_name"], settings["wifi_password"] = "Pub Guests", "sing it loud"
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    faces = """look => { document.documentElement.dataset.look = look;  // set and read at once: a poll puts the venue's look back
+      const f = sel => getComputedStyle(document.querySelector(sel)).fontFamily; return [f('#pub'), f('.lineup h2'), f('#upWho')]; }"""
+    size = "sel => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize) / innerHeight * 100"
+    try:
+        tv.goto(local + "/tv"); wait_js(tv, "scene === 'lobby' && !document.getElementById('wifi').hidden")
+        assert "steps" in tv.locator("#lobby .join").get_attribute("class")       # a local address: the Wi-Fi first, numbered
+        assert tv.evaluate("getComputedStyle(document.querySelector('#wifi .big'), '::before').content") == '"1"'
+        assert tv.locator("#sign").is_hidden()                                     # the lobby says the venue's name big already
+        name, heading, marquee = tv.evaluate(faces, "halloween")
+        assert "Creepster" in name and "Creepster" not in heading and "Oswald" in marquee  # Creepster for the name only
+        assert "Fell" in tv.evaluate(faces, "pub")[2]                              # the marquee name: the look's display face
+        tv.evaluate("() => { current = {id: 'x', name: 'Anna', title: 'Africa', artist: 'Toto'}; renderBar(); show('upnext'); }")
+        assert tv.locator("#sign").is_visible() and tv.locator("#sign").inner_text() == tv.evaluate("state.pub_name")
+        tv.evaluate("document.getElementById('clapWho').textContent = 'Anna'; show('applause')")
+        assert 5.5 < tv.evaluate(size, "#applause p") < 7                           # the label smaller than the name it heads
+        tv.evaluate("renderBar(); show('video')")
+        assert tv.locator("#vidQr svg").count() == 1                               # a wished video: the code stays up
+        tv.evaluate("show('lobby')"); tv.route("**/api/state", lambda r: r.abort())
+        wait_js(tv, "!document.getElementById('reconnecting').hidden")
+        wait_js(tv, "/[0-9]:[0-9][0-9]/.test(document.getElementById('lostFor').textContent)")  # how long the PC has been away
+        tv.unroute("**/api/state")
+        with web.config["lock"]:
+            party.event_open = False; party.queue.clear(); party.turns = {"d1": 2}; party.save()
+        wait_js(tv, "document.getElementById('free').textContent.includes('2 songs tonight')")  # the night in a real number
+        assert not errors
+    finally: tv.close()
+    song = browser.new_page(viewport={"width": 1024, "height": 768}, reduced_motion="reduce")
+    try:
+        song.goto(local + "/tv?demo=cover&t=18"); wait_js(song, "document.getElementById('joinCard').classList.contains('big')")
+        song.wait_for_timeout(1500)
+        assert song.evaluate("document.getElementById('barQr').getBoundingClientRect().width / innerHeight * 100") <= 23  # 4:3: off the words
+        song.set_viewport_size({"width": 1920, "height": 1080}); song.goto(local + "/tv?demo=pop&t=5"); wait_js(song, "document.querySelectorAll('#lines .line.next .w').length > 2")
+        tops = song.evaluate("[...document.querySelectorAll('#lines .line.next .w')].map(w => Math.round(w.getBoundingClientRect().top))")
+        assert len(set(tops)) == 1, tops                                            # the waiting line on one baseline
+        with web.config["lock"]: party.event_open = True; party.save()              # requests open: the codes are up
+        song.set_viewport_size({"width": 1024, "height": 768}); song.goto(local + "/tv"); wait_js(song, "state !== null && scene === 'lobby'")
+        url = song.evaluate("(() => { const n = document.getElementById('joinUrl'); return [n.getBoundingClientRect().height, parseFloat(getComputedStyle(n).fontSize)]; })()")
+        assert url[0] < 1.8 * url[1], url                                           # 4:3: the address on one line
+        song.evaluate("() => { current = {id: 'x', name: 'Anna', title: 'Africa', artist: 'Toto'}; renderBar(); show('upnext'); }")
+        apart = """() => { const a = document.querySelector('#upnext .notready').getBoundingClientRect(), b = document.querySelector('#upnext .qrcorner').getBoundingClientRect();
+          return [a.right, b.left, a.bottom, b.top].map(Math.round); }"""
+        right, left, bottom, top = song.evaluate(apart)
+        assert right <= left or bottom <= top, (right, left, bottom, top)          # 4:3: "Not ready?" clear of the code
     finally: song.close()
 
 
@@ -1777,7 +1830,7 @@ def test_the_tv_says_what_happens_around_the_song(browser, stage):
         wait_js(tv, "scene === 'lobby' && state.queue.length === 0 && !state.now_playing && state.event.sung === 2", 30000)
         with web.config["lock"]: party.event_open = False; party.save()
         wait_js(tv, "document.documentElement.classList.contains('closed')")
-        assert "Good night, and thank you for singing!" in tv.locator("#free").inner_text()  # the night is over: a thank-you
+        assert "2 songs tonight. Thank you for singing, good night!" in tv.locator("#free").inner_text()  # the night is over: its count
         assert tv.locator("#lobby .join").is_hidden() and tv.locator("#lobby .lastsongs").is_hidden()  # no code, no "last songs" left
         tv.route("**/api/state", lambda r: r.abort())
         wait_js(tv, "!document.getElementById('reconnecting').hidden")            # the PC is away: never a blank lobby
@@ -1792,7 +1845,7 @@ def test_the_tv_says_what_happens_around_the_song(browser, stage):
         assert song.locator("#reconnecting").is_hidden()
         song.goto(local + "/tv?demo=cover&t=56")                                  # the song plays out: the room claps
         wait_js(song, "!document.getElementById('outro').hidden")
-        assert "Give it up for Anna!" in song.locator("#outro").inner_text()
+        assert "Give it up for" in song.locator("#outro").inner_text() and song.locator("#outro .who").inner_text() == "Anna"
         assert song.evaluate("document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#outro') !== null")  # not under the scrim
         song.goto(local + "/tv?demo=ballad&t=56"); wait_js(song, "!document.getElementById('outro').hidden")
         assert song.locator("#lines").evaluate("n => getComputedStyle(n).visibility") == "hidden"  # the sung lines make way

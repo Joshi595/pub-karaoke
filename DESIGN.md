@@ -217,7 +217,7 @@ default **stage** look in full and the background and accent of the other four.
 - **Pub:** green felt (#0F2A20) with brass (#C9A045), IM Fell English for names, quotes in italic.
 - **Neon:** night violet (#15102C) with hot pink (#FF4FB8), Orbitron for names.
 - **Daylight:** the only light look, pale sky (#E7EDF6) with cobalt (#2347D6), Fredoka for names. The TV
-  still renders on a dark stage in this look.
+  still renders on a dark stage in this look: a night-blue stage (#101B33) with a sky-blue accent (#8FB0FF).
 - **Halloween:** near-black violet (#120A18) with pumpkin (#FF7A1A), Creepster for the venue name only.
 
 ### Lyrics on the TV
@@ -285,7 +285,8 @@ The sizes below are CSS custom properties in `static/tokens.css` (`--space-md`, 
 
 Flat and tonal. Two levels only: **panel** (the surface colour, no shadow) and **overlay** (dialogs, sheets
 and toasts: `0 10px 30px #0008` with a `#000a` backdrop). On the TV, depth comes from a soft dark scrim
-behind the lyrics and the line-up panel (`color-mix(in srgb, var(--bg) 80%, transparent)` with a 6px blur).
+behind the lyrics and the line-up panel (`color-mix(in srgb, var(--bg) 88%, transparent)` with a 6px blur).
+Text on the panel reads at 7:1 or more over the blackest and the whitest backdrop, in every look.
 
 ## Shapes
 

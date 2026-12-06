@@ -1282,3 +1282,40 @@ def test_the_tv_reads_from_the_back_of_the_room(browser, stage):
             assert song.evaluate(TV_TEXT_CHECK) == [], ("singing", w, h)
         assert not errors
     finally: song.close()
+
+
+TV_PANEL_CHECK = """look => {  // the line-up panel over the blackest and the whitest backdrop: its text at 7:1 or more
+  document.documentElement.dataset.look = look;
+  const paint = (...layers) => {  // [colour, alpha] layers on one pixel, read back as sRGB
+    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    for (const [colour, alpha] of layers) { c.globalAlpha = alpha; c.fillStyle = colour; c.fillRect(0, 0, 1, 1); }
+    return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  };
+  const lum = rgb => rgb.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+                        .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const box = document.querySelector(".lineup"), panel = getComputedStyle(box).backgroundColor, out = {};
+  for (const sel of [".lineup h2", "#lineup li", "#lineup li span"]) {
+    const node = document.querySelector(sel);
+    let alpha = 1; for (let n = node; n !== box; n = n.parentElement) alpha *= +getComputedStyle(n).opacity;
+    out[sel] = Math.min(...["#000", "#fff"].map(backdrop => {
+      const under = paint([backdrop, 1], [panel, 1]);
+      return ratio(paint([`rgb(${under})`, 1], [getComputedStyle(node).color, alpha]), under);
+    }));
+  }
+  return out;
+}"""
+
+
+def test_the_tv_is_a_dark_stage_in_every_look(browser, stage):
+    web, local, _ = stage
+    with web.config["lock"]: web.config["party"].paused = True
+    web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    try:
+        tv.goto(local + "/tv")
+        wait_js(tv, "scene === 'lobby' && document.querySelectorAll('#lineup li').length === 1")
+        for look in ("stage", "pub", "neon", "daylight", "halloween"):
+            got = tv.evaluate(TV_PANEL_CHECK, look)
+            assert min(got.values()) >= 7, (look, got)                       # Daylight too: the room is dark
+    finally: tv.close()

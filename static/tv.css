@@ -3,7 +3,7 @@
   --ink: #0B1A13;          /* outline and shadows */
   --unsung: #FFF8E7;       /* words still to sing */
   --sung: #F4C54A;         /* words already sung; themes override */
-  --panel: color-mix(in srgb, var(--bg) 80%, transparent);
+  --panel: color-mix(in srgb, var(--bg) 88%, transparent);  /* 7:1 for its text over any backdrop (DESIGN.md) */
   --title-font: var(--headline-font);
   --lyric-font: "Atkinson", system-ui, sans-serif;
   --lyric-weight: 700;
@@ -12,6 +12,8 @@
   --tv-floor: 3.2vh; --tv-s: 4.5vh; --tv-lyric: 6.2vh; --tv-l: 9.6vh; --tv-title: 12vh; --tv-marquee: 16vh;
   --safe-x: 5vw; --safe-y: 5vh;  /* a TV can crop its edges: room information stays inside */
 }
+/* The TV is a dark stage in every look: Daylight keeps its fonts and its blue, not its pale sky */
+[data-look="daylight"] { --bg: #101B33; --accent: #8FB0FF; --accent-text: #8FB0FF; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--unsung); cursor: none; }
 body { font-family: var(--body-font); }
@@ -40,7 +42,7 @@ body { font-family: var(--body-font); }
 .lineup { align-self: center; background: var(--panel); border-radius: 2vh; padding: 3vh 3vw; backdrop-filter: blur(6px); }
 .lineup h2 { margin: 0 0 1.5vh; font: 400 var(--tv-s) var(--title-font); }
 .lineup ol { margin: 0; padding: 0 0 0 1.2em; font-size: var(--tv-s); line-height: 1.35; }  /* the names: read from the back */
-.lineup li span { opacity: .75; font-size: var(--tv-floor); }
+.lineup li span { opacity: .85; font-size: var(--tv-floor); }
 .lineup .free { font-size: var(--tv-s); margin: 0; opacity: .85; }
 .lineup .prep { font-size: var(--tv-floor); margin: 2vh 0 0; color: var(--accent); }
 .lineup .prep[hidden] { display: none; }

@@ -14,8 +14,9 @@ function toast(msg, ok) {
 // The button just pressed: it shows a spinner while its change is on the way.
 let pressed = null;
 document.addEventListener("click", e => { pressed = e.target.closest?.("button"); setTimeout(() => { pressed = null; }); }, true);
-async function admin(path, body, method = "POST") {
-  if (offlineSince) { toast(t().offlineSince(clock(offlineSince))); return false; }
+// say: where a problem is told (a dialog's own line), the toast when left out.
+async function admin(path, body, method = "POST", say = null) {
+  if (offlineSince) { (say || toast)(t().offlineSince(clock(offlineSince))); return false; }
   const button = pressed; pressed = null;
   const busy = setTimeout(() => button?.setAttribute("aria-busy", "true"), 250);  // a quick answer shows no spinner
   try {
@@ -29,7 +30,8 @@ async function admin(path, body, method = "POST") {
     if (data.saved === false) { toast(t().notSaved); return false; }  // done for tonight, but not written to the PC's disk
     return data;
   } catch (code) {
-    if (code !== "pin") toast(code.error === "locked" ? t().lockedFor(code.retry_after, code.scope) : t()[code] || t().failedAction);
+    const text = code.error === "locked" ? t().lockedFor(code.retry_after, code.scope) : t()[code] || t().failedAction;
+    if (code !== "pin") say ? say(text, code) : toast(text);
     return false;
   } finally {
     clearTimeout(busy); button?.removeAttribute("aria-busy");
@@ -39,6 +41,8 @@ async function admin(path, body, method = "POST") {
 let retry = null;
 function lockUp(tried) {
   staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = $("tabs").hidden = $("chips").hidden = true;
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());  // the PIN screen, not a dialog over it
+  if ($("rowMenu").matches(":popover-open")) $("rowMenu").hidePopover();
   if (tried) { retry = tried; $("lockMsg").textContent = t().signedOut; }
   showMini(); $("pin").focus();
 }
@@ -283,6 +287,54 @@ async function takeOff(e, phone) {
   const done = await admin("remove", { id: e.id, phone });
   if (done) showUndo(t().didRemove(e.name), async () => { for (const id of done.removed) await admin("restore", { id }); });
 }
+
+// Add a singer: a name and a song from the song list, or one typed in to be made, checked like a guest's pick.
+// The first song found is picked, so name, song, Enter is enough.
+let addSeq = 0, addVideo = false;
+$("addOpen").onclick = () => {
+  $("addForm").reset(); $("addResults").hidden = true; $("addResults").replaceChildren(); $("addError").textContent = "";
+  addVideo = false; $("addGo").textContent = t().add;
+  $("addDialog").showModal(); $("addName").focus();
+};
+$("addCancel").onclick = () => $("addDialog").close();
+const findSongs = debounce(async q => {
+  const my = ++addSeq, text = q.trim();
+  const got = text.length < 2 ? null
+    : await fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal: timeout(10000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (my !== addSeq) return;  // an older search answered late: the newer one wins
+  const word = s => ({ ready: t().stReady, video: t().stVideo, making: t().stMaking(state.maker?.pct || 0) }[s.status] || t().toMake(state.making_minutes));
+  const option = (value, label, note, video) => {
+    const row = el("label", "pick"), input = el("input");
+    input.type = "radio"; input.name = "addSong"; input.value = value; input.dataset.video = video ? "1" : "";
+    input.onchange = () => { addVideo = false; $("addGo").textContent = t().add; $("addError").textContent = ""; };
+    const title = el("span", null, label); title.translate = false;
+    row.append(input, title, el("small", null, note));
+    return row;
+  };
+  const rows = (got?.songs || []).slice(0, 8).map(s => option(`c:${s.id}`, `${s.title}, ${s.artist}`, word(s), s.status === "video"));
+  if (text) rows.push(option(`w:${text}`, t().askFor(text), "", false));
+  $("addResults").replaceChildren(el("legend", null, t().songsFound), ...rows);
+  $("addResults").hidden = !rows.length;
+  const first = $("addResults").querySelector("input");
+  if (first) first.checked = true;
+}, 250);
+$("addSearch").oninput = e => findSongs(e.target.value);
+$("addForm").onsubmit = async ev => {
+  ev.preventDefault();
+  const say = text => { $("addError").textContent = text; };
+  const name = $("addName").value.trim(), chosen = $("addResults").querySelector("input:checked");
+  if (!name) { say(t().addErr.bad_name); return $("addName").focus(); }
+  if (!chosen) { say(t().pickSong); return $("addSearch").focus(); }
+  const value = chosen.value.slice(2), body = chosen.value.startsWith("w:") ? { name, wish: value }
+    : { name, catalog_id: value, video: addVideo || !!chosen.dataset.video };
+  say("");
+  const done = await admin("add", body, "POST", (text, code) => {
+    say(t().addErr[code] || text);
+    if (code === "no_lyrics") { addVideo = true; $("addGo").textContent = t().addAsVideo; }  // the same song again, as a video
+  });
+  if (!done) return;
+  $("addDialog").close(); toast(t().added(name), true);
+};
 
 // Undo: 8 s after a change to the line, held while the pointer or the focus is on it.
 function showUndo(text, undo) {

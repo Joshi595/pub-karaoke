@@ -237,6 +237,35 @@ def test_staff_run_the_stage_with_a_phase_time_left_and_questions_in_line(browse
     finally: staff.close()
 
 
+def test_staff_add_a_singer_from_a_song_search_in_a_dialog(browser, stage):
+    web, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    dialog = staff.get_by_role("dialog", name="Add a singer")
+    def fill(name):
+        staff.get_by_role("button", name="Add a singer").click()
+        assert staff.evaluate("document.activeElement.id") == "addName"   # straight to the name
+        staff.locator("#addName").fill(name); staff.locator("#addSearch").fill("Track")
+        staff.locator("#addResults input[type=radio]").first.wait_for()
+        assert "Track, Test" in staff.locator("#addResults").inner_text() and staff.locator("#addResults input").first.is_checked()
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "state !== null")
+        fill("")
+        staff.locator("#addGo").click()
+        assert staff.locator("#addError").inner_text() == "Type the singer's name."
+        staff.locator("#addName").fill("Dora"); staff.keyboard.press("Enter")  # the first song found is picked: Enter adds it
+        wait_js(staff, "state.queue.some(e => e.name === 'Dora')")
+        assert dialog.is_hidden()
+        fill("Dora"); staff.locator("#addGo").click()
+        staff.get_by_text("This singer already has that song waiting.").wait_for()  # said in the dialog, which stays open
+        assert dialog.is_visible()
+        staff.keyboard.press("Escape")
+        assert dialog.is_hidden() and staff.evaluate("document.activeElement.id") == "addOpen"
+        assert len(web.config["party"].queue) == 1 and not errors
+    finally: staff.close()
+
+
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
     for name in ("Prank", "Prank Two", "Prank Three"):

@@ -81,7 +81,7 @@
     </section>
 
     <section class="col order" aria-labelledby="nextTitle">
-      <h2 id="nextTitle"></h2>
+      <div class="orderhead"><h2 id="nextTitle"></h2><button type="button" class="btn" id="addOpen" data-t="addSinger"></button></div>
       <ol class="queue" id="queue"></ol>
     </section>
 
@@ -218,6 +218,18 @@
   </div>
 </main>
 <div class="mini" id="mini" aria-hidden="true" hidden><b id="miniWho"></b> <span id="miniWhat"></span></div>
+<dialog class="dlg" id="addDialog" aria-labelledby="addTitle">
+  <form id="addForm" novalidate>
+    <h2 id="addTitle" data-t="addSinger"></h2>
+    <label for="addName" data-t="singerName"></label>
+    <input id="addName" maxlength="24" autocomplete="off">
+    <label for="addSearch" data-t="findSong"></label>
+    <input id="addSearch" type="search" autocomplete="off">
+    <fieldset class="picks" id="addResults" hidden></fieldset>
+    <p class="adderror" id="addError" role="alert"></p>
+    <div class="buttons"><button class="btn main" id="addGo"></button><button type="button" class="btn" id="addCancel" data-t="cancel"></button></div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="undo" id="undo" role="status"><span id="undoText"></span> <button type="button" class="btn" id="undoBtn" data-t="undo" hidden></button></div>
 <div class="rowmenu" id="rowMenu" popover role="group" aria-labelledby="rowMenuTitle"><p id="rowMenuTitle"></p><div id="rowMenuItems"></div></div>

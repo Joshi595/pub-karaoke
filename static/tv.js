@@ -330,10 +330,26 @@ async function idleMusic() {
       filler = null; fillerEnded = me.id; fillerAskAt = performance.now() + 3000;  // the next track after 3 s
       $("singalong").hidden = true;
     };
-    $("nowPlaying").textContent = `Now playing / Jetzt läuft: ${pick.title} – ${pick.artist}`;
-    $("singalong").hidden = false;
+    $("nowPlaying").textContent = `♪ ${pick.title} – ${pick.artist}`;
+    ["idleNow", "idleNext"].forEach(id => fillLine($(id), null, -1));
+    $("singalong").hidden = false; $("free").hidden = true;
   } catch (e) { fillerAskAt = performance.now() + 5000; }
   finally { fillerAsking = false; }
+}
+
+// The words of the track between singers, the line being sung and the next, timed like a singer's lyrics.
+function idleLyrics() {
+  const f = filler, lines = f?.bufs.lyrics || [], on = !!f && state?.idle?.lyrics !== false && lines.length > 0;
+  if ($("idleLines").hidden === on) $("idleLines").hidden = !on;
+  if (!on) return;
+  const t = ctx.currentTime - f.at + (state.display?.screen_delay_ms || 0) / 1000 + (f.bufs.song?.sync?.nudge || 0)
+    - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+  let i = lines.findIndex(l => l.end > t);
+  if (i < 0) i = lines.length;
+  [[$("idleNow"), i], [$("idleNext"), i + 1]].forEach(([p, j]) => {
+    if (+p.dataset.i !== j) fillLine(p, lines[j], j);
+    paint(p, lines[j], t);
+  });
 }
 
 // ---------------------------------------------------------------- scenes
@@ -353,7 +369,7 @@ function renderLobby() {
   $("wifi").hidden = !w.name;
   if (w.name) { qr($("wifiQr"), wifiCode(w)); $("wifiText").textContent = w.password ? `${w.name}
 ${w.password}` : w.name; }
-  const rows = state.queue.slice(0, 5).map(e => {
+  const rows = state.queue.slice(0, filler ? 3 : 5).map(e => {  // music playing: room for its words
     const li = document.createElement("li"), title = document.createElement("span");
     title.textContent = ` – ${e.song.title}`;
     li.append(e.name, title);
@@ -363,7 +379,7 @@ ${w.password}` : w.name; }
     return li;
   });
   $("lineup").replaceChildren(...rows);
-  $("free").hidden = rows.length > 0 || !!state.now_playing;
+  $("free").hidden = rows.length > 0 || !!state.now_playing || !!filler;  // the music's own line says it
   // nobody's song is ready yet: say so, so the room knows the screen isn't stuck
   const head = state.queue[0], none = !state.now_playing && head && state.queue.every(e => e.status === "making" || e.status === "waiting");
   $("prep").hidden = !none;
@@ -599,6 +615,7 @@ function frame() {
     if (song) $("barProgress").style.width = `${Math.min(100, 100 * songTime() / song.inst.duration)}%`;
   }
   if (scene === "synctest") drawSyncTest();
+  if (scene === "lobby") try { idleLyrics(); } catch (e) { console.error(e); }
 }
 
 // A browser without AAC (e.g. VS Code's built-in browser) would take every song off the queue and then drop it.

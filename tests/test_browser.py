@@ -303,7 +303,7 @@ def test_music_fills_the_room_between_singers_and_stops_for_the_singer(browser, 
         start = time.monotonic()
         wait_js(p, "filler !== null && level > 0.3", 5000)                 # an open night, nobody waiting: music within 5 s
         assert time.monotonic() - start < 5
-        assert "Track" in p.locator("#nowPlaying").inner_text() and p.locator("#singalong").is_visible()
+        assert "Track" in p.locator("#nowPlaying").inner_text() and p.locator("#singalong").is_visible() and not p.locator("#free").is_visible()
         web.test_client().post("/api/queue", json={"name": "Anna", "song_id": "test-track"})
         wait_js(p, "scene === 'singing'")
         assert p.evaluate("filler === null && fillerFading === null")       # the singer starts in silence
@@ -312,4 +312,21 @@ def test_music_fills_the_room_between_singers_and_stops_for_the_singer(browser, 
         web.config["settings"]["idle_music"] = False                       # staff switch it off
         wait_js(p, "filler === null", 5000)
         assert not errors
+    finally: p.close()
+
+
+def test_the_room_can_sing_along_to_the_music_between_singers(browser, stage):
+    web, local, _ = stage
+    web.config["settings"]["idle_music"] = True
+    p = browser.new_page(reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(local + "/tv")
+        wait_js(p, "document.getElementById('idleNow').textContent === 'Test words'", 10000)
+        assert p.locator("#idleLines").is_visible() and "scan" in p.locator("#idleHint").inner_text().lower()
+        size = p.evaluate("parseFloat(getComputedStyle(document.getElementById('idleNow')).fontSize) / innerHeight")
+        assert 0.044 <= size <= 0.046                                      # 4.5% of the screen's height
+        web.config["settings"]["idle_lyrics"] = False                      # staff want the music without the words
+        wait_js(p, "document.getElementById('idleLines').hidden")
+        assert p.locator("#nowPlaying").is_visible() and not errors
     finally: p.close()

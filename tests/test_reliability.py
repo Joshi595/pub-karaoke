@@ -531,3 +531,75 @@ def test_the_windows_package_carries_the_whole_app(tmp_path):
     assert not any(n.startswith(("tests/", "library/", "backups/")) or n == "settings.json" for n in names)
     marker = (tmp_path / "Setup-Pub-PC.bat").read_text(encoding="ascii").splitlines()[-1].split()
     assert marker[:2] == ["#", "PUBPACKAGE"] and marker[2] == hashlib.sha256(zipped).hexdigest()
+
+
+@pytest.mark.parametrize("bad", [{"port": "5000"}, {"port": 70000}, {"guest_port": True}, {"guest_port": 5000}, {"port": 0}])
+def test_a_mistyped_port_stops_with_a_clear_message(bad):
+    from run_karaoke import ports
+    with pytest.raises(SystemExit, match="settings.json"):
+        ports(bad)
+    assert ports({}) == (5000, 5001) and ports({"port": 8000, "guest_port": 8001}) == (8000, 8001)
+
+
+def test_the_song_backup_lets_deleted_songs_go_but_never_empties_itself(tmp_path):
+    import shutil
+    from operations import backup_library
+    for name in ("a", "b", "c"):
+        song(tmp_path / "library" / name)
+    (tmp_path / "settings.json").write_text(json.dumps({"min_free_gb": 0}))
+    mirrored = lambda: sorted(p.name for p in (tmp_path / "backups" / "library").iterdir() if p.is_dir())
+    backup_library(tmp_path)
+    shutil.rmtree(tmp_path / "library" / "c")  # staff deleted a badly made song
+    backup_library(tmp_path)
+    assert mirrored() == ["a", "b"]
+    for name in ("a", "b"):  # the library is lost: the backup is all there is
+        shutil.rmtree(tmp_path / "library" / name)
+    backup_library(tmp_path)
+    assert mirrored() == ["a", "b"]
+
+
+def test_the_setup_scripts_and_ci_install_the_same_versions():
+    import re
+    root = Path(__file__).parents[1]
+    text = {name: (root / name).read_text(encoding="utf-8") for name in ("setup.sh", "setup.bat", ".github/workflows/security.yml")}
+    torch = {name: set(re.findall(r"torch(?:audio)?==[\d.]+", t)) for name, t in text.items()}
+    assert torch["setup.sh"] == torch["setup.bat"] == torch[".github/workflows/security.yml"] and len(torch["setup.sh"]) == 2
+    separator = {name: set(re.findall(r'SEPARATOR=([\d.]+)|audio-separator==([\d.]+)', t)) for name, t in text.items()}
+    versions = {name: {v for pair in found for v in pair if v} for name, found in separator.items()}
+    assert versions["setup.sh"] == versions["setup.bat"] == versions[".github/workflows/security.yml"]
+    ceiling = {name: re.findall(r'onnxruntime-gpu<([\d.]+)', t) for name, t in text.items() if name != ".github/workflows/security.yml"}
+    audited = re.findall(r"onnxruntime-gpu==(\d+)\.(\d+)", text[".github/workflows/security.yml"])
+    assert ceiling["setup.sh"] == ceiling["setup.bat"] == ["1.27"] and audited == [("1", "26")]  # audited = what installs
+    assert "3, 11" in text["setup.sh"] and "3, 14" in text["setup.sh"]  # one Python range: 3.11 to 3.13
+    assert "(3.12 3.13 3.11)" in text["setup.bat"]
+    assert 'target-version = "py311"' in (root / "pyproject.toml").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps it private by its folder (LOCALAPPDATA), not file modes")
+def test_an_older_tv_link_key_is_made_private_on_start(tmp_path, monkeypatch):
+    import tv_link
+    (tmp_path / ".pub-tv").mkdir()
+    key = tmp_path / ".pub-tv" / "host_key"
+    key.write_text("an older key"); key.chmod(0o644)
+    async def taken(*a, **kw):
+        raise OSError("address already in use")
+    monkeypatch.setattr(tv_link, "listen", taken)
+    with tv_link.running_link(tmp_path, 5000):
+        pass
+    assert key.stat().st_mode & 0o077 == 0
+
+
+def test_staff_see_when_the_tv_link_has_stopped(tmp_path, monkeypatch):
+    import tv_link
+    async def taken(*a, **kw):
+        raise OSError("address already in use")
+    monkeypatch.setattr(tv_link, "listen", taken)
+    with tv_link.running_link(tmp_path, 5000) as alive:
+        assert alive() is False
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "999999", "internet_link": False, "auto_download": False}))
+    web = app.create_app(tmp_path)
+    health = lambda: web.test_client().get("/api/admin/health", headers={"X-Pin": "999999"}).json["tv"]["link"]
+    assert health() is None  # no laptop at the TV: nothing to report
+    web.config["tv_link"] = lambda: False
+    assert health() is False
+    web.config["shutdown"]()

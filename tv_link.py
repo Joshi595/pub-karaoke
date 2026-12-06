@@ -119,7 +119,10 @@ async def listen(pairing, tv_port, host="", port=LINK_PORT):
 
 @contextmanager
 def running_link(root, port):
+    """Yields a check for staff health: is the link still listening?"""
     pairing = Pairing(root)
+    if os.name != "nt" and pairing.host_key.exists():
+        pairing.host_key.chmod(0o600)  # a key made by an older version may be readable by other accounts
     loop = asyncio.new_event_loop()
     started = Future()
 
@@ -145,10 +148,10 @@ def running_link(root, port):
     except (OSError, ValueError) as err:  # port taken or a broken key file: the laptop at the TV can't link, but
         # guests and staff must still get in (a crash here would only restart the app into the same crash)
         print(f"TV link not started ({err}); the laptop at the TV can't connect until this is fixed", flush=True)
-        yield
+        yield lambda: False
         return
     try:
-        yield
+        yield thread.is_alive
     finally:
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=10)  # a stuck link must not keep the song maker and the tunnel running after shutdown

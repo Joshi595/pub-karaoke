@@ -80,7 +80,8 @@ exit /b 0
 
 :findpy
 set "PY="
-for /f "delims=" %%p in ('py -3.12 -c "import sys; print(sys.executable)" 2^>nul') do set "PY=%%p"
+rem 3.11 to 3.13: what the song maker's libraries support; 3.12 is best
+for %%v in (3.12 3.13 3.11) do if not defined PY for /f "delims=" %%p in ('py -%%v -c "import sys; print(sys.executable)" 2^>nul') do set "PY=%%p"
 if not defined PY if exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" set "PY=%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
 if not defined PY if exist "%ProgramFiles%\Python312\python.exe" set "PY=%ProgramFiles%\Python312\python.exe"
 exit /b 0

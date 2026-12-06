@@ -14,11 +14,11 @@ hint() {  # hint <brew package> <apt package or how to get it>
 }
 
 py=""
-for p in python3.12 python3; do
-  if command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then py=$p; break; fi
+for p in python3.12 python3.13 python3.11 python3; do  # 3.11 to 3.13: what the song maker's libraries support
+  if command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(not (3, 11) <= sys.version_info < (3, 14))'; then py=$p; break; fi
 done
 if [ -z "$py" ]; then
-  echo "Python 3.10 or newer is missing (3.12 is best). Install it with: $(hint python@3.12 'sudo apt install python3 python3-venv')"
+  echo "Python 3.11, 3.12 or 3.13 is missing (3.12 is best). Install it with: $(hint python@3.12 'sudo apt install python3 python3-venv')"
   exit 1
 fi
 echo "Python: $(command -v "$py")"

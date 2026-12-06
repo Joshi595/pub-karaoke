@@ -114,6 +114,13 @@ def backup_library(root):
     settings = json.loads(settings_path.read_text(encoding="utf-8-sig")) if settings_path.exists() else {}
     free_gb = settings.get("min_free_gb", 5)
     reserve = max(1, free_gb if isinstance(free_gb, (int, float)) else 5) * 1e9  # a mistyped setting keeps the default
+    # Songs deleted from the library leave the backup too, unless most of the library is gone: then it was lost, and
+    # the backup is all there is.  # ponytail: "most" = more than half; a venue deleting half its songs keeps them here
+    kept = {d.name for d in library.iterdir() if d.is_dir()} if library.is_dir() else set()
+    gone = [d for d in mirror.iterdir() if d.is_dir() and d.name not in kept] if mirror.is_dir() else []
+    if gone and len(gone) <= len(kept):
+        for d in gone:
+            shutil.rmtree(d, ignore_errors=True)
     for src in library.rglob("*"):
         if not src.is_file() or src.is_symlink() or src.name.endswith(".tmp"):
             continue

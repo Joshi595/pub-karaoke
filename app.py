@@ -1450,7 +1450,8 @@ def create_app(root):
                        "timeout_seconds": settings["maker_timeout_seconds"], **worker_status},
                        connection={"internet": bool(tunnel[0] or settings["public_url"]), "join_url": join_url(),
                                    "lan_url": f"http://{lan_ip()}:{settings['guest_port']}/"},
-                       tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15},
+                       tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15,
+                           "link": app.config["tv_link"]()},  # None: no laptop at the TV; False: its link stopped
                        backup=maintenance_status)
 
     @app.post("/api/admin/skip")
@@ -1695,7 +1696,7 @@ def create_app(root):
             if thread is not threading.current_thread():
                 thread.join(timeout=5)
 
-    app.config.update(settings=settings, party=party, shutdown=shutdown, lock=lock,
+    app.config.update(settings=settings, party=party, shutdown=shutdown, lock=lock, tv_link=lambda: None,
                       start_maintenance=lambda: threading.Thread(target=maintain, daemon=True).start())
     if maker_py.exists():
         t = threading.Thread(target=maker_loop, daemon=True)

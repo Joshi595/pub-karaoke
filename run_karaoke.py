@@ -32,14 +32,25 @@ def prepare(root):
         print("Default staff PIN replaced. Read the new PIN in settings.json on this PC.", flush=True)
 
 
+def ports(settings):
+    """The TV's and the guests' ports from settings.json, checked: a typo there stops with a message, not a crash."""
+    out = []
+    for key, default in (("port", 5000), ("guest_port", 5001)):
+        v = settings.get(key, default)
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 65535:
+            raise SystemExit(f"'{key}' in settings.json must be a whole number from 1 to 65535 (without quotes), not {v!r}")
+        out.append(v)
+    if out[0] == out[1]:
+        raise SystemExit("'port' and 'guest_port' in settings.json must be different numbers")
+    return tuple(out)
+
+
 def serve(root):
     from waitress import create_server
     from app import create_app, PublicIngress, bind_exclusive
     prepare(root)
     settings = json.loads((root / "settings.json").read_text(encoding="utf-8-sig"))
-    local_port, guest_port = settings.get("port", 5000), settings.get("guest_port", 5001)
-    if local_port == guest_port:
-        raise ValueError("port and guest_port must differ")
+    local_port, guest_port = ports(settings)
     sockets, servers = [], []
     application = None
     try:
@@ -63,11 +74,12 @@ def serve(root):
         application.config["start_tunnel"]()
         application.config["start_maintenance"]()
         print(f"TV: http://localhost:{local_port}/tv; guest interface: port {guest_port}", flush=True)
-        link = nullcontext()
+        link = nullcontext(lambda: None)
         if (root / ".pub-tv" / "host_key").is_file():
             from tv_link import running_link
             link = running_link(root, local_port)
-        with link:
+        with link as alive:
+            application.config["tv_link"] = alive  # staff health: is the laptop at the TV still able to link?
             servers[0].run()
     except KeyboardInterrupt:
         pass
@@ -101,7 +113,7 @@ def _supervise(root):
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s")); logger.addHandler(handler)
     prepare(root)
     settings = json.loads((root / "settings.json").read_text(encoding="utf-8-sig"))
-    port = settings.get("port", 5000)
+    port, guest_port = ports(settings)
     # Refuse a duplicate supervisor before launching anything.
     from app import bind_exclusive
     guard = bind_exclusive(port, "127.0.0.1"); guard.close()
@@ -126,7 +138,7 @@ def _supervise(root):
                 if time.monotonic() - started < 60:
                     continue
                 healthy = (ready(f"http://127.0.0.1:{port}/api/health")
-                           and ready(f"http://127.0.0.1:{settings.get('guest_port', 5001)}/api/health"))
+                           and ready(f"http://127.0.0.1:{guest_port}/api/health"))
                 failures = 0 if healthy else failures + 1
                 if failures >= 6:
                     logger.error("Health check failed for 30 seconds; restarting server")

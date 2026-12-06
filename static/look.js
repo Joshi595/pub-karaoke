@@ -111,7 +111,7 @@ function both(key, ...args) {
 // word that needs a number or an address.
 function speak() {
   document.querySelectorAll("[data-say]").forEach(n => {
-    const said = both(n.dataset.say, n.dataset.arg), br = n.dataset.join === "br";
+    const arg = n.dataset.arg, said = both(n.dataset.say, /^\d+$/.test(arg) ? +arg : arg), br = n.dataset.join === "br";  // a count is a number
     if (n.textContent === said.join(br ? "" : " / ")) return;
     n.replaceChildren(...(br ? said.flatMap((s, i) => i ? [document.createElement("br"), s] : [s]) : [said.join(" / ")]));
   });
@@ -126,6 +126,7 @@ function langButtons(langs, choose) {
   box.replaceChildren(...langs.map(l => {
     const b = Object.assign(document.createElement("button"), { type: "button", lang: l, title: WORDS.names[l], textContent: l.toUpperCase() });
     b.dataset.lang = l; b.onclick = () => choose(l);
+    b.setAttribute("aria-pressed", l === document.documentElement.lang);  // the page's language is on from the start
     return b;
   }));
 }

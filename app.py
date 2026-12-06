@@ -358,7 +358,7 @@ def plain(max_len):
 
 
 def ui_languages(v):
-    ok = isinstance(v, list) and 0 < len(v) == len(set(v)) and all(isinstance(x, str) and x in UI_LANGUAGES for x in v)
+    ok = isinstance(v, list) and all(isinstance(x, str) and x in UI_LANGUAGES for x in v) and 0 < len(v) == len(set(v))
     return v if ok else None
 
 

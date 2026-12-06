@@ -281,6 +281,7 @@ def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
             p.goto(f"{public}/?lang={lang}")
             wait_js(p, f"state && document.documentElement.lang === '{lang}'")
             assert p.locator(".lang button").count() == 4 and not p.evaluate(blank), lang
+            assert p.locator(".lang button[aria-pressed='true']").get_attribute("data-lang") == lang  # shows which is on
         p.goto(public + "/"); wait_js(p, "state && document.documentElement.lang === 'en'")  # the phone's own language is offered
         p.evaluate("localStorage.clear()")
         web.test_client().post("/api/admin/settings", json={"ui_languages": ["fr"]}, headers=staff_pin)
@@ -295,7 +296,9 @@ def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
         wait_js(p, "document.getElementById('free').textContent.includes('escenario')")
         assert p.locator("#free").inner_text().splitlines() == ["El escenario está libre. ¡Escanea el código y elige una canción!",
                                                                "La scène est libre. Scanne le code et choisis une chanson\u00a0!"]
-        p.goto(local + "/print"); wait_js(p, "document.getElementById('ruleLimit').textContent.includes('canciones')")
+        web.test_client().post("/api/admin/settings", json={"songs_per_singer": 1}, headers=staff_pin)
+        p.goto(local + "/print"); wait_js(p, "document.getElementById('ruleLimit').textContent.includes('Hasta')")
+        assert p.locator("#ruleLimit").inner_text().startswith("Hasta 1 canción en espera")  # one, not "1 canciones"
         assert "Escanea el código del karaoke." in p.locator(".steps").first.inner_text() and not p.evaluate(blank)
         assert not errors
     finally: p.close()

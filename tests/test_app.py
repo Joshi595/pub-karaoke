@@ -1273,8 +1273,14 @@ def test_the_venue_picks_its_languages(client, tmp_path):
     web.config["shutdown"]()
     assert client.post("/api/admin/settings", json={"ui_languages": ["es", "en", "fr"]}, headers=PIN).json["ok"]
     assert client.get("/api/state").json["ui_languages"] == ["es", "en", "fr"]  # the first two are on the TV and cards
-    for bad in ([], ["xx"], ["en", "en"], ["en", "de", "es", "fr", "en"], "en", [1]):
+    for bad in ([], ["xx"], ["en", "en"], ["en", "de", "es", "fr", "en"], "en", [1], [["en"]], [{}]):
         assert client.post("/api/admin/settings", json={"ui_languages": bad}, headers=PIN).status_code == 400
+    odd = tmp_path / "odd"
+    odd.mkdir()
+    (odd / "settings.json").write_text('{"ui_languages": [["en"]]}', encoding="utf-8")
+    web = create_app(odd)  # a hand-edited list of lists: the default, not a crash at start
+    assert web.config["settings"]["ui_languages"] == ["en", "de"]
+    web.config["shutdown"]()
 
 
 def test_staff_see_when_the_tv_cannot_make_a_sound_yet(client):

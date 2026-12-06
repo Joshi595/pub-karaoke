@@ -921,6 +921,25 @@ def test_calm_and_still_take_the_movement_out_of_the_words_but_keep_every_word(b
     finally: p.close()
 
 
+def test_the_tv_tells_staff_which_chip_draws_it_and_how_fast_and_meters_itself(browser, stage):
+    web, local, _ = stage
+    set_display(web, motion="full")
+    p = browser.new_page(viewport={"width": 1280, "height": 720}); sent = []
+    p.on("request", lambda r: sent.append(r.headers.get("x-draw", "")) if "/api/state" in r.url else None)
+    try:
+        p.goto(local + "/tv")  # the lobby has a backdrop too
+        wait_js(p, "theme && theme.frames > 30 && theme.fps > 0 && theme.chip")
+        sent.clear(); p.wait_for_timeout(2500)
+        fps, _, chip = next(s for s in reversed(sent) if s[:1].isdigit()).partition(" ")
+        assert 0 < int(fps) <= 240 and chip == p.evaluate("theme.chip")
+        assert web.test_client().get("/api/admin/health", headers={"X-Pin": "999999"}).json["tv"]["chip"] == chip[:80]
+        p.goto(local + "/tv?demo=cover&meter=1")  # the meter, for checking a scene's cost on a PC
+        wait_js(p, "/ ms/.test(document.getElementById('meter')?.textContent || '')", timeout=20000)
+        text = p.locator("#meter").inner_text()
+        assert all(part in text for part in (" fps", "size ", " ms", p.evaluate("theme.chip"))), text
+    finally: p.close()
+
+
 def test_a_still_backdrop_is_drawn_once_and_keeps_the_words(browser, stage):
     _, local, _ = stage  # the test stage's TV is set to still
     p = browser.new_page(viewport={"width": 1280, "height": 720})

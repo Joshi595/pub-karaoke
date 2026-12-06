@@ -57,6 +57,7 @@ function stopAudio() { sources.forEach(s => { try { s.stop(); } catch (e) {} });
 // t= stops the demo clock at that moment, for tests and screenshots.
 const PARAMS = new URLSearchParams(location.search), DEMO = PARAMS.get("demo"), DEMO_LENGTH = 60;
 const FROZEN = PARAMS.has("t") ? Number(PARAMS.get("t")) || 0 : null;
+const METER = PARAMS.has("meter");  // /tv?demo=<scene>&meter=1: what the scene costs on this PC (the owner's check)
 const songTime = () => DEMO ? FROZEN ?? (performance.now() / 1000) % DEMO_LENGTH : ctx.currentTime - startedAt;
 // Where the singer is in the song as the room hears it: the sound reaches the speakers a little after the audio clock
 // (sound card), while the TV shows a frame a little late (screen delay, set once with the sync test), plus the
@@ -156,8 +157,19 @@ async function setTheme(name, coverUrl, seed) {
     $("bg").replaceChildren();
     document.body.className = t.cls;
     themeMotion = motionNow();
-    theme = t.start($("bg"), { beat, bands, box: lyricBox, time: clock, palette: pal, seed: String(seed), motion: themeMotion, scope: $("singing") });
+    theme = t.start($("bg"), { beat, bands, box: lyricBox, time: clock, palette: pal, seed: String(seed), motion: themeMotion, scope: $("singing"), meter: METER });
   })();
+}
+// For staff health: how fast the backdrop draws ("-" when still: drawn once, no rate to judge) and on which chip.
+const drawReport = () => `${theme?.fps && themeMotion !== "still" ? theme.fps : "-"} ${(theme?.chip || "").replace(/[^ -~]/g, "")}`;
+if (METER) {  // frames a second, the draw size in use, one frame's cost and the chip, twice a second
+  const meter = Object.assign(document.createElement("p"), { id: "meter" });
+  document.body.append(meter);
+  setInterval(() => {
+    if (!theme) return;
+    const cost = theme.ms == null ? "measuring" : `${theme.ms.toFixed(1)} ms a frame${theme.repeat > 1 ? ` (drawn ×${theme.repeat})` : ""}`;
+    meter.textContent = `${theme.fps} fps · size ${(theme.scale || 0).toFixed(2)} · ${cost} · ${theme.chip}`;
+  }, 500);
 }
 // Staff changed the movement: the same backdrop again, moving their way.
 // The words follow it too: tv.css takes the movement out of everything but the backdrop for calm and still.
@@ -491,7 +503,7 @@ async function poll() {
   polling = true;
   const asked = performance.now();
   try {
-  const headers = { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off" };
+  const headers = { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off", "X-Draw": drawReport() };
   if (scene === "singing" && current && startedAt) headers["X-Playhead"] = `${Math.max(0, songTime()).toFixed(1)} ${current.id}`;  // staff see how far the song is
   const response = await fetch("/api/state", { headers, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");

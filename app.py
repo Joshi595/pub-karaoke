@@ -29,6 +29,8 @@ from operations import SONG_FILES, backup, backup_library, completed_song, from_
 NEW_NIGHT_AFTER = 12 * 3600
 UNDO_SECONDS = 60  # staff can take back a remove or a skip for this long
 FAILED_SECONDS = 600  # a song the TV couldn't play is shown to staff, with "Put back", for this long
+# A browser drawing without the graphics chip names a software renderer; "none": no WebGL at all (a still picture).
+SOFTWARE_CHIP = re.compile(r"swiftshader|llvmpipe|softpipe|software|basic render|^none$", re.I)
 SONG_SECONDS = 210  # a song of unknown length, for waits
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 RATE_TABLE = 4096  # addresses and phones the rate limits remember at once
@@ -1034,10 +1036,17 @@ def create_app(root):
     def alerts():
         """What needs staff tonight, as codes the staff page puts in words (holding `lock`)."""
         out, now, st = [], time.time(), storage()
+        draw = player.get("draw")
         if now - player["seen"] >= 15:
             out.append({"kind": "tv_off"})
-        elif player.get("sound") is False:
-            out.append({"kind": "tv_silent"})
+        else:
+            if player.get("sound") is False:
+                out.append({"kind": "tv_silent"})
+            moving = settings.get("display", {}).get("motion", "full") != "still"  # a still picture is drawn once: the chip hardly matters
+            if draw and moving and SOFTWARE_CHIP.search(draw["chip"]):  # the processor draws the backdrop: it stutters, slows the PC
+                out.append({"kind": "tv_no_gpu", "chip": draw["chip"]})
+            elif draw and draw["fps"] is not None and draw["fps"] < 45:
+                out.append({"kind": "tv_slow", "fps": draw["fps"]})
         if worker_status["last_error"]:
             out.append({"kind": "maker_error", "text": worker_status["last_error"][:200]})
         if st["free_gb"] < settings["min_free_gb"]:
@@ -1723,6 +1732,13 @@ def create_app(root):
                 except ValueError:
                     at = None
                 player["playhead"] = (eid[:64], round(at, 1)) if at is not None and eid else None
+                fps, _, chip = request.headers.get("X-Draw", "").partition(" ")  # "frames-a-second chip"; "-": still, no rate
+                try:
+                    fps = number(0, 240)(float(fps))
+                except ValueError:
+                    fps = None
+                if chip:
+                    player["draw"] = {"fps": None if fps is None else round(fps), "chip": "".join(c for c in chip if c.isprintable())[:80]}
         with lock:
             if party.synctest and time.monotonic() > synctest_until[0]:
                 party.synctest = False
@@ -1974,7 +1990,7 @@ def create_app(root):
                        connection={"internet": bool(tunnel[0] or settings["public_url"]), "join_url": join_url(),
                                    "lan_url": f"http://{lan_ip()}:{settings['guest_port']}/"},
                        tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15,
-                           "sound": player.get("sound", True),
+                           "sound": player.get("sound", True), **{k: (player.get("draw") or {}).get(k) for k in ("chip", "fps")},
                            "link": app.config["tv_link"]()},  # None: no laptop at the TV; False: its link stopped
                        backup=maintenance_status,  # guests wait for most songs when nothing is made ahead of them:
                        library={"auto": settings["auto_download"], "limit_reached": storage()["library_gb"] >= settings["library_max_gb"]})

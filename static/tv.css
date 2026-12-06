@@ -28,6 +28,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 body { font-family: var(--body-font); }
 #bg { position: fixed; inset: 0; z-index: 0; }
 #bg canvas { width: 100%; height: 100%; display: block; }
+#meter { position: fixed; left: var(--safe-x); top: var(--safe-y); z-index: 20; margin: 0; padding: .6vh 1vw; border-radius: .6vh;
+  max-width: calc(100vw - 2 * var(--safe-x) - 36vh);  /* clear of the join code */
+  font: 600 var(--tv-floor)/1.3 ui-monospace, Consolas, monospace; background: #000d; color: #fff; }  /* /tv?meter=1, the owner's check */
 .scene { position: fixed; inset: 0; z-index: 1; }
 .scene[hidden] { display: none !important; }  /* beats the per-scene #id display rules */
 .shade { text-shadow: 0 .04em .12em #000c; }

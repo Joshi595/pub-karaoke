@@ -490,10 +490,12 @@ $("undo").addEventListener("focusout", () => { showUndo.h = setTimeout(hideUndo,
 const BAD = new Set(["tv_off", "maker_error", "disk_full", "backup_error", "failed"]);  // the night is going wrong: on error paper
 function renderAlerts() {
   const say = { tv_off: t().tvOff, tv_silent: t().tvSilent, maker_error: t().makerProblem, disk_full: t().storageFull,
-                backup_error: t().backupProblem, auto_off: t().warnAutoOff, library_full: t().warnFull };
+                backup_error: t().backupProblem, auto_off: t().warnAutoOff, library_full: t().warnFull, tv_no_gpu: t().tvNoGpu, tv_slow: t().tvSlow };
   const fix = { tv_off: t().tvOffFix, maker_error: t().makerFix, backup_error: t().backupFix };
   const act = { auto_off: [t().switchOn, () => saveSetting("auto_download", true, true)],
-                library_full: [t().openSongs, () => { location.hash = "songs"; }] };
+                library_full: [t().openSongs, () => { location.hash = "songs"; }],
+                tv_no_gpu: [t().useStill, () => saveSetting("motion", "still")] };
+  act.tv_slow = act.tv_no_gpu;
   if (state.power?.tv) act.tv_off = [t().openTv, () => window.open(state.power.tv, "karaoke-tv")];  // this page is on the PC by the TV
   act.maker_error = act.library_full;
   const list = [...(state.alerts || [])].sort((a, b) => BAD.has(b.kind) - BAD.has(a.kind)), key = JSON.stringify([lang, list, !!state.power?.tv]);  // the worst first
@@ -501,7 +503,8 @@ function renderAlerts() {
   $("alerts").dataset.key = key;
   $("alerts").firstElementChild.replaceChildren(...list.map(a => {
     const failed = a.kind === "failed", li = el("li", `alert ${BAD.has(a.kind) ? "bad" : ""}`);
-    li.append(failed ? t().failedSong(a.name, a.title, /youtube/i.test(a.why || "")) : `${say[a.kind] || a.kind}${a.text ? `: ${a.text}` : ""}`);
+    const words = typeof say[a.kind] === "function" ? say[a.kind](a.fps) : say[a.kind];  // tv_slow says how slow
+    li.append(failed ? t().failedSong(a.name, a.title, /youtube/i.test(a.why || "")) : `${words || a.kind}${a.text ? `: ${a.text}` : ""}`);
     if (fix[a.kind]) li.append(" ", el("span", "fix", fix[a.kind]));
     const [label, onclick] = failed ? [t().putBack, () => admin("restore", { id: a.id })] : act[a.kind] || [];
     if (label) { const b = el("button", "btn", label); b.type = "button"; b.onclick = onclick; li.append(b); }

@@ -6,7 +6,9 @@
 // most and never more than three times a second, dithered so dark gradients don't band on a big TV.
 // ctl: { palette: three CSS rgb() colours, seed, motion: "full" | "calm" | "still", bands() -> { bass, mid, high,
 // kick } (0..1), box() -> the lyric block's DOMRect or null, time() -> seconds, banner: a phone's strip, drawn in its
-// element's shape }; all but palette are optional.
+// element's shape, meter: measure what a frame costs (/tv?meter=1) }; all but palette are optional.
+// The handle tells how it goes: frames drawn, fps (the last second), scale (the draw size in use, 0.5 to 1), chip (the
+// graphics chip's name, "none" without WebGL), and with the meter ms (what one full frame costs) and repeat.
 // One global name: BACKDROP.
 window.BACKDROP = (() => {
   const KICK_LIFT = 0.12, FLASH_GAP = 0.34, QUIET = { bass: 0, mid: 0, high: 0, kick: 0 };
@@ -63,7 +65,7 @@ void main() {
     const [a, b, c] = [0, 1, 2].map(i => `rgba(${numbers(palette[i % palette.length]).join(",")},.4)`);
     el.style.background = `radial-gradient(90% 55% at 25% 0%, ${a}, transparent 70%), radial-gradient(80% 50% at 80% 0%, ${b}, transparent 70%),`
       + ` radial-gradient(120% 45% at 50% 115%, ${c}, transparent 70%), #07080c`;
-    return { frames: 0, stop() { el.style.background = ""; }, pause() {} };
+    return { frames: 0, fps: 0, scale: 0, chip: "none", stop() { el.style.background = ""; }, pause() {} };
   }
 
   function program(gl, source) {
@@ -105,6 +107,11 @@ void main() {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, noise);
     const glowTex = glow && texture(1, gl.CLAMP_TO_EDGE), fbo = glow && gl.createFramebuffer();
     const colours = palette.map(css => numbers(css).map(n => (n / 255) ** 2.2));
+    const named = gl.getExtension("WEBGL_debug_renderer_info");
+    // The meter's frame cost: the chip's own timer where the browser offers it; otherwise the scene is drawn several
+    // times a frame, at full size, more while the rate holds and fewer once it drops: one draw costs a frame's time / repeat.
+    const timer = ctl.meter && gl.getExtension("EXT_disjoint_timer_query");
+    let query = null;
 
     let scale = LITE ? 0.5 : 1, w = 0, h = 0, gw = 0, gh = 0;
     function resize() {  // the screen's own shape, 1920x1080 at most (a phone's strip: its own shape, 640x360 at most), times the scale
@@ -130,7 +137,7 @@ void main() {
     const gaps = [];
     let upAfter = 0;
     function pace(gap, now) {
-      if (LITE || gaps.push(gap) < 30) return;
+      if (LITE || (ctl.meter && !timer) || gaps.push(gap) < 30) return;  // the meter's own test draws at full size
       const median = gaps.sort((x, y) => x - y)[15];
       gaps.length = 0;
       if (median > 21 && scale > 0.5) { scale = Math.max(0.5, scale * 0.85); upAfter = now + 20000; }
@@ -160,19 +167,39 @@ void main() {
         gl.uniform1i(p.at("u_noise"), 0);
         gl.uniform1i(p.at("u_glow"), p === glow ? 0 : 1);  // the glow pass draws into unit 1: never read it there
       };
-      if (glow) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-        gl.viewport(0, 0, gw, gh);
-        set(glow, [gw, gh]);
+      const timed = timer && !query && (query = timer.createQueryEXT());
+      if (timed) timer.beginQueryEXT(timer.TIME_ELAPSED_EXT, query);
+      for (let n = 0; n < handle.repeat; n++) {
+        if (glow) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+          gl.viewport(0, 0, gw, gh);
+          set(glow, [gw, gh]);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, w, h);
+        set(main, [w, h]);
+        gl.uniform4fv(main.at("u_box"), box);
+        gl.uniform1f(main.at("u_lift"), 1 + KICK_LIFT * kick(m.kick, t));
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, w, h);
-      set(main, [w, h]);
-      gl.uniform4fv(main.at("u_box"), box);
-      gl.uniform1f(main.at("u_lift"), 1 + KICK_LIFT * kick(m.kick, t));
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (timed) timer.endQueryEXT(timer.TIME_ELAPSED_EXT);
       handle.frames++;
+    }
+
+    let counted = 0, countFrom = 0;
+    function measure(now) {  // the frames of the last second; with the meter, what one frame costs
+      if (query && timer.getQueryObjectEXT(query, timer.QUERY_RESULT_AVAILABLE_EXT)) {
+        if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) handle.ms = timer.getQueryObjectEXT(query, timer.QUERY_RESULT_EXT) / 1e6;
+        timer.deleteQueryEXT(query); query = null;
+      }
+      counted++;
+      if (now - countFrom < 1000) return;
+      handle.fps = countFrom ? Math.round(counted * 1000 / (now - countFrom)) : 0;
+      counted = 0; countFrom = now;
+      if (!ctl.meter || timer || !handle.fps) return;
+      handle.ms = 1000 / handle.fps / handle.repeat;  // exact once the chip holds the rate back; a ceiling while it keeps up
+      handle.repeat = Math.max(1, handle.repeat + (handle.fps >= 57 ? 1 : handle.fps < 45 ? -1 : 0));
     }
 
     let raf = 0, last = 0, lost = false;
@@ -184,9 +211,12 @@ void main() {
       if (last && motion !== "still") pace(now - last, now);
       last = now;
       draw();
+      measure(now);
     }
     const handle = {
-      frames: 0,
+      frames: 0, fps: 0, ms: null, repeat: 1,
+      get scale() { return scale; },
+      chip: String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "unknown"),
       stop() { cancelAnimationFrame(raf); raf = 0; gl.getExtension("WEBGL_lose_context")?.loseContext(); canvas.remove(); fallback?.stop(); },
       pause(on) { cancelAnimationFrame(raf); raf = on || lost ? 0 : requestAnimationFrame(loop); },
     };

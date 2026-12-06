@@ -1237,6 +1237,28 @@ def test_staff_send_a_missing_singer_to_the_back_of_the_line(client):
     assert client.get("/api/state?device=d2").json["notes"] == []
 
 
+def test_staff_hear_when_the_tv_draws_without_its_graphics_chip_or_too_slowly(client):
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    tv = lambda draw: client.get("/api/state", headers={"X-Player": "tv-1", "X-Draw": draw})
+    kinds = lambda: [a["kind"] for a in client.get("/api/state", headers=staff).json["alerts"] if a["kind"].startswith("tv_")]
+    intel = "ANGLE (Intel, Intel(R) UHD Graphics 750 Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    tv(f"60 {intel}")
+    assert kinds() == []
+    tv(f"- {intel}")                                   # still, or not drawing right now: no rate to judge
+    assert kinds() == []
+    tv(f"31 {intel}")
+    assert [a for a in client.get("/api/state", headers=staff).json["alerts"] if a["kind"] == "tv_slow"] == [{"kind": "tv_slow", "fps": 31}]
+    tv("60 ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)")
+    assert kinds() == ["tv_no_gpu"]                    # drawn by the processor: the chip is off or missing
+    tv("- none")                                       # no WebGL at all: a still picture
+    assert kinds() == ["tv_no_gpu"]
+    client.post("/api/admin/settings", json={"display": {"motion": "still"}}, headers=PIN)
+    assert kinds() == []                               # staff chose a still picture: drawn once, nothing to warn about
+    tv("NaN " + "x" * 500)                             # nonsense is dropped or cut, never trusted
+    health = client.get("/api/admin/health", headers=PIN).json["tv"]
+    assert health["fps"] is None and health["chip"] == "x" * 80
+
+
 def test_staff_rename_and_block_from_the_staff_page(client):
     client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
     anna = client.get("/api/state").json["queue"][0]

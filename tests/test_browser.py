@@ -1396,7 +1396,7 @@ def test_the_desk_shows_a_pause_the_next_singer_and_one_thing_to_press(browser, 
         wait_js(staff, "state.now_playing.phase === 'singing'")
         assert not staff.locator("#pause").evaluate("b => b.classList.contains('main')") and not staff.locator("#defer").evaluate("b => b.classList.contains('main')")  # singing: nothing shouts
         assert staff.locator("#skip").evaluate("b => b.classList.contains('quiet')")    # skipping is never the loudest
-        first, second = staff.evaluate("[...document.querySelectorAll('#queue li')].slice(0, 2).map(li => getComputedStyle(li).backgroundColor)")
+        first, second = staff.evaluate("[...document.querySelectorAll('#queue li')].slice(0, 2).map(li => getComputedStyle(li).boxShadow)")
         assert first != second                                                          # Ben, on deck, stands out
         staff.get_by_role("button", name="Pause").click()
         wait_js(staff, "state.paused === true")
@@ -1593,5 +1593,61 @@ def test_the_desk_says_what_the_room_hears_and_guards_the_line(browser, stage, m
         staff.route("**/api/admin/goodnight", lambda r: r.fulfill(content_type="application/json", body='{"ok": true}'))
         staff.evaluate("document.getElementById('nightCancel').click()")          # Stop: the PC stays on, and staff hear the rest
         staff.get_by_text("Requests are still closed").wait_for()
+        assert not errors
+    finally: staff.close()
+
+
+def test_the_desk_says_why_a_change_failed_and_what_undo_will_do(browser, stage):
+    web, _, public = stage
+    party = web.config["party"]
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    toast = lambda: staff.locator("#toast").inner_text()
+    held = []
+    try:
+        staff.route("**/api/state", lambda r: held.append(r))                   # the list of songs answers before the state
+        staff.goto(public + "/admin?lang=en#songs"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "care !== null && care.songs.rows.length > 0"); staff.wait_for_timeout(300)
+        assert staff.locator("#libraryList button", has_text="Re-time").count() == 0  # no song maker here: not even for a moment
+        staff.unroute("**/api/state")
+        for r in held:
+            try: r.continue_()
+            except Exception: pass                                               # the page gave up on it already
+        wait_js(staff, "state !== null && state.can_make === false")
+        assert staff.locator("#libraryList button", has_text="Re-time").count() == 0
+        assert "quiet" in staff.locator("#wifiOpen").get_attribute("class")      # removing is quieter than saving
+        assert staff.locator(".lang button[lang=de]").get_attribute("aria-label") == "DE Deutsch"
+        assert staff.evaluate("WORDS.for('staff', 'de').playNext") == "Vorziehen"  # not "Als Nächstes", which says who is next
+        staff.goto(public + "/admin?lang=en"); wait_js(staff, "state !== null")
+        staff.route("**/api/admin/showcode", lambda r: r.fulfill(status=400, content_type="application/json", body='{"error": "odd"}'))
+        staff.locator("#showCode").click()
+        wait_js(staff, "document.getElementById('toast').classList.contains('show')")
+        assert "connection" not in toast() and "didn't make that change" in toast()  # a refusal is not a lost connection
+        staff.unroute("**/api/admin/showcode"); staff.route("**/api/admin/showcode", lambda r: r.abort())
+        staff.locator("#showCode").click()
+        wait_js(staff, "document.getElementById('toast').textContent.includes('connection')")
+        staff.unroute("**/api/admin/showcode")
+        for name, device in (("Anna", "d1"), ("Ben", "d2")):
+            web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+        wait_js(staff, "state.queue.length === 2")
+        deck = staff.locator("#queue li").first
+        assert deck.evaluate("li => getComputedStyle(li).backgroundColor") == "rgba(0, 0, 0, 0)"  # a ring, not a tint under the text
+        staff.evaluate("state.queue[1].song.artist = ''; document.getElementById('queue').dataset.key = ''; renderQueue()")
+        assert staff.locator("#queue li .song").nth(1).inner_text() == "Track"   # a wish with no artist: no trailing comma
+        with web.config["lock"]: party.next(); party.save()
+        wait_js(staff, "state.now_playing?.name === 'Anna'")
+        staff.locator("#skip").click(); staff.locator("#askYes").click()
+        staff.locator("#undoBtn").wait_for()
+        assert staff.locator("#undoBtn").inner_text() == "Put back next"          # it does not put her back on stage
+        staff.locator("#addOpen").click(); staff.locator("#addSearch").fill("zzqx nothing like it")
+        staff.locator("#addName").fill("Eve"); staff.locator("#addResults input").first.wait_for()
+        staff.locator("#addGo").click()                                          # nothing matched: said, not "type one"
+        assert staff.locator("#addError").inner_text() == "Nothing matched “zzqx nothing like it”. To ask for it anyway, pick “Ask for” above."
+        staff.keyboard.press("Escape")
+        staff.route("**/api/state", lambda r: r.abort())
+        wait_js(staff, "document.body.classList.contains('offline')")
+        staff.locator("body").click(position={"x": 5, "y": 5}); staff.keyboard.press("n")
+        assert staff.locator("#addDialog").evaluate("d => !d.open")              # a shortcut can't act while the PC is away
+        assert "Can't reach the karaoke PC" in toast()
         assert not errors
     finally: staff.close()

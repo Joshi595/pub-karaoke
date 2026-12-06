@@ -111,7 +111,7 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
   padding: var(--space-sm) 0; border-bottom: 1px solid var(--line); }
 .queue li:last-child { border-bottom: 0; }
 /* on deck: the singer staff send to the mic next */
-.queue li:first-child:not(.empty) { background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: var(--radius-control);
+.queue li:first-child:not(.empty) { box-shadow: inset 0 0 0 2px var(--accent-text); border-radius: var(--radius-control);  /* a ring: no tint under the text */
   padding-inline: var(--space-xs); border-bottom-color: transparent; }
 .queue li:first-child:not(.empty) .name { font-size: var(--text-body-large); }
 .queue .place { color: var(--muted); font-weight: 700; font-size: var(--text-body-large); grid-row: span 2; font-variant-numeric: tabular-nums; }

@@ -5,6 +5,7 @@ let lang = [local("lang"), (navigator.language || "").slice(0, 2)].find(l => l i
 let offlineSince = 0, health = null, pausedAt = 0;  // offlineSince: when the PC last answered, while it doesn't
 let staff = store("staff") || "", state = null, dragging = { help: false, vol: false, delay: false, idle: false };
 const t = () => voiced(WORDS.for("staff", lang), lang);  // the title in tonight's voice, when the theme is everywhere (look.js)
+const songText = s => [s.title, s.artist].filter(Boolean).join(", ");  // a wish has no artist
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 // A live region is read out on every write, the same words or not: write only a change.
@@ -32,7 +33,9 @@ async function admin(path, body, method = "POST", say = null) {
     if (data.saved === false) { toast(t().notSaved); return false; }  // done for tonight, but not written to the PC's disk
     return data;
   } catch (code) {
-    const text = code.error === "locked" ? t().lockedFor(code.retry_after, code.scope) : t()[code] || t().failedAction;
+    const text = code.error === "locked" ? t().lockedFor(code.retry_after, code.scope)
+      : typeof code !== "string" ? t().failedAction  // no answer: the connection
+      : typeof t()[code] === "string" ? t()[code] : t().refused;  // the PC answered no: never blamed on the connection
     if (code !== "pin") say ? say(text, code) : toast(text);
     return false;
   } finally {
@@ -291,7 +294,7 @@ function renderQueue() {
   if ($("queue").dataset.key === key) return;
   $("queue").dataset.key = key;
   $("queue").replaceChildren(...(state.queue.length ? state.queue.map((e, i) => {
-    const li = el("li"), name = el("span", "name", e.name), song = el("span", "song", `${e.song.title}, ${e.song.artist}`);
+    const li = el("li"), name = el("span", "name", e.name), song = el("span", "song", songText(e.song));
     if (e.pinned) name.append(" ", el("span", "pinned", t().pinnedNote));
     song.translate = false;
     const st = el("span", "st", { ready: t().stReady, making: t().stMaking(e.pct || 0), video: t().stVideo }[e.status] || t().stWaiting);
@@ -406,7 +409,8 @@ $("addForm").onsubmit = async ev => {
   const name = $("addName").value.trim(), chosen = $("addResults").querySelector("input:checked");
   sayName("");
   if (!name) { sayName(t().addErr.bad_name); return $("addName").focus(); }
-  if (!chosen) { say(t().pickSong); return $("addSearch").focus(); }
+  const wish = $("addResults").querySelector("input[value^='w:']");  // nothing matched: say so, and how to ask for it anyway
+  if (!chosen) { say(wish ? t().pickWish(wish.value.slice(2)) : t().pickSong); return $("addSearch").focus(); }
   const value = chosen.value.slice(2), body = chosen.value.startsWith("w:") ? { name, wish: value }
     : { name, catalog_id: value, video: addVideo || !!chosen.dataset.video };
   say("");
@@ -439,6 +443,7 @@ document.addEventListener("keydown", e => {
   // Space on a button reached by keyboard presses that button; after a mouse click it pauses, as the list says
   if (!what || (what === "pause" && on?.matches("button, a, input, summary") && focusByKey)) return;
   e.preventDefault();
+  if (offlineSince && what !== "help") return toast(t().offlineSince(clock(offlineSince)));  // the buttons are off: so are their keys
   if (what === "skip" || what === "restart" || what === "defer") { showTab("tonight"); $(what).click(); }
   else if (what === "undo") { if ($("undo").classList.contains("show")) $("undoBtn").click(); }
   else if (what === "pause") { if (!$("pause").disabled) admin("pause", { paused: !state.paused }); }
@@ -455,8 +460,8 @@ addEventListener("keydown", () => { byKey = true; }, true);
 addEventListener("pointerdown", () => { byKey = false; }, true);
 addEventListener("focusin", () => { focusByKey = byKey; }, true);
 const UNDO_MS = 30000;
-function showUndo(text, undo) {
-  $("undoText").textContent = text; $("undoBtn").hidden = false; $("undo").classList.add("show");
+function showUndo(text, undo, label = t().undo) {  // label: what Undo will do, when it is not the exact reverse
+  $("undoText").textContent = text; $("undoBtn").textContent = label; $("undoBtn").hidden = false; $("undo").classList.add("show");
   $("undoBtn").onclick = () => { hideUndo(); undo(); };
   clearTimeout(showUndo.h); showUndo.h = setTimeout(hideUndo, UNDO_MS);
   if (byKey) $("undoBtn").focus();
@@ -569,6 +574,7 @@ async function poll() {
     if (!response.ok) throw new Error("state");
     poll.lastOk = Date.now();
     state = await response.json(); offlineSince = 0; render();
+    if (care && (state.can_make !== false) !== renderCare.maker) renderCare();  // the song maker came or went: Re-time with it
     $("connection").hidden = true; document.body.classList.remove("offline");
     reloadIfUpdated(state.version, !document.activeElement?.matches("input, select") && !document.querySelector("[data-armed]"));
   }
@@ -642,9 +648,9 @@ function careButton(text, onclick, song, label = `${text}: ${song}`) {  // the s
   const b = el("button", "btn", text); b.type = "button"; b.onclick = onclick; b.setAttribute("aria-label", label); return b;
 }
 function renderCare() {
-  if (!care) return;
+  if (!care || !state) return;  // not before the state: it says whether this PC can make songs
   const lib = care.library, raise = lib.suggest_gb > lib.limit_gb ? lib.suggest_gb : 0;
-  const maker = state?.can_make !== false;
+  const maker = renderCare.maker = state.can_make !== false;
   $("makeAhead").hidden = !maker;  // no song maker on this PC: nothing to make ahead, and the page says so once
   $("library").textContent = maker ? `${t().library(lib.ready, lib.top_ready, lib.top)} ${t().libraryDisk(Math.round(lib.library_gb * 10) / 10, lib.limit_gb, Math.round(lib.free_gb))} ${t().libraryAuto(lib.auto, lib.per_hour)}`
     : `${t().library(lib.ready, lib.top_ready, lib.top)} ${t().noMakerHere}`;
@@ -660,11 +666,11 @@ function renderCare() {
   $("ordersTitle").hidden = !care.orders.length;
   setList($("ordersList"), care.orders, care.orders.map(wish => careRow(wish, "", [careButton(t().cancel, () => after(admin("cancel_make", { wish })), wish)])));
   const songs = care.songs;
-  setList($("libraryList"), songs.rows, songs.rows.map(s => {
+  setList($("libraryList"), [songs.rows, maker], songs.rows.map(s => {
     const name = `${s.title}, ${s.artist}`;
     const del = careButton(t().del, () => confirmTap(del, t().delSure, () => after(admin("delete_song", { slug: s.slug }))), name);
     del.classList.add("del");  // quieter than Re-time beside it: it throws away minutes of the PC's work
-    const retime = state?.can_make === false ? [] : [careButton(t().retime, () => after(admin("retime", { slug: s.slug })), name)];  // no song maker: it would never be done
+    const retime = maker ? [careButton(t().retime, () => after(admin("retime", { slug: s.slug })), name)] : [];  // no song maker: it would never be done
     return careRow(name, t().timed(s.aligned), [...retime, del]);
   }), t().noneMatch);
   $("libraryPages").textContent = t().pageOf(songs.page, songs.pages, songs.total);
@@ -754,7 +760,7 @@ $("askYes").onclick = async () => {
   if (!a) return;
   unask();  // first: a second tap must not ask twice (twice "come back later" takes the singer off)
   const done = await admin(a.route, { id: a.id });
-  if (done?.ok && a.route === "skip") showUndo(t().didSkip(name), () => admin("restore", { id: a.id }));  // a skip by mistake goes back
+  if (done?.ok && a.route === "skip") showUndo(t().didSkip(name), () => admin("restore", { id: a.id }), t().putBackNext);  // back as next, not on stage
   if (done?.ok && a.route === "defer") {  // say what happened: two places back, or off the list the second time
     showUndo(done.removed ? t().didDeferOff(name) : t().didDefer(name),
              () => done.removed ? admin("restore", { id: a.id }) : admin("defer", { id: a.id, undo: done.places }));

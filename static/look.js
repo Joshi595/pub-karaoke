@@ -126,7 +126,7 @@ function langButtons(langs, choose) {
   box.hidden = langs.length < 2;
   box.replaceChildren(...langs.map(l => {
     const b = Object.assign(document.createElement("button"), { type: "button", lang: l, title: WORDS.names[l], textContent: l.toUpperCase() });
-    b.dataset.lang = l; b.onclick = () => choose(l);
+    b.dataset.lang = l; b.onclick = () => choose(l); b.setAttribute("aria-label", `${l.toUpperCase()} ${WORDS.names[l]}`);  // "DE Deutsch": the name, after what is seen
     b.setAttribute("aria-pressed", l === document.documentElement.lang);  // the page's language is on from the start
     return b;
   }));

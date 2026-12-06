@@ -53,7 +53,7 @@
   <p class="call" data-say="tvCall">Get to the mic!</p>
   <p class="song" id="upSong"></p>
   <p class="count" id="upCount"></p>
-  <div class="qrcorner"><div class="qr" id="upQr"></div></div>
+  <div class="qrcorner"><div class="qr" id="upQr"></div><p data-say="tvScan" data-join="br">Scan to sing</p></div>
 </section>
 
 <section class="scene" id="singing" hidden>
@@ -65,8 +65,8 @@
     <span class="singer" id="barSinger"></span>
     <div><div class="song"><span id="barSong"></span><span id="barLeft"></span></div><div class="progress"><i id="barProgress"></i></div></div>
     <span class="next" id="barNext"></span>
-    <div class="qr" id="barQr"></div>
   </div>
+  <div class="joincard" id="joinCard"><div class="qr" id="barQr"></div><p class="shade" data-say="tvScan" data-join="br">Scan to sing</p></div>
 </section>
 
 <section class="scene" id="video" hidden></section>
@@ -80,6 +80,14 @@
 <section class="scene shade" id="applause" hidden>
   <p data-say="tvApplause">Applause for</p>
   <p class="who" id="clapWho"></p>
+</section>
+
+<section class="scene" id="interlude" hidden>
+  <div class="interjoin"><div class="qr" id="interQr"></div><p class="shade" data-say="tvScan" data-join="br">Scan to sing</p></div>
+  <div class="inter shade">
+    <h2 data-say="tvNextUp" data-join="br">Next up</h2>
+    <ol id="interNext"></ol>
+  </div>
 </section>
 
 <section class="scene shade" id="oops" hidden>

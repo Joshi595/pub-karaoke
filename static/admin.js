@@ -142,6 +142,7 @@ function render() {
   setText($("eventStatus"), state.event?.open === false ? t().requestClosed : t().requestOpen);
   $("eventToggle").textContent = state.event?.open === false ? t().openRequests : t().closeRequests;
   $("newEvent").disabled = !!np;
+  setText($("showCode"), state.show_code > 0 ? t().showCodeOn(state.show_code) : t().showCode);  // the TV shows it big for 30 s
   setText($("who"), np ? np.name : t().nobody); setText($("miniWho"), $("who").textContent);
   setText($("what"), np ? `${np.title}, ${np.artist}` : t().idle);
   const deck = state.queue[0];  // on a phone the mini bar says who is next as well
@@ -810,6 +811,7 @@ holdRepeat($("later"), () => admin("nudge", { delta: -0.1 }));
 $("asMade").onclick = () => admin("nudge", { reset: true });
 $("syncTest").onclick = () => admin("synctest", { on: !state.synctest });
 $("eventToggle").onclick = () => admin("event", { action: state.event?.open === false ? "open" : "close" });
+$("showCode").onclick = async () => { if (await admin("showcode", {})) poll(); };
 $("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure, async () => {
   await admin("event", { action: "start" }); $("newEvent").textContent = t().newEvent;
 });

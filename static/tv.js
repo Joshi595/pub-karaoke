@@ -169,7 +169,7 @@ function qr(target, text) {
   if (!text) return;
   if (!qrCache[text]) {
     const q = qrcode(0, "M"); q.addData(text); q.make();
-    qrCache[text] = q.createSvgTag({ cellSize: 1, margin: 2, scalable: true });
+    qrCache[text] = q.createSvgTag({ cellSize: 1, margin: 4, scalable: true });  // the four-module quiet zone phones expect
   }
   if (target.dataset.text !== text) { target.innerHTML = qrCache[text]; target.dataset.text = text; }
 }
@@ -244,6 +244,7 @@ function updateLyrics(t) {
   $("title").classList.toggle("gone", !showTitle);
   $("lyrics").style.visibility = showTitle ? "hidden" : "visible";
   const soon = j => lines[j] && lines[j].start - t < 8;  // lines more than 8 s away wait; the gap bar shows instead
+  $("joinCard").classList.toggle("big", showTitle || !soon(i) || state?.show_code > 0);  // nothing to read, or staff asked: a bigger code
   if (look.layout === "scroll") {
     if (i !== shownLine) {
       slots.forEach((p, j) => { p.classList.toggle("now", j === i); p.classList.toggle("past", j < i); });
@@ -410,15 +411,7 @@ function renderLobby() {
   $("wifi").hidden = !w.name;
   if (w.name) { qr($("wifiQr"), wifiCode(w)); $("wifiText").textContent = w.password ? `${w.name}
 ${w.password}` : w.name; }
-  const rows = state.queue.slice(0, filler ? 3 : 5).map(e => {  // music playing: room for its words
-    const li = document.createElement("li"), title = document.createElement("span");
-    title.textContent = ` – ${e.song.title}`;
-    li.append(e.name, title);
-    if (e.status === "making" || e.status === "waiting") {
-      const later = document.createElement("span"); later.className = "later"; later.textContent = " ⏳"; li.append(later);
-    }
-    return li;
-  });
+  const rows = lineup(filler ? 3 : 5);  // music playing: room for its words
   $("lineup").replaceChildren(...rows);
   $("free").hidden = rows.length > 0 || !!state.now_playing || !!filler;  // the music's own line says it
   // nobody's song is ready yet: say so, so the room knows the screen isn't stuck
@@ -429,6 +422,16 @@ ${w.password}` : w.name; }
     $("prepBar").style.width = `${head.status === "making" ? head.pct || 0 : 0}%`;
   }
 }
+// The next names in the line, each with their song (the lobby and the card between two songs)
+const lineup = n => state.queue.slice(0, n).map(e => {
+  const li = document.createElement("li"), title = document.createElement("span");
+  title.textContent = ` – ${e.song.title}`;
+  li.append(e.name, title);
+  if (e.status === "making" || e.status === "waiting") {
+    const later = document.createElement("span"); later.className = "later"; later.textContent = " ⏳"; li.append(later);
+  }
+  return li;
+});
 function renderBar() {
   if (!current) return;
   $("barSinger").textContent = current.name;
@@ -449,6 +452,8 @@ async function poll() {
   const response = await fetch("/api/state", { headers, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");
   state = await response.json(); stateAt = asked;
+  if (state.show_code > shownCode) codeAsked = true;  // staff pressed "Show the join code": the next card between songs is longer
+  shownCode = state.show_code;
   $("connection").hidden = true;
   master.gain.setTargetAtTime(state.volume, ctx.currentTime, 0.05);
   vocGain.gain.setTargetAtTime(state.help_vocals ?? 0.25, ctx.currentTime, 0.05);
@@ -574,8 +579,24 @@ async function performSong(entry) {
   await sleep(4000);
   if (!alive()) return;
   current = null; song = null;
+  await interlude(alive);
+  if (!alive()) return;
   show("lobby");
   next();
+}
+
+// Between two songs, when someone is waiting: the join code at half the screen and who is next (interlude_seconds,
+// 0 = none). After staff pressed "Show the join code": 20 s with a bigger code, whatever the setting.
+let codeAsked = false, shownCode = 0;
+async function interlude(alive) {
+  const asked = codeAsked, seconds = asked ? 20 : state?.interlude_seconds || 0;
+  if (!seconds || !state?.queue.length) return;
+  codeAsked = false;
+  qr($("interQr"), state.join_url);
+  $("interNext").replaceChildren(...lineup(3));
+  $("interlude").classList.toggle("big", asked);
+  show("interlude");
+  for (const end = performance.now() + seconds * 1000; alive() && performance.now() < end;) await sleep(250);
 }
 
 // YouTube's player: loaded only the first time a wish is played, so the TV works without internet otherwise.
@@ -674,7 +695,7 @@ function audioStarted() {
   unlocked = true;
   $("start").hidden = true;
   navigator.wakeLock?.request("screen").catch(() => {});
-  poll();
+  if (!DEMO) poll();  // a demo has no queue to run: its bar and its song are its own
 }
 ctx.addEventListener("statechange", audioStarted);
 
@@ -729,7 +750,9 @@ function startDemo(name) {
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
   show("singing");
   requestAnimationFrame(frame);
-  const follow = async () => { try { state = await (await fetch("/api/state")).json(); applyLook(); followMotion(); } catch (e) {} };  // the staff's settings
+  const follow = async () => {  // the staff's settings, and the join code as during a real song
+    try { state = await (await fetch("/api/state")).json(); applyLook(); followMotion(); qr($("barQr"), state.join_url); } catch (e) {}
+  };
   follow(); setInterval(follow, 2000);
 }
 

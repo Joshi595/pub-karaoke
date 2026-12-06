@@ -1504,3 +1504,52 @@ def test_the_venue_keeps_its_look_around_the_song_and_the_song_has_its_own(brows
         wait_js(tv, venue)                                                          # and back to the venue for the applause
         assert tv.evaluate(accent, "applause") == "#FF5A36" and not errors
     finally: tv.close()
+
+
+def test_the_join_code_is_big_when_nobody_sings_and_staff_can_put_it_up(browser, stage):
+    web, local, _ = stage
+    settings = web.config["settings"]
+    settings["interlude_seconds"] = 2
+    vh = lambda page, sel: page.evaluate(f"Math.round(document.querySelector('{sel}').getBoundingClientRect().width / innerHeight * 100)")
+    song = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    try:
+        song.goto(local + "/tv?demo=cover&t=5")                                   # a line is being sung: the corner card
+        wait_js(song, "document.querySelector('#barQr svg') !== null")
+        size = "q => { const c = qrcode(0, 'M'); c.addData(q.dataset.text); c.make(); return [c.getModuleCount(), q.querySelector('svg').viewBox.baseVal.width]; }"
+        modules, width = song.locator("#barQr").evaluate(size)
+        assert width == modules + 8                                                 # a quiet zone of four modules each side
+        assert "Scan to sing" in song.locator("#joinCard").inner_text()
+        song.wait_for_timeout(600); assert 17 <= vh(song, "#barQr") <= 19
+        assert song.locator("#barNext").inner_text() == "Next: Ben"               # the demo's bar stays the demo's when the sound starts
+        song.goto(local + "/tv?demo=cover&t=18")                                   # the long break: nothing to read, a bigger code
+        wait_js(song, "document.getElementById('joinCard').classList.contains('big')")
+        song.wait_for_timeout(600); assert 29 <= vh(song, "#barQr") <= 31
+    finally: song.close()
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        tv.goto(local + "/tv")
+        assert "Scan to sing" in tv.locator("#upnext .qrcorner").text_content()    # the call-up's code says what it is for
+        wait_js(tv, "scene === 'interlude'", 20000)                                # Anna sang: the card between two songs
+        assert 49 <= vh(tv, "#interQr") <= 51
+        assert tv.locator("#interNext li").all_inner_texts()[:2] == ["Ben – Track", "Cara – Track"]
+        wait_js(tv, "scene === 'singing'", 20000)
+        web.test_client().post("/api/admin/showcode", headers={"X-Pin": "999999"})  # staff: "Show the join code"
+        wait_js(tv, "document.getElementById('joinCard').classList.contains('big')")
+        wait_js(tv, "scene === 'interlude'", 20000)                                # after Ben: a longer card, a bigger code
+        tv.wait_for_timeout(300); assert 59 <= vh(tv, "#interQr") <= 61
+        assert tv.locator("#interNext li").all_inner_texts() == ["Cara – Track"] and not errors
+    finally: tv.close()
+
+
+def test_staff_put_the_join_code_up_on_the_tv_with_one_press(browser, stage):
+    _, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null")
+        staff.get_by_role("button", name="Show the join code").click()            # one press on the desk
+        wait_js(staff, "document.getElementById('showCode').textContent.startsWith('Join code big on the TV')")
+    finally: staff.close()

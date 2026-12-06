@@ -1484,6 +1484,7 @@ def create_app(root):
 
     player = {"id": None, "seen": 0.0, "playhead": None}  # the one TV screen that runs the queue
     synctest_until = [0.0]
+    show_code_until = [0.0]  # staff's "Show the join code": big on the TV until then
     idle = {"song": None}  # the made song the TV plays between singers: id, title, artist, started
     idle_played = {}       # slug -> when it last played between singers
 
@@ -1763,6 +1764,7 @@ def create_app(root):
                            idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
                            night=night_view or None, can_make=party.can_make,
+                           show_code=max(0, math.ceil(show_code_until[0] - time.monotonic())),  # seconds left, a whole number
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if from_laptop(request.remote_addr) else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
@@ -2045,6 +2047,13 @@ def create_app(root):
         np["restarts"] = np.get("restarts", 0) + 1
         party.paused = False  # starting again means playing
         party.save()
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/showcode")
+    @admin
+    def admin_showcode():
+        """The join code big on the TV for 30 s, and a longer card with a bigger code between the next two songs."""
+        show_code_until[0] = time.monotonic() + 30
         return jsonify(ok=True)
 
     @app.post("/api/admin/pause")

@@ -1865,3 +1865,10 @@ def test_nothing_is_re_timed_on_a_pc_with_no_song_maker(client):
     client.application.config["party"].can_make = False
     r = client.post("/api/admin/retime", json={"slug": "a-b"}, headers=PIN)
     assert r.status_code == 400 and r.json["error"] == "no_maker"         # queued, it would never be done
+
+
+def test_staff_can_put_the_join_code_up_big_for_half_a_minute(client):
+    assert client.get("/api/state").json["show_code"] == 0
+    assert client.post("/api/admin/showcode").status_code == 403
+    assert client.post("/api/admin/showcode", headers=PIN).json["ok"]
+    assert 29 <= client.get("/api/state").json["show_code"] <= 30              # seconds left, a whole number

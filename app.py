@@ -786,7 +786,7 @@ def create_app(root):
     def make_estimate():
         """Seconds to make one song: the median of the last ten made here, 6 minutes until three have been."""
         recent = [t["seconds"] for t in make_times[-10:]]
-        return statistics.median(recent) if len(recent) >= 3 else 360
+        return max(60, statistics.median(recent)) if len(recent) >= 3 else 360  # a song found already made takes 0 s
 
     def end_stage():
         """The stage the maker was in is over: add its time (holding `lock`)."""
@@ -1011,7 +1011,7 @@ def create_app(root):
                 return print(f"Re-timed: {job['retime']}" if slug else f"Couldn't re-time {job['retime']}: {why}", flush=True)
             if slug in songs:
                 worker_status.update(last_error="", last_finished=time.time())
-                if not job.get("retime"):
+                if not job.get("retime") and not night:  # night songs use every thread: not a guest's evening wait
                     record_time(elapsed, stages)
                 if night:
                     night["made"] += 1
@@ -1280,7 +1280,7 @@ def create_app(root):
         with lock:
             if not idle_allowed():
                 idle["song"] = None
-            elif change or not idle["song"]:
+            elif change or not idle["song"] or idle["song"]["id"] not in songs:  # deleted since: never handed back
                 now, taken = time.time(), {e["song_id"] for e in party.queue}
                 current = (idle["song"] or {}).get("id")
                 free = [s for s in order if s in songs and s not in taken]
@@ -1668,7 +1668,7 @@ def create_app(root):
         party.event_open = False
         party.save()
         idle["song"] = None
-        night.clear()
+        keep_on()  # started again during the 60 s warning: that shutdown is called off first
         night.update(until=time.time() + b["hours"] * 3600, started=time.time(), made=0)
         note_night()
         if not party.can_make:  # no song maker on this PC: nothing to make

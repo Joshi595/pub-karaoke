@@ -286,7 +286,7 @@ function drawSyncTest() {
 // and out over 1.5 s. It has its own sources and gain, and never touches `busy`, `current` or `run`: the next singer
 // is called exactly as without it.
 let filler = null, fillerFading = null, fillerAsking = false, fillerAskAt = 0, fillerEnded = null, stateAt = 0;
-const wantFiller = () => unlocked && scene === "lobby" && !current && !!state?.idle?.music && !state.synctest;
+const wantFiller = () => CAN_PLAY && unlocked && scene === "lobby" && !current && !!state?.idle?.music && !state.synctest;
 
 function fadeOutFiller(seconds = 1.5) {
   const f = filler;
@@ -312,8 +312,9 @@ async function idleMusic() {
   if (filler && ctx.currentTime > filler.at + 1) filler.gain.gain.setTargetAtTime(state.idle.volume, ctx.currentTime, 0.1);
   if (!wantFiller() || filler || fillerAsking || performance.now() < fillerAskAt) return;
   fillerAsking = true;
+  let pick = null;
   try {
-    const pick = (await post("/api/filler", { ended: fillerEnded })).song;
+    pick = (await post("/api/filler", { ended: fillerEnded })).song;
     fillerEnded = null;
     if (!pick) { fillerAskAt = performance.now() + 5000; return; }
     const bufs = await loadSong(pick.id);
@@ -333,7 +334,10 @@ async function idleMusic() {
     $("nowPlaying").textContent = `♪ ${pick.title} – ${pick.artist}`;
     ["idleNow", "idleNext"].forEach(id => fillLine($(id), null, -1));
     $("singalong").hidden = false; $("free").hidden = true;
-  } catch (e) { fillerAskAt = performance.now() + 5000; }
+  } catch (e) {  // a track that won't load (a damaged file, just deleted): the next one, not this one again
+    if (pick) fillerEnded = pick.id;
+    fillerAskAt = performance.now() + 10000;
+  }
   finally { fillerAsking = false; }
 }
 

@@ -1144,6 +1144,15 @@ def play_fillers(c, count):
     return out
 
 
+def test_a_song_deleted_while_it_plays_between_singers_is_never_handed_back(tmp_path):
+    web = music_venue(tmp_path, n=3)
+    c = web.test_client()
+    first = c.post("/api/filler", json={"ended": None}).json["song"]["id"]
+    assert c.post("/api/admin/delete_song", json={"slug": first}, headers=PIN).json["ok"]
+    again = c.post("/api/filler", json={"ended": None}).json["song"]  # the TV couldn't load it: it asks again
+    assert again and again["id"] != first
+
+
 def test_music_between_singers_plays_made_songs_nobody_has_picked(tmp_path):
     web = music_venue(tmp_path, n=4, explicit=(3,))
     c = web.test_client()
@@ -1377,6 +1386,7 @@ def test_good_night_makes_songs_with_every_thread_then_switches_the_pc_off(tmp_p
     night = c.get("/api/state").json["night"]
     assert night["made"] == 2 and 50 <= night["off_in"] <= 60
     assert f"--threads={os.cpu_count()}" in launched[0]                 # made with every processor thread
+    assert not (tmp_path / "work" / "make-times.json").exists()         # not how long a guest waits in the evening
     web.config["shutdown"]()
     web = app.create_app(tmp_path)                                      # the next evening, after the PC was off
     assert web.test_client().get("/api/admin/health", headers=PIN).json["last_night"]["made"] == 2
@@ -1399,6 +1409,8 @@ def test_good_night_is_for_the_venue_after_the_last_singer(client, monkeypatch):
     assert switched == ["off", "cancel"] and client.get("/api/state").json["night"] is None  # requests open again: PC stays on
     assert night().json["ok"] and client.post("/api/admin/goodnight", json={"action": "cancel"}, headers=PIN).json["ok"]
     assert switched == ["off", "cancel", "off", "cancel"]
+    assert night().json["ok"] and night().json["ok"]  # started again during the warning: the pending shutdown goes first
+    assert switched[-3:] == ["off", "cancel", "off"]
 
 
 def test_good_night_makes_songs_and_leaves_the_pc_on_where_it_cannot_switch_it_off(client, monkeypatch):
@@ -1407,3 +1419,16 @@ def test_good_night_makes_songs_and_leaves_the_pc_on_where_it_cannot_switch_it_o
     assert client.post("/api/admin/goodnight", json={"action": "start", "hours": 4}, headers=PIN).json["ok"]
     s = client.get("/api/state").json
     assert s["night"] is None and s["event"]["open"] is False
+
+
+def test_songs_found_already_made_do_not_make_the_estimate_zero(tmp_path):
+    import app
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / "make-times.json").write_text(json.dumps([{"at": 1, "seconds": 0.0, "stages": {}}] * 3))
+    web = app.create_app(tmp_path)
+    c = web.test_client()
+    r = c.get("/api/admin/songs", headers=PIN)
+    assert r.status_code == 200 and 0 < r.json["library"]["per_hour"] <= 60   # a minute a song at the very least
+    assert c.get("/api/state").json["making_minutes"] >= 1
+    web.config["shutdown"]()

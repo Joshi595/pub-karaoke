@@ -1066,7 +1066,7 @@ def create_app(root):
     def view(e, device=None):
         song, st = info(e), entry_status(e)
         out = {"id": e["id"], "name": e["name"], "song_id": e["song_id"], "pinned": e.get("place") == 0, "status": st,
-               "mine": bool(device) and e["device"] == device,
+               "mine": bool(device) and e["device"] == device, "deferred": bool(e.get("deferred")),  # one "come back later" so far
                "song": {"artist": song.get("artist", ""), "title": song.get("title", "")}}
         if st == "making":
             out["pct"] = progress()
@@ -2008,7 +2008,15 @@ def create_app(root):
     @app.post("/api/admin/defer")
     @admin
     def admin_defer():
-        return jsonify(ok=True, removed=party.defer(body().get("id")))
+        b = body()
+        if isinstance(b.get("undo"), dict):  # Undo of a first "come back later": every place back, no strike
+            party._find(b.get("id")).pop("deferred", None)
+            party.set_places(b["undo"])
+            return jsonify(ok=True)
+        before = party.places()
+        if party.now_playing and party.now_playing["id"] == b.get("id"):
+            before[b["id"]] = 0  # from the stage: Undo makes them next, and the TV calls them again
+        return jsonify(ok=True, removed=party.defer(b.get("id")), places=before)
 
     @app.post("/api/admin/restore")
     @admin

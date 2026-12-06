@@ -358,7 +358,7 @@ def test_staff_run_the_night_from_the_keyboard(browser, stage):
         key("s")                                                          # typing in a field is typing, not a shortcut
         assert staff.locator("#addName").input_value() == "s" and staff.locator("#ask").is_hidden()
         key("Escape"); staff.locator("#addDialog").wait_for(state="hidden")
-        key("?"); staff.get_by_role("dialog", name="Keyboard shortcuts").get_by_text("Pause or carry on").wait_for()
+        key("?"); staff.get_by_role("dialog", name="Keyboard shortcuts").get_by_text("Pause or resume").wait_for()
         key("Escape")
         key("/"); staff.locator("#panel-songs").wait_for()
         assert staff.evaluate("document.activeElement.id") == "libraryFind" and not errors
@@ -1058,7 +1058,7 @@ def test_a_double_tap_or_a_late_tap_on_stage_does_no_harm(browser, stage):
         staff.route("**/api/admin/skip", lambda r: r.fulfill(content_type="application/json", body='{"ok": false}'))
         staff.get_by_role("button", name="Skip").click(); staff.locator("#askYes").click()  # the song had already ended
         staff.wait_for_timeout(500)
-        assert not staff.evaluate("document.getElementById('undo').classList.contains('show')") and not errors  # no Undo for a skip that never happened
+        assert "skipped" not in staff.locator("#undoText").inner_text() and not errors  # no Undo for a skip that never happened
     finally: staff.close()
 
 
@@ -1119,4 +1119,38 @@ def test_the_staff_desk_runs_where_the_browser_has_no_popovers(browser, stage):
         wait_js(staff, "state?.queue?.length === 1")
         staff.wait_for_timeout(2500)                                      # a few polls
         assert "Anna" in staff.locator("#queue").inner_text() and not staff.evaluate("offlineSince") and not errors
+    finally: staff.close()
+
+
+def test_come_back_later_says_what_happened_and_space_pauses_after_a_click(browser, stage):
+    web, _, public = stage
+    tv, head = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=head)
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        tv.post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    tv.post("/api/next", json={}, headers=head)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    names = lambda: [e["name"] for e in web.config["party"].upcoming()]
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state?.now_playing?.name === 'Anna'")
+        assert staff.evaluate("document.activeElement.id") == "stageTitle"     # who is on stage comes first
+        assert staff.get_by_role("button", name="Keys (?)").is_visible()        # the shortcuts are in sight at the laptop
+        staff.get_by_role("button", name="Close requests").click()
+        wait_js(staff, "state.event.open === false")
+        staff.keyboard.press(" ")                                              # after a click Space pauses, as the list says
+        wait_js(staff, "state.paused === true")
+        assert web.config["party"].event_open is False                         # and the clicked button isn't pressed again
+        staff.keyboard.press(" "); wait_js(staff, "state.paused === false")
+        staff.keyboard.press("d")
+        assert staff.locator("#askText").inner_text() == "Anna not here? They go back two places and keep their turn."
+        staff.keyboard.press("Enter")
+        staff.get_by_text("Anna goes back two places.").wait_for()
+        assert names() == ["Ben", "Cara", "Anna"] and staff.evaluate("document.activeElement.id") == "undoBtn"
+        wait_js(staff, "state.queue.some(e => e.name === 'Anna' && e.deferred)")
+        assert "Came back later once" in staff.locator("#queue").inner_text()
+        staff.keyboard.press("u")                                               # U: undo, one key away
+        wait_js(staff, "state.queue[0]?.name === 'Anna' && !state.queue[0].deferred")
+        assert names()[0] == "Anna" and not errors                              # next again, with no strike
     finally: staff.close()

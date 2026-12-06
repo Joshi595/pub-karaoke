@@ -9,6 +9,7 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .btn:hover:not(:disabled), .lang button:hover, .tabs button:hover { filter: brightness(1.15); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+h2[tabindex="-1"]:focus-visible { outline: none; }  /* a heading the page moved to after sign-in: a place, not a control */
 h1 { font: 400 var(--text-title)/1.1 var(--headline-font); margin: 0; }
 h2 { font: 400 var(--text-title)/1.15 var(--display-font); margin: 0 0 var(--space-sm); }
 h3 { font: 700 var(--text-body) var(--body-font); margin: var(--space-md) 0 var(--space-xxs); }
@@ -38,6 +39,10 @@ small { font-size: var(--text-caption); }
 .ask p { margin: 0 0 var(--space-xs); font-weight: 700; }
 .chips li[data-state="bad"] { border-color: var(--danger); }
 .chips li[data-state="bad"]::before { background: var(--danger); }
+.keyhint { min-height: var(--control-min); padding: 0 var(--space-sm); border: 1px solid var(--edge); border-radius: var(--radius-pill); background: none;
+  color: var(--muted); font-size: var(--text-label); font-weight: 700; }
+.queue .mark { grid-column: 2; color: var(--warn); font-size: var(--text-label); font-weight: 700; }
+@media (max-width: 1023px) { .keyhint { display: none; } }  /* a keyboard is at the laptop */
 .lang { display: flex; border: 1px solid var(--edge); border-radius: var(--radius-pill); overflow: hidden; }
 .lang button { background: none; border: 0; padding: var(--space-xs) var(--space-sm); min-height: var(--control-min); color: var(--muted); font-weight: 700; }
 .lang button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

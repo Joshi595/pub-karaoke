@@ -45,7 +45,7 @@ const menuOpen = () => POPOVERS && $("rowMenu").matches(":popover-open");
 // Signed out (tonight's token is gone): the PIN again, then the change staff tried goes through.
 let retry = null;
 function lockUp(tried) {
-  staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = $("tabs").hidden = $("chips").hidden = true;
+  staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = $("tabs").hidden = $("chips").hidden = $("keysHint").hidden = true;
   document.querySelectorAll("dialog[open]").forEach(d => d.close());  // the PIN screen, not a dialog over it
   if (menuOpen()) $("rowMenu").hidePopover();
   if (tried) { retry = tried; $("lockMsg").textContent = t().signedOut; }
@@ -259,7 +259,7 @@ function renderChecklist() {
 // The running order: place, singer, song, its state and the wait; each row's actions in one menu.
 function renderQueue() {
   if (menuOpen()) return;  // not under an open menu; redrawn when it closes
-  const key = JSON.stringify([lang, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs, e.status, e.pct, e.wait])]);
+  const key = JSON.stringify([lang, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs, e.status, e.pct, e.wait, e.deferred])]);
   if ($("queue").dataset.key === key) return;
   $("queue").dataset.key = key;
   $("queue").replaceChildren(...(state.queue.length ? state.queue.map((e, i) => {
@@ -272,6 +272,7 @@ function renderQueue() {
     more.setAttribute("aria-label", t().rowActions(e.name)); more.setAttribute("aria-expanded", "false");
     more.onclick = () => openMenu(e, i, more);
     li.append(el("span", "place", String(i + 1)), name, st, more, song, el("span", "wait", t().waitAbout(e.wait || 0)));
+    if (e.deferred) li.append(el("span", "mark", t().deferredMark));  // the next "come back later" takes them off
     return li;
   }) : [el("li", "empty", t().empty)]));
 }
@@ -374,8 +375,8 @@ $("addForm").onsubmit = async ev => {
 };
 
 // Keyboard, for the laptop by the TV: only while no text field has the focus, and never over a dialog.
-const KEYS = [[" ", "space", "pause"], ["s", "S", "skip"], ["r", "R", "restart"], ["n", "N", "add"], ["/", "/", "find"],
-              ["[", "[", "earlier"], ["]", "]", "later"], ["?", "?", "help"]];
+const KEYS = [[" ", "space", "pause"], ["s", "S", "skip"], ["r", "R", "restart"], ["d", "D", "defer"], ["u", "U", "undo"], ["n", "N", "add"],
+              ["/", "/", "find"], ["[", "[", "earlier"], ["]", "]", "later"], ["?", "?", "help"]];
 function showKeys() {
   $("keysList").replaceChildren(...KEYS.flatMap(([, shown, what]) => [el("dt", null, t().keys[shown] || shown), el("dd", null, t().keys[what])]));
   $("keysDialog").showModal();
@@ -387,9 +388,11 @@ document.addEventListener("keydown", e => {
   const altGr = e.getModifierState?.("AltGraph");  // [ and ] on German, Spanish and French keyboards
   if ((e.ctrlKey || e.altKey) && !altGr || e.metaKey || typing || !staff || $("panel").hidden || document.querySelector("dialog[open]") || menuOpen()) return;
   const what = KEYS.find(([k]) => k === e.key.toLowerCase())?.[2];
-  if (!what || (what === "pause" && on?.matches("button, a, input, summary"))) return;  // Space on a button presses that button
+  // Space on a button reached by keyboard presses that button; after a mouse click it pauses, as the list says
+  if (!what || (what === "pause" && on?.matches("button, a, input, summary") && focusByKey)) return;
   e.preventDefault();
-  if (what === "skip" || what === "restart") { showTab("tonight"); $(what).click(); }
+  if (what === "skip" || what === "restart" || what === "defer") { showTab("tonight"); $(what).click(); }
+  else if (what === "undo") { if ($("undo").classList.contains("show")) $("undoBtn").click(); }
   else if (what === "pause") { if (!$("pause").disabled) admin("pause", { paused: !state.paused }); }
   else if (what === "add") $("addOpen").click();
   else if (what === "find") { showTab("songs"); $("libraryFind").focus(); }
@@ -397,17 +400,28 @@ document.addEventListener("keydown", e => {
   else showKeys();
 });
 
-// Undo: 8 s after a change to the line, held while the pointer or the focus is on it.
+// Undo: 30 s after a change to the line (the PC keeps it 60 s), held while the pointer or the focus is on it. After a
+// change made from the keyboard the focus goes to it, so it is one key away, as U is.
+let byKey = false, focusByKey = false;  // focusByKey: the focus got where it is from the keyboard, not a click
+addEventListener("keydown", () => { byKey = true; }, true);
+addEventListener("pointerdown", () => { byKey = false; }, true);
+addEventListener("focusin", () => { focusByKey = byKey; }, true);
+const UNDO_MS = 30000;
 function showUndo(text, undo) {
   $("undoText").textContent = text; $("undoBtn").hidden = false; $("undo").classList.add("show");
   $("undoBtn").onclick = () => { hideUndo(); undo(); };
-  clearTimeout(showUndo.h); showUndo.h = setTimeout(hideUndo, 8000);
+  clearTimeout(showUndo.h); showUndo.h = setTimeout(hideUndo, UNDO_MS);
+  if (byKey) $("undoBtn").focus();
 }
-function hideUndo() { $("undo").classList.remove("show"); $("undoBtn").hidden = true; $("undoText").textContent = ""; }
+function hideUndo() {
+  const had = $("undo").contains(document.activeElement);
+  $("undo").classList.remove("show"); $("undoBtn").hidden = true; $("undoText").textContent = "";
+  if (had) $("addOpen").focus();  // not lost to the page: back to the running order
+}
 $("undo").addEventListener("pointerenter", () => clearTimeout(showUndo.h));
 $("undo").addEventListener("focusin", () => clearTimeout(showUndo.h));
-$("undo").addEventListener("pointerleave", () => { if (!$("undo").contains(document.activeElement)) showUndo.h = setTimeout(hideUndo, 8000); });
-$("undo").addEventListener("focusout", () => { showUndo.h = setTimeout(hideUndo, 8000); });
+$("undo").addEventListener("pointerleave", () => { if (!$("undo").contains(document.activeElement)) showUndo.h = setTimeout(hideUndo, UNDO_MS); });
+$("undo").addEventListener("focusout", () => { showUndo.h = setTimeout(hideUndo, UNDO_MS); });
 
 // What needs someone tonight, from the server: what is wrong, what to do, and a button when one fixes it.
 function renderAlerts() {
@@ -650,9 +664,10 @@ $("pinForm").addEventListener("submit", async ev => {
   staff = (await r.json()).token; store("staff", staff); unlock();  // tonight's token: the PIN isn't kept on the phone
   $("lockMsg").textContent = $("pinMsg").textContent = "";
   if (retry) { const [path, body, method] = retry; retry = null; return admin(path, body, method); }
-  $("eventTitle").tabIndex = -1; $("eventTitle").focus();
+  $("stageTitle").tabIndex = -1; $("stageTitle").focus({ preventScroll: true }); scrollTo(0, 0);  // who is on stage comes first
 });
-function unlock() { $("lock").hidden = true; $("panel").hidden = $("tabs").hidden = $("chips").hidden = false; showTab(location.hash.slice(1)); poll(); }
+function unlock() { $("lock").hidden = true; $("panel").hidden = $("tabs").hidden = $("chips").hidden = $("keysHint").hidden = false; showTab(location.hash.slice(1)); poll(); }
+$("keysHint").onclick = showKeys;
 // the song is chosen at the first tap: if it changes before the second tap, that tap must not skip the new singer
 // On stage: a question in line before a skip, a start again or a "come back later", about the singer on stage
 // when it was asked. If the song changes meanwhile, the question goes and nothing happens.
@@ -661,7 +676,7 @@ function ask(opener, text, yes, route) {
   const np = state.now_playing;
   if (!np) return;
   asking = { id: np.id, opener, route };
-  $("askText").textContent = text(np.name); $("askYes").textContent = yes;
+  $("askText").textContent = text(np.name, np.deferred); $("askYes").textContent = yes;  // deferred: this is their second time
   $("ask").hidden = false; $("askYes").focus();
 }
 function unask(back) {
@@ -674,6 +689,10 @@ $("askYes").onclick = async () => {
   unask();  // first: a second tap must not ask twice (twice "come back later" takes the singer off)
   const done = await admin(a.route, { id: a.id });
   if (done?.ok && a.route === "skip") showUndo(t().didSkip(name), () => admin("restore", { id: a.id }));  // a skip by mistake goes back
+  if (done?.ok && a.route === "defer") {  // say what happened: two places back, or off the list the second time
+    showUndo(done.removed ? t().didDeferOff(name) : t().didDefer(name),
+             () => done.removed ? admin("restore", { id: a.id }) : admin("defer", { id: a.id, undo: done.places }));
+  }
 };
 $("askNo").onclick = () => unask(true);
 $("ask").onkeydown = e => { if (e.key === "Escape") unask(true); };

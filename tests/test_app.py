@@ -1202,7 +1202,7 @@ def test_staff_send_a_missing_singer_to_the_back_of_the_line(client):
     client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
     anna = client.post("/api/next", json={}).json["entry"]
     assert client.post("/api/admin/defer", json={"id": anna["id"]}).status_code == 403
-    assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json == {"ok": True, "removed": False}
+    assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json["removed"] is False
     assert client.get("/api/state").json["now_playing"] is None
     assert client.post("/api/next", json={}).json["entry"]["id"] == anna["id"]  # nobody else: she's up again
     assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json["removed"] is True
@@ -1846,3 +1846,15 @@ def test_without_a_song_maker_nothing_promises_a_song_will_be_made(client):
     assert client.get("/api/state").json["queue"][0]["status"] == "video"  # it plays as a karaoke video, it's never made
     party.can_make = True
     assert "auto_off" in {a["kind"] for a in client.get("/api/state", headers=staff).json["alerts"]}  # with one: switch it on
+
+
+def test_come_back_later_can_be_undone_and_tells_staff_it_was_the_first_time(client):
+    for i, name in enumerate(("Anna", "Ben", "Cara")):
+        client.post("/api/queue", json={"name": name, "device": f"d{i}", "song_id": "a-b"})
+    anna = client.post("/api/next", json={}).json["entry"]
+    first = client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json
+    st = client.get("/api/state").json
+    assert first["removed"] is False and [e["name"] for e in st["queue"]] == ["Ben", "Cara", "Anna"] and st["queue"][2]["deferred"]
+    client.post("/api/admin/defer", json={"id": anna["id"], "undo": first["places"]}, headers=PIN)
+    st = client.get("/api/state").json
+    assert [e["name"] for e in st["queue"]] == ["Anna", "Ben", "Cara"] and not st["queue"][0]["deferred"]  # next, no strike

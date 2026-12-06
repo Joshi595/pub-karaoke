@@ -654,7 +654,12 @@ function frame() {
   measureBeat(); measureBands();
   if (scene === "singing" && lyrics && look) {
     try { updateLyrics(lyricTime()); } catch (e) { console.error(e); }
-    if (song) $("barProgress").style.width = `${Math.min(100, 100 * songTime() / song.inst.duration)}%`;
+    const length = DEMO ? DEMO_LENGTH : song?.inst.duration;
+    if (length) {  // progress and the time left, written only when the second changes
+      const at = songTime(), left = Math.max(0, Math.ceil(length - at)), said = both("tvLeft", `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`).join(" / ");
+      $("barProgress").style.width = `${Math.min(100, 100 * at / length)}%`;
+      if ($("barLeft").textContent !== said) $("barLeft").textContent = said;
+    }
   }
   if (scene === "synctest") drawSyncTest();
   if (scene === "lobby") try { idleLyrics(); } catch (e) { console.error(e); }

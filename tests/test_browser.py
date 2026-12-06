@@ -1226,3 +1226,59 @@ def test_staff_forms_say_what_they_do_before_they_do_it(browser, stage):
         staff.get_by_text("Saved: the TV's Wi-Fi code and the table cards use it now.").wait_for()
         assert web.config["settings"]["wifi_password"] == "pub-wifi-2026" and not errors
     finally: staff.close()
+
+
+TV_TEXT_CHECK = """() => {  // every text in sight: at least 3.2% of the screen height, inside the 5% margins
+  const W = innerWidth, H = innerHeight, bad = [];
+  const seen = el => { for (let n = el; n; n = n.parentElement) { const s = getComputedStyle(n);
+    if (s.display === "none" || s.visibility === "hidden" || +s.opacity < 0.05) return false; } return true; };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t; (t = walk.nextNode()); ) {
+    if (!t.textContent.trim() || !seen(t.parentElement)) continue;
+    const r = document.createRange(); r.selectNodeContents(t);
+    const box = r.getBoundingClientRect(), what = t.textContent.trim().slice(0, 24);
+    if (!box.width) continue;
+    const vh = parseFloat(getComputedStyle(t.parentElement).fontSize) / H * 100;
+    if (vh < 3.15) bad.push(`${what}: ${vh.toFixed(2)}vh`);
+    if (box.left < 0.05 * W - 1 || box.right > 0.95 * W + 1 || box.top < 0.05 * H - 1 || box.bottom > 0.95 * H + 1)
+      bad.push(`${what}: outside the safe area`);
+  }
+  return bad;
+}"""
+
+
+def test_the_tv_reads_from_the_back_of_the_room(browser, stage):
+    web, local, _ = stage
+    party, settings = web.config["party"], web.config["settings"]
+    settings["wifi_name"], settings["wifi_password"] = "Pub Guests", "sing it loud"
+    with web.config["lock"]: party.paused = True                               # the line-up waits in the lobby
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    sizes = ((1920, 1080), (1366, 768), (1024, 768))
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        tv.goto(local + "/tv")
+        wait_js(tv, "scene === 'lobby' && document.querySelectorAll('#lineup li').length === 3 && !document.getElementById('wifi').hidden")
+        tv.evaluate("document.getElementById('start').hidden = true")           # the click-to-start notice is the PC's, not the room's
+        for w, h in sizes:
+            tv.set_viewport_size({"width": w, "height": h}); tv.wait_for_timeout(150)
+            assert tv.evaluate(TV_TEXT_CHECK) == [], ("lobby", w, h)
+        settings["upnext_seconds"] = 30
+        with web.config["lock"]: party.paused = False
+        wait_js(tv, "scene === 'upnext' && document.getElementById('upCount').textContent !== ''")
+        for w, h in sizes:
+            tv.set_viewport_size({"width": w, "height": h}); tv.wait_for_timeout(150)
+            assert tv.evaluate(TV_TEXT_CHECK) == [], ("call-up", w, h)
+    finally: tv.close()
+    song = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    song.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        song.goto(local + "/tv?demo=cover&t=5")
+        wait_js(song, "scene === 'singing' && document.getElementById('barLeft').textContent !== ''")
+        assert "0:47 left" in song.locator("#barLeft").inner_text()           # the song's time left, beside its progress
+        for w, h in sizes:
+            song.set_viewport_size({"width": w, "height": h}); song.wait_for_timeout(150)
+            assert song.evaluate(TV_TEXT_CHECK) == [], ("singing", w, h)
+        assert not errors
+    finally: song.close()

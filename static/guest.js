@@ -248,6 +248,33 @@ function renderState() {
   renderState.first = first;
   if ($("turn").textContent !== turn) $("turn").textContent = turn;
   if (first === "on" || first === 0) document.title = `🎤 ${turn}`;
+
+  // You're up: the whole phone says so, once a turn, with a tone if the phone lets the page play one.
+  if (np && np.mine && upNow.id !== np.id) {
+    Object.assign(upNow, { id: np.id, left: np.callup_left || 0, at: performance.now() });
+    $("upNowTitle").textContent = t().upNow(np.name);
+    $("upNowSong").textContent = `${np.title}, ${np.artist}`;
+    countUp();
+    if (!$("upNow").open) $("upNow").showModal();
+    $("upNowOk").focus();
+    chime();
+  }
+  if (!(np && np.mine) && $("upNow").open) $("upNow").close();
+}
+const upNow = { id: null, left: 0, at: 0 };
+function countUp() {  // the call-up's seconds, as on the TV; then "Grab the mic"
+  const left = Math.ceil(upNow.left - (performance.now() - upNow.at) / 1000);
+  $("upNowCount").textContent = left > 0 ? t().upNowCount(left) : t().onNow;
+}
+setInterval(() => $("upNow").open && countUp(), 1000);
+$("upNowOk").onclick = () => $("upNow").close();
+function chime() {  // two short notes; a phone that hasn't been tapped yet stays silent, and that is fine
+  try {
+    const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(), now = a.currentTime;
+    o.frequency.setValueAtTime(660, now); o.frequency.setValueAtTime(880, now + 0.18);
+    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.3, now + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+    o.connect(g).connect(a.destination); o.start(); o.stop(now + 0.5); o.onended = () => a.close();
+  } catch {}
 }
 
 let ticketsInSight = true;
@@ -271,6 +298,17 @@ function ticket(e, count, when, on, next = false, compact = false) {
   const song = el("p", "song", e.song.title), by = el("p", "by", e.song.artist);
   song.translate = by.translate = false;
   card.append(song, by, el("p", "when", when));
+  const after = state.queue.indexOf(e);
+  if (!on && !compact && after >= 0 && after < state.queue.length - 1) {  // your top ticket, someone after it: let them go first
+    const go = el("button", "link later", t().letNextFirst);
+    go.type = "button";
+    go.onclick = async () => {
+      go.disabled = true;
+      try { await api("POST", `/api/queue/${encodeURIComponent(e.id)}/later?device=${encodeURIComponent(device)}`); toast(t().laterDone); poll(); }
+      catch (code) { go.disabled = false; toast(errorText(code), true); }
+    };
+    card.append(go);
+  }
   if (!on && (e.status === "making" || e.status === "waiting")) {
     const n = e.make_min || state?.making_minutes || 6;  // measured on this PC
     card.append(el("p", "ready", `${e.status === "making" ? t().makingMin(n) : t().waitingMin(n)} ${t().whenReady}`));

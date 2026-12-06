@@ -176,6 +176,16 @@ class Party:
         self.save()
         return [e]
 
+    def later(self, entry_id, device):
+        """A guest lets the singer after them go first: their song goes one place back, with no strike."""
+        e = self._find(entry_id)
+        if e["device"] != device:
+            raise QueueError("forbidden")
+        order = self.upcoming()
+        if order.index(e) + 1 >= len(order):
+            raise QueueError("last")
+        self.move(entry_id, order.index(e) + 1)
+
     @staticmethod
     def same_phone(a, b):
         return a["device"] == b["device"] or bool(a.get("address")) and a.get("address") == b.get("address")
@@ -1089,8 +1099,9 @@ def create_app(root):
         elapsed = ph[1] if ph and ph[0] == np["id"] else None  # how far the TV is into this song
         phase = ("video" if np.get("video") else "paused" if party.paused
                  else "callup" if elapsed is None and party.now() - np.get("called", 0) < settings["upnext_seconds"] else "singing")
+        left = max(0, round(settings["upnext_seconds"] - (party.now() - np.get("called", 0)))) if phase == "callup" else 0
         return {**info(np), **view(np, device), "yt": np.get("yt", []), "restarts": np.get("restarts", 0),
-                "phase": phase, "elapsed": elapsed}
+                "phase": phase, "elapsed": elapsed, "callup_left": left}  # the singer's phone counts down with the TV
 
     def mark(v):
         """Search results: say which songs can only play as a YouTube video, and which one is being made now."""
@@ -1845,6 +1856,13 @@ def create_app(root):
         if not yt and video_slots.acquire(blocking=False):
             threading.Thread(target=find_videos, args=(text,), daemon=True).start()
         return jsonify(out)
+
+    @app.post("/api/queue/<entry_id>/later")
+    def api_later(entry_id):
+        device = guest_device(required=True) or request.args.get("device")
+        with lock:
+            party.later(entry_id, device)
+        return jsonify(ok=True)
 
     @app.delete("/api/queue/<entry_id>")
     def api_remove(entry_id):

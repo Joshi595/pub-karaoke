@@ -1153,6 +1153,37 @@ def test_tickets_say_truthfully_when_you_are_next_and_your_place_stays_in_sight(
     finally: ctx.close()
 
 
+def test_your_turn_takes_the_whole_phone_and_you_can_let_the_next_singer_go_first(browser, stage):
+    web, _, public = stage
+    web.config["settings"]["upnext_seconds"] = 30                          # a call-up to count down
+    tv, th = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=th)                                      # the TV that runs the queue
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.add_init_script("navigator.vibrate = pattern => { window.buzzed = pattern; return true; }")
+        p.goto(public + "/?lang=en")
+        wait_js(p, "guestToken && state")
+        head = {"X-Guest-Token": p.evaluate("guestToken")}
+        assert ctx.request.post(public + "/api/queue", headers=head, data={"name": "Mia", "catalog_id": "test-track"}).ok
+        tv.post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "test-track"})
+        wait_js(p, "document.querySelector('#ticketList .later')")
+        p.locator("#ticketList .later").click()                            # Mia needs a minute: Ben goes first
+        wait_js(p, "state.queue[0]?.name === 'Ben'")
+        assert not p.locator("#ticketList .later").count()                 # now last: nobody to let go first
+        tv.post("/api/next", json={}, headers=th); tv.post("/api/done", json={"id": web.config["party"].now_playing["id"]}, headers=th)
+        tv.post("/api/next", json={}, headers=th)                         # Mia is called
+        wait_js(p, "document.getElementById('upNow').open")
+        text = p.locator("#upNow").inner_text()
+        assert "Mia" in text and "Track" in text and " s" in text and p.evaluate("window.buzzed")
+        box = p.locator("#upNow").bounding_box()
+        assert box["width"] >= 390 and box["height"] >= 844                 # the whole screen
+        p.locator("#upNowOk").click()
+        assert p.locator("#upNow").is_hidden()
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

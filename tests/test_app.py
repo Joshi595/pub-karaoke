@@ -1288,6 +1288,21 @@ def test_staff_hear_what_needs_them_and_a_failed_song_can_go_back(client):
     assert client.get("/api/state").json["queue"][0]["id"] == anna["id"] and "failed" not in kinds()
 
 
+def test_a_guest_can_let_the_next_singer_go_first_and_hears_how_long_the_call_up_lasts(client):
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"})
+    names = lambda: [e["name"] for e in client.get("/api/state").json["queue"]]
+    anna, _, cara = client.get("/api/state").json["queue"]
+    assert client.post(f"/api/queue/{anna['id']}/later?device=d2").status_code == 403   # only her own song
+    assert client.post(f"/api/queue/{anna['id']}/later?device=d1").json["ok"]
+    assert names() == ["Ben", "Anna", "Cara"]                                            # one place back, no strike
+    assert client.post(f"/api/queue/{cara['id']}/later?device=d3").json["error"] == "last"
+    client.post("/api/admin/settings", json={"upnext_seconds": 30}, headers=PIN)
+    client.post("/api/next", json={})
+    np = client.get("/api/state?device=d2").json["now_playing"]
+    assert np["mine"] and np["phase"] == "callup" and 25 <= np["callup_left"] <= 30      # the phone counts down with the TV
+
+
 def test_everyone_sees_about_how_long_until_their_turn(client):
     for name in ("Anna", "Ben", "Cara"):
         client.post("/api/queue", json={"name": name, "device": "d" + name, "song_id": "a-b"})

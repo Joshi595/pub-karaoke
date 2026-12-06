@@ -36,11 +36,15 @@ class QueueError(Exception):
 
 
 def write_json(path, data, indent=None):
+    return write_text(path, json.dumps(data, ensure_ascii=False, indent=indent))
+
+
+def write_text(path, text):
     """Write via a temp file so a crash never leaves half a file behind."""
     tmp = Path(str(path) + "." + uuid.uuid4().hex + ".tmp")
     try:
         with tmp.open("w", encoding="utf-8") as f:
-            f.write(json.dumps(data, ensure_ascii=False, indent=indent))
+            f.write(text)
             f.flush()
             os.fsync(f.fileno())  # on disk before the swap: a power cut must not leave an empty settings.json
         for attempt in range(5):
@@ -247,12 +251,19 @@ class Party:
             return p
         if now() - state.get("saved_at", 0) > NEW_NIGHT_AFTER:
             return p
+        # A damaged value (a hand edit, a disk error) falls back alone; a damaged queue entry is dropped and everyone
+        # else keeps their place.
+        checks = {"paused": flag, "event_open": flag, "volume": number(0, 1), "help_vocals": number(0, 1), "nudge": number(-5, 5),
+                  "event_date": lambda v: v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None}
         for k in cls.SAVED:
-            setattr(p, k, state.get(k, getattr(p, k)))
-        # a damaged entry (a hand edit, a disk error) is dropped; everyone else keeps their place
+            v = state.get(k, getattr(p, k))
+            if k in checks and checks[k](v) is None and not (k == "help_vocals" and v is None):  # None: the song's own
+                continue
+            setattr(p, k, v)
         p.queue = [e for e in p.queue if cls.sound(e)] if isinstance(p.queue, list) else []
         p.now_playing = p.now_playing if cls.sound(p.now_playing) else None
-        p.turns = p.turns if isinstance(p.turns, dict) else {}
+        turns = p.turns if isinstance(p.turns, dict) else {}
+        p.turns = {k: v for k, v in turns.items() if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v >= 0}
         if "event_date" not in state:
             p.event_date = tonight(datetime.fromtimestamp(state.get("saved_at", now()), ZoneInfo("Europe/Berlin"))).isoformat()
         p.rollover()
@@ -460,14 +471,15 @@ def load_songs(library):
 
 
 def karaoke_videos(text):
-    """YouTube ids of karaoke versions of a song: the TV's fallback while (or if) the maker can't make it."""
+    """YouTube ids of karaoke versions of a song: the TV's fallback while (or if) the maker can't make it.
+    None: YouTube couldn't be asked (no internet, YouTube changed), which is not the same as none found."""
     try:
         import yt_dlp
         with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extract_flat": True, "socket_timeout": 10}) as y:
             found = y.extract_info(f"ytsearch10:{text} karaoke", download=False).get("entries") or []
-    except Exception as e:  # no internet, YouTube changed: the maker may still make the song
+    except Exception as e:  # the maker may still make the song
         print(f"YouTube search failed for {text!r}: {e}", flush=True)
-        return []
+        return None
     return [v["id"] for v in found if v and "karaoke" in (v.get("title") or "").lower() and (v.get("duration") or 0) < 600][:5]
 
 
@@ -691,13 +703,20 @@ def create_app(root):
     def progress():
         return int(making.get("pct", 0))  # actual milestones; GPU-based estimates mislead on a CPU
 
-    measured = [0.0, 0.0, 0.0]  # when, library GB, free GB
+    measured, measuring = [0.0, 0.0, 0.0], threading.Lock()  # when, library GB, free GB
+
+    def measure():
+        with measuring:
+            measured[:] = [time.monotonic(), library_gb(library), shutil.disk_usage(root).free / 1e9]
 
     def storage(fresh=False):
-        """fresh: measure now (the song maker, before it fills the disk further). Picks and the staff page take a
-        measurement up to 15 s old: walking a big library on every pick is slow."""
-        if fresh or not measured[0] or time.monotonic() - measured[0] > 15:
-            measured[:] = [time.monotonic(), library_gb(library), shutil.disk_usage(root).free / 1e9]
+        """fresh: measure now (the song maker, before it fills the disk further; never while holding `lock`). Everyone
+        else gets the last measurement, renewed in the background once it is 15 s old: walking a big library is slow
+        and must not hold up the TV. Only the very first call waits for one."""
+        if fresh or not measured[0]:
+            measure()
+        elif time.monotonic() - measured[0] > 15 and not measuring.locked():
+            threading.Thread(target=measure, daemon=True).start()
         used, free = measured[1], measured[2]
         return {"library_gb": round(used, 2), "free_gb": round(free, 2),
                 "blocked": used >= settings["library_max_gb"] or free < settings["min_free_gb"]}
@@ -779,7 +798,7 @@ def create_app(root):
         """Guests' songs first (in singing order), then songs staff want re-timed, then this pub's favourites."""
         given_up = gave_up()
         e = next_to_make(party, given_up)
-        if storage(fresh=True)["blocked"]:
+        if storage()["blocked"]:  # measured a moment ago, by make_next
             if retimes:  # timing existing files is still useful; do not download another recording
                 slug = retimes.pop(0)
                 return {"wish": f"RETIME {slug}", "catalog": None, "retime": slug}
@@ -825,6 +844,7 @@ def create_app(root):
                 time.sleep(10)
 
     def make_next():
+        storage(fresh=True)  # measured before taking the lock: walking a big library takes a while
         with lock:
             job = next_job()
             if job:
@@ -841,6 +861,11 @@ def create_app(root):
             slug, why = None, f"error {err}"
         wish = job["wish"]
         refresh_library(force=True)
+        for _ in range(5):  # made, but its song.json can't be read yet (the antivirus, a slow disk): look again
+            if not slug or slug in songs or stopping.is_set():
+                break
+            stopping.wait(1)
+            refresh_library(force=True)
         with lock:
             interrupted = making.get("interrupted")
             elapsed = round(time.time() - making.get("started", time.time()), 1)
@@ -854,6 +879,8 @@ def create_app(root):
                 print(f"Prepared in {elapsed}s", flush=True)
                 party.made(wish, slug)
                 return print(f"Ready: {slug}", flush=True)
+            if slug:  # made, but still unreadable: a passing problem, so it gets another try
+                why = f"error: the finished song {slug} could not be read"
             # no lyrics or no recording won't change tonight; a crash or a network blip might: one more try
             lasting = not why.startswith("error") and why != "the song maker stopped"
             failed[wish] = GIVE_UP if lasting else failed.get(wish, 0) + 1
@@ -1003,8 +1030,9 @@ def create_app(root):
             lookup_slots.release()
 
     def lookup_videos(text, refuse=False):
-        """refuse: the pick can only play as a video, so the guest hears now that none was found ("no_video") or that
-        both lookups are busy ("busy", try again), instead of a song that never plays."""
+        """refuse: the pick can only play as a video, so the guest hears now that none was found ("no_video"), that
+        YouTube can't be reached ("offline") or that both lookups are busy ("busy", try again), instead of a song that
+        never plays."""
         try:
             yt = cached_lookup(("video", text), lambda: karaoke_videos(text))
         except QueueError:
@@ -1012,8 +1040,8 @@ def create_app(root):
                 raise
             return []
         if refuse and not yt:
-            raise QueueError("no_video")
-        return yt
+            raise QueueError("no_video" if yt is not None else "offline")
+        return yt or []
 
     def allowed_song(cid=None, slug=None):
         i = catalog.by_id.get(str(cid)) if cid else catalog.by_slug.get(slug)
@@ -1104,13 +1132,21 @@ def create_app(root):
         token = request.headers.get("X-Staff", "")
         return 32 <= len(token) <= 128 and staff_tokens.get(token_digest(token)) == staff_bond()
 
+    def locked(seconds, scope):
+        """scope: "phone" (this one, five wrong PINs), "internet" or "wifi" (everyone that way in; the PC never)."""
+        seconds = max(1, int(seconds + 0.999))
+        r = jsonify(error="locked", retry_after=seconds, scope=scope)
+        r.headers["Retry-After"] = str(seconds)
+        return r, 429
+
     def admin(fn):
         @wraps(fn)
         def wrapped(*a, **kw):
+            pc = not via_internet() and from_laptop(request.remote_addr)  # before the lock: it may look up names
             with lock:  # the counts below are shared by 16 server threads
                 if staff_token_ok():
                     return staff_action(fn, *a, **kw)
-                who, now = client_ip(), time.time()
+                who, now = address_block(client_ip()), time.time()  # an IPv6 phone's whole /64 is one phone
                 for address in [address for address, record in wrong_pins.items() if now - record[2] > 600]:
                     wrong_pins.pop(address, None)
                 fails, until, _ = wrong_pins.get(who, (0, 0, now))
@@ -1118,9 +1154,12 @@ def create_app(root):
                 wifi_fails[:] = [t for t in wifi_fails if now - t < 600]
                 # many addresses guessing at once (one attacker can have thousands): that way in closes for all for a
                 # while, the internet link after 30 wrong PINs in 10 minutes, the Wi-Fi after 60. The PC itself never.
-                pc = not via_internet() and from_laptop(request.remote_addr)
-                if now < until or (via_internet() and len(internet_fails) >= 30) or (not pc and len(wifi_fails) >= 60):
-                    return jsonify(error="locked"), 429
+                if now < until:
+                    return locked(until - now, "phone")
+                if via_internet() and len(internet_fails) >= 30:
+                    return locked(internet_fails[-30] + 600 - now, "internet")
+                if not pc and len(wifi_fails) >= 60:
+                    return locked(wifi_fails[-60] + 600 - now, "wifi")
                 pin = str(settings["pin"]).strip()
                 # an empty PIN would let in anyone who sends none; 1234 won't do on the internet
                 if len(pin) < 4 or (public_request() and pin == DEFAULT_SETTINGS["pin"]):
@@ -1128,7 +1167,7 @@ def create_app(root):
                 if not hmac.compare_digest(request.headers.get("X-Pin", "").encode(), str(settings["pin"]).encode()):
                     fails += 1  # five wrong guesses lock that device out for a minute
                     if who not in wrong_pins and len(wrong_pins) >= 4096:
-                        return jsonify(error="locked"), 429
+                        return locked(60, "phone")
                     wrong_pins[who] = (0, now + 60, now) if fails >= 5 else (fails, 0, now)
                     if via_internet():
                         internet_fails.append(now)
@@ -1145,11 +1184,13 @@ def create_app(root):
             print(f"Staff action from {client_ip()}: {request.path.removeprefix('/api/admin/')}", flush=True)
         return fn(*a, **kw)
 
-    laptop = {"127.0.0.1", "::1"}
+    laptop, looked = {"127.0.0.1", "::1"}, [-1e9]
 
     def from_laptop(addr):
-        """The TV may be opened as localhost or by the address shown under the QR code: both are this laptop."""
-        if addr not in laptop:  # the laptop's address can change (Wi-Fi, DHCP): look again before refusing
+        """The TV may be opened as localhost or by the address shown under the QR code: both are this laptop.
+        Never call it holding `lock`: looking up this PC's own names can take seconds."""
+        if addr not in laptop and time.monotonic() - looked[0] > 60:  # the address can change (Wi-Fi, DHCP): look again,
+            looked[0] = time.monotonic()                               # once a minute at most, not on every phone's guess
             laptop.add(lan_ip())
             try:
                 laptop.update(socket.gethostbyname_ex(socket.gethostname())[2])
@@ -1275,6 +1316,7 @@ def create_app(root):
                 return jsonify(view(party.add(name, device, b.get("song_id"), address=wifi_address()), device))
         clean_name(name)
         refresh_library()
+        full = party.can_make and storage()["blocked"]  # before the lock: the first measurement walks the disk
         with lock:
             row = catalog.get(str(cid))
             if not row or not allowed_song(cid=cid):
@@ -1284,7 +1326,7 @@ def create_app(root):
                 remember_pick(row["id"])
                 return jsonify(view(entry, device))
             text = f"{row['artist']} - {row['title']}"
-            if party.can_make and storage()["blocked"]:
+            if full:
                 raise QueueError("storage_full")
             party.check(name, "", text, device)  # over the limit or already queued: say so before the slow checks
             known = status.get(row["id"]) or ("failed" if text in gave_up() else None)
@@ -1329,8 +1371,9 @@ def create_app(root):
         text = visible(re.sub("[–—]", "-", str(b.get("text", ""))))[:120]  # "ABBA – Waterloo" -> "ABBA - Waterloo"
         if not text or text.startswith("RETIME "):  # that's a command to the song maker, for staff only
             return jsonify(error="empty"), 400
+        full = party.can_make and storage()["blocked"]  # before the lock: the first measurement walks the disk
         with lock:
-            if party.can_make and storage()["blocked"]:
+            if full:
                 raise QueueError("storage_full")
             artist, sep, title = text.partition(" - ")
             if sep:
@@ -1346,9 +1389,9 @@ def create_app(root):
             out = view(entry, device)
             wishes = root / "wishes.txt"  # accepted: the nightly maker run picks it up even if tonight's attempt fails
             known = wishes.read_text(encoding="utf-8").splitlines() if wishes.exists() else []
-            if not hopeless and text.casefold() not in {k.casefold() for k in known} and len(known) < 1000:
-                with wishes.open("a", encoding="utf-8") as f:
-                    f.write(text + "\n")
+            if not hopeless and text.casefold() not in {k.casefold() for k in known}:
+                if not write_text(wishes, "".join(k + "\n" for k in [*known, text][-1000:])):  # full: the oldest goes
+                    print("warning: could not save wishes.txt", flush=True)
         if not hopeless:
             hurry()
         wake.set()
@@ -1468,18 +1511,20 @@ def create_app(root):
         """Staff changes to the playing song are kept in its song.json for next time. A YouTube wish has no song.json."""
         slug = party.now_playing and party.now_playing["song_id"]
         if slug not in songs:
-            return
+            return True
         songs[slug].update(fields)
         f = root / "library" / slug / "song.json"
-        write_json(f, {**json.loads(f.read_text(encoding="utf-8")), **fields}, indent=1)
+        try:
+            return write_json(f, {**json.loads(f.read_text(encoding="utf-8")), **fields}, indent=1)
+        except (OSError, ValueError):
+            return False
 
     @app.post("/api/admin/help_vocals")
     @admin
     def admin_help_vocals():
         party.help_vocals = level()
         party.save()
-        update_playing_song(help_vocals=party.help_vocals)
-        return jsonify(ok=True)
+        return jsonify(ok=True, saved=update_playing_song(help_vocals=party.help_vocals))
 
     @app.post("/api/admin/nudge")
     @admin
@@ -1490,8 +1535,8 @@ def create_app(root):
             raise QueueError("bad_level")
         party.nudge = round(max(-5.0, min(5.0, party.nudge + delta)), 2)
         party.save()
-        update_playing_song(sync={**songs.get(party.now_playing["song_id"], {}).get("sync", {}), "nudge": party.nudge})
-        return jsonify(ok=True, nudge=party.nudge)
+        saved = update_playing_song(sync={**songs.get(party.now_playing["song_id"], {}).get("sync", {}), "nudge": party.nudge})
+        return jsonify(ok=True, nudge=party.nudge, saved=saved)
 
     def song_name(slug):
         s = songs.get(slug, {})
@@ -1507,7 +1552,7 @@ def create_app(root):
         upcoming = [e["wish"] for e in party.upcoming() if e.get("wish") and not party.ready(e) and not e.get("video")]
         return jsonify(making={**making, "pct": progress()} if making else {}, next=upcoming + [f"Re-time: {song_name(s)}" for s in retimes],
                        weak=[{"slug": slug, "name": song_name(slug), "aligned": aligned(songs[slug])} for _, slug in weak],
-                       failed=failed_rows, disk_gb=round(library_gb(library), 1), storage=storage())
+                       failed=failed_rows, disk_gb=round(storage()["library_gb"], 1), storage=storage())
 
     @app.post("/api/admin/retime")
     @admin
@@ -1539,9 +1584,10 @@ def create_app(root):
         slug = body().get("slug")
         if not isinstance(slug, str) or slug not in songs or (party.now_playing and party.now_playing["song_id"] == slug):
             raise QueueError("not_found")
-        shutil.rmtree(library / songs[slug]["id"], ignore_errors=True)  # the folder we loaded, never a path sent to us
+        folder = library / songs[slug]["id"]  # the folder we loaded, never a path sent to us
+        shutil.rmtree(folder, ignore_errors=True)
         refresh_library(force=True)
-        return jsonify(ok=True)
+        return jsonify(ok=True, saved=not folder.exists())  # a file open in another program keeps the song
 
     @app.post("/api/admin/synctest")
     @admin
@@ -1551,8 +1597,11 @@ def create_app(root):
         return jsonify(ok=True)
 
     def save_settings():
-        if not write_json(root / "settings.json", settings, indent=1):
-            print("warning: could not save settings.json; the change holds until the app restarts")
+        """False: the change holds until the app restarts, and the staff page says so."""
+        if write_json(root / "settings.json", settings, indent=1):
+            return True
+        print("warning: could not save settings.json; the change holds until the app restarts")
+        return False
 
     @app.post("/api/admin/settings")
     @admin
@@ -1560,8 +1609,7 @@ def create_app(root):
         settings.update(merge_settings(settings, body()))
         party.songs_per_singer, party.max_wait = settings["songs_per_singer"], settings["max_wait_seconds"]
         wake.set()  # auto-download may have been switched on
-        save_settings()
-        return jsonify(ok=True)
+        return jsonify(ok=True, saved=save_settings())
 
     @app.post("/api/admin/tonight")
     @admin
@@ -1577,12 +1625,11 @@ def create_app(root):
                 raise QueueError("bad_setting")
             rest.insert(0, {"date": day.isoformat(), "look": look, "yearly": False})
         settings["nights"] = rest
-        save_settings()
-        return jsonify(ok=True)
+        return jsonify(ok=True, saved=save_settings())
 
     def set_logos(new):
         settings["logos"] = new
-        save_settings()
+        saved = save_settings()
         keep = {e["file"] for e in new}
         for old in root.glob("logo-*"):  # removed ones, and any left behind
             if old.name not in keep:
@@ -1590,6 +1637,7 @@ def create_app(root):
                     old.unlink()
                 except OSError:  # on Windows, a file still being sent to a phone can't go yet: the next change takes it
                     pass
+        return saved
 
     @app.post("/api/admin/logo")
     @admin
@@ -1608,14 +1656,12 @@ def create_app(root):
             raise QueueError("bad_image")
         name = f"logo-{uuid.uuid4().int}.{kind}"
         (root / name).write_bytes(data)
-        set_logos([*settings["logos"], {"file": name, "look": look}])
-        return jsonify(ok=True)
+        return jsonify(ok=True, saved=set_logos([*settings["logos"], {"file": name, "look": look}]))
 
     @app.delete("/api/admin/logo")
     @admin
     def admin_logo_remove():
-        set_logos([e for e in settings["logos"] if e["file"] != body().get("file")])
-        return jsonify(ok=True)
+        return jsonify(ok=True, saved=set_logos([e for e in settings["logos"] if e["file"] != body().get("file")]))
 
     backup_marker = root / "backups" / "last-success.json"
     maintenance_status = {"last_success": read_json(backup_marker, {}).get("at"), "error": ""}

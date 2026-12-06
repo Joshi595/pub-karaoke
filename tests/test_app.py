@@ -926,3 +926,152 @@ def test_every_look_reads_in_a_dark_room():
         for fg, bg in (("fg", "bg"), ("fg", "surface"), ("muted", "bg"), ("muted", "surface"), ("accent", "bg"),
                        ("on-accent", "accent"), ("on-paper", "paper"), ("danger", "paper")):
             assert ratio(v[fg], v[bg]) >= 4.5, f"{look}: --{fg} on --{bg} is {ratio(v[fg], v[bg]):.2f}:1"
+
+
+# ---------------------------------------------------------------- server fixes (plan R0.3)
+
+def test_wrong_pins_never_look_up_names_while_holding_the_queue(client, monkeypatch):
+    import app
+    lock, looked = client.application.config["lock"], []
+    def lookup(name):
+        looked.append(lock._is_owned())
+        return (name, [], ["192.168.1.5"])
+    monkeypatch.setattr(app.socket, "gethostbyname_ex", lookup)
+    for i in range(5):
+        client.post("/api/admin/check", headers={"X-Pin": "0000"}, environ_base={"REMOTE_ADDR": f"10.0.0.{i}"})
+    assert looked == [False]  # once, not once per guess, and never while the TV and the phones wait for the lock
+
+
+def test_a_lockout_says_how_long_and_who_it_covers(client):
+    phone = {"REMOTE_ADDR": "10.0.0.9"}
+    for _ in range(5):
+        client.post("/api/admin/check", headers={"X-Pin": "0000"}, environ_base=phone)
+    r = client.post("/api/admin/check", headers={"X-Pin": "9999"}, environ_base=phone)
+    assert r.status_code == 429 and r.json["scope"] == "phone" and 55 <= r.json["retry_after"] <= 60
+    assert r.headers["Retry-After"] == str(r.json["retry_after"])
+    for i in range(60):
+        client.post("/api/admin/check", headers={"X-Pin": "0000"}, environ_base={"REMOTE_ADDR": f"10.0.1.{i}"})
+    r = client.post("/api/admin/check", headers={"X-Pin": "9999"}, environ_base={"REMOTE_ADDR": "10.0.0.7"})
+    assert r.status_code == 429 and r.json["scope"] == "wifi" and 590 <= r.json["retry_after"] <= 600
+
+
+def test_wrong_pins_from_one_ipv6_network_count_as_one_phone(client):
+    for i in range(5):
+        client.post("/api/admin/check", headers={"X-Pin": "0000"}, environ_base={"REMOTE_ADDR": f"2001:db8::{i + 1}"})
+    r = client.post("/api/admin/check", headers={"X-Pin": "9999"}, environ_base={"REMOTE_ADDR": "2001:db8::99"})
+    assert r.status_code == 429  # a phone picks a new address from its /64 for every guess
+
+
+def test_a_change_that_could_not_be_written_says_so(client, monkeypatch, tmp_path):
+    import app
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    client.post("/api/next", json={})
+    monkeypatch.setattr(app, "write_json", lambda *a, **kw: False)  # a full disk, a file held by the antivirus
+    assert client.post("/api/admin/settings", json={"upnext_seconds": 20}, headers=PIN).json == {"ok": True, "saved": False}
+    assert client.post("/api/admin/tonight", json={"look": "neon"}, headers=PIN).json["saved"] is False
+    assert client.post("/api/admin/help_vocals", json={"level": 0.5}, headers=PIN).json["saved"] is False
+    assert client.post("/api/admin/nudge", json={"delta": 0.1}, headers=PIN).json["saved"] is False
+    monkeypatch.undo()
+    assert client.post("/api/admin/settings", json={"upnext_seconds": 20}, headers=PIN).json == {"ok": True, "saved": True}
+
+
+def test_a_song_that_could_not_be_deleted_says_so(client, monkeypatch, tmp_path):
+    import app
+    monkeypatch.setattr(app.shutil, "rmtree", lambda *a, **kw: None)  # a file still open in another program
+    assert client.post("/api/admin/delete_song", json={"slug": "a-b"}, headers=PIN).json["saved"] is False
+    assert (tmp_path / "library" / "a-b").exists()
+
+
+def test_damaged_saved_values_fall_back_one_by_one(tmp_path):
+    import time as clock
+    (tmp_path / "state.json").write_text(json.dumps({
+        "queue": [], "turns": {"anna": "x", "ben": 2, "cara": True}, "volume": "loud", "paused": "yes", "help_vocals": 7,
+        "nudge": None, "event_date": 5, "event_open": "no", "saved_at": clock.time()}))
+    p = Party.load(tmp_path / "state.json", {}, 2)
+    assert p.turns == {"ben": 2} and p.volume == 1.0 and p.paused is False and p.help_vocals is None
+    assert p.nudge == 0.0 and p.event_open is True and p.event_date == p.day()
+
+
+def test_staff_put_a_song_first_and_set_the_volume(client):
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    client.post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "a-b"})
+    ben = next(e for e in client.get("/api/state").json["queue"] if e["name"] == "Ben")
+    assert client.post("/api/admin/pin", json={"id": ben["id"]}).status_code == 403
+    assert client.post("/api/admin/pin", json={"id": ben["id"]}, headers=PIN).status_code == 200
+    assert client.get("/api/state").json["queue"][0]["name"] == "Ben"
+    assert client.post("/api/admin/pin", json={"id": "nobody"}, headers=PIN).status_code == 404
+    assert client.post("/api/admin/volume", json={"level": 0.4}, headers=PIN).status_code == 200
+    assert client.get("/api/state").json["volume"] == 0.4
+    assert client.post("/api/admin/volume", json={"level": 7}, headers=PIN).status_code == 200  # held to the range
+    assert client.get("/api/state").json["volume"] == 1.0
+    for bad in ("loud", None, [1]):
+        assert client.post("/api/admin/volume", json={"level": bad}, headers=PIN).json["error"] == "bad_level"
+
+
+def test_wishes_txt_forgets_its_oldest_wish_when_full(client, tmp_path, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: ["v1"])
+    (tmp_path / "wishes.txt").write_text("".join(f"Old - Wish {i}\n" for i in range(1000)), encoding="utf-8")
+    assert client.post("/api/wish", json={"name": "Anna", "device": "d1", "text": "New - Wish"}).status_code == 200
+    lines = (tmp_path / "wishes.txt").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1000 and lines[0] == "Old - Wish 1" and lines[-1] == "New - Wish"
+
+
+def test_a_youtube_outage_is_not_reported_as_no_video(client, monkeypatch):
+    import sys, types
+    import app
+    broken = types.ModuleType("yt_dlp")
+    class Down:
+        def __init__(self, *a, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def extract_info(self, *a, **kw): raise OSError("network is unreachable")
+    broken.YoutubeDL = Down
+    monkeypatch.setitem(sys.modules, "yt_dlp", broken)
+    assert app.karaoke_videos("A - B") is None  # couldn't ask: not the same as "none found"
+    client.application.config["party"].can_make = False  # no song maker here: a wish needs a video
+    r = client.post("/api/wish", json={"name": "Anna", "device": "d1", "text": "X - Y"})
+    assert r.status_code == 503 and r.json["error"] == "offline"
+
+
+def test_the_staff_song_list_uses_the_measured_disk(client, monkeypatch):
+    import app
+    walks = []
+    monkeypatch.setattr(app, "library_gb", lambda library: walks.append(1) or 1.0)
+    for _ in range(3):
+        assert client.get("/api/admin/songs", headers=PIN).json["disk_gb"] == 1.0
+    assert len(walks) == 1
+
+
+def test_a_finished_song_that_cant_be_read_yet_is_looked_at_again(tmp_path, monkeypatch):
+    import subprocess, sys, time as clock
+    import app
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))
+    (tmp_path / "make_songs.py").write_text(FAKE_MAKER)
+    maker = tmp_path / app.MAKER_PY
+    maker.parent.mkdir(parents=True)
+    maker.write_text("")
+    real = subprocess.Popen
+    monkeypatch.setattr(app.subprocess, "Popen", lambda args, **kw: real(
+        [sys.executable, *args[1:]] if str(args[0]) == str(maker) else args, **kw))
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    real_load, hidden = app.load_songs, []
+    def antivirus(library):  # holds the new song.json for a moment, twice
+        songs = real_load(library)
+        if "good-song" in songs and len(hidden) < 2:
+            hidden.append(1); songs.pop("good-song")
+        return songs
+    monkeypatch.setattr(app, "load_songs", antivirus)
+    web = app.create_app(tmp_path)
+    lock, measured = web.config["lock"], []
+    monkeypatch.setattr(app, "library_gb", lambda library: measured.append(lock._is_owned()) or 0.0)
+    c = web.test_client()
+    assert c.post("/api/wish", json={"text": "Good - Song", "name": "Anna", "device": "a"}).status_code == 200
+    deadline = clock.time() + 20
+    status = lambda: [e["status"] for e in c.get("/api/state").json["queue"]]
+    while clock.time() < deadline and status() in (["waiting"], ["making"]):
+        clock.sleep(0.2)
+    assert status() == ["ready"]  # not dropped as a song that couldn't be made
+    assert (tmp_path / "received.txt").read_text().split().count("Good") == 1  # read again, not made again
+    assert measured and not any(measured)  # the song maker measures the disk without holding up the TV
+    web.config["shutdown"]()

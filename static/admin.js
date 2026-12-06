@@ -112,9 +112,14 @@ Object.assign(T.de, { eventTitle: "Heutiger Abend", newEvent: "Neuen Abend start
   tvOn: "Fernseh-Bildschirm verbunden", tvOnLaptop: "TV-Laptop verbunden", tvOff: "Fernseh-Bildschirm nicht verbunden", tvOffLaptop: "TV-Laptop nicht verbunden: ist er an und im Personal-Netz?", tvSince: "zuletzt gesehen" });
 
 const $ = id => document.getElementById(id);
+const minutes = secs => Math.max(1, Math.ceil(secs / 60));
 Object.assign(T.en, { saved: "Saved.", gbFree: (used, free) => `${used} GB used, ${free} GB free`,
+  notSaved: "Changed for tonight, but the PC couldn't save it, so it is lost when the app restarts. Is the disk full?",
+  lockedFor: (secs, scope) => `Too many wrong PINs. Try again in ${minutes(secs)} min.${scope === "phone" ? "" : " The karaoke PC itself can still unlock."}`,
   accentHard: "That colour is hard to see on this look, so the look's own colour stays. Pick a lighter or brighter one." });
 Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB belegt, ${free} GB frei`,
+  notSaved: "Für heute Abend geändert, aber der PC konnte es nicht speichern. Nach einem Neustart ist es weg. Ist die Festplatte voll?",
+  lockedFor: (secs, scope) => `Zu viele falsche PINs. In ${minutes(secs)} Min. nochmal versuchen.${scope === "phone" ? "" : " Am Karaoke-PC selbst geht es weiterhin."}`,
   accentHard: "Diese Farbe ist auf diesem Look schwer zu sehen, daher bleibt die Farbe des Looks. Wähl eine hellere oder kräftigere." });
 
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
@@ -134,11 +139,13 @@ async function admin(path, body, method = "POST") {
   const r = await fetch(`/api/admin/${path}`, { method, headers: { "Content-Type": file ? body.type : "application/json", "X-Staff": staff },
                                                  signal: timeout(15000), body: file ? body : JSON.stringify(body || {}) });
   if (r.status === 403) { lockUp(); throw "pin"; }
-  if (!r.ok) throw (await r.json().catch(() => ({}))).error || "error";
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw data.error === "locked" ? data : data.error || "error";
   poll();
+  if (data.saved === false) { toast(t().notSaved); return false; }  // done for tonight, but not written to the PC's disk
   return true;
   } catch (code) {
-    if (code !== "pin") toast(code === "locked" ? t().locked : t()[code] || t().failedAction);
+    if (code !== "pin") toast(code.error === "locked" ? t().lockedFor(code.retry_after, code.scope) : t()[code] || t().failedAction);
     return false;
   }
 }
@@ -390,7 +397,8 @@ $("pinForm").addEventListener("submit", async ev => {
                                                signal: timeout(15000) }).catch(() => null);
   if (!r) return toast(t().offline);
   $("pin").value = "";
-  if (!r.ok) return toast(r.status === 409 ? t().pinTooEasy : r.status === 429 ? t().locked : t().wrongPin);
+  if (r.status === 429) { const d = await r.json().catch(() => ({})); return toast(t().lockedFor(d.retry_after || 60, d.scope)); }
+  if (!r.ok) return toast(r.status === 409 ? t().pinTooEasy : t().wrongPin);
   staff = (await r.json()).token; store("staff", staff); unlock();  // tonight's token: the PIN isn't kept on the phone
   $("eventTitle").tabIndex = -1; $("eventTitle").focus();
 });

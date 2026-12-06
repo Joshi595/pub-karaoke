@@ -217,7 +217,26 @@ function render() {
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
   $("preview").href = `/tv?${q}`;
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
-  renderAlerts(); renderChips(); renderQueue();
+  renderAlerts(); renderChips(); renderQueue(); renderChecklist();
+}
+
+// Setup's first-night list: each item done or to do, and a way straight to where it's done.
+function renderChecklist() {
+  const c = state.checklist, here = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);  // /print opens on the PC only
+  const key = JSON.stringify([lang, c, here]);
+  if (!c || $("checklist").dataset.key === key) return;
+  $("checklist").dataset.key = key;
+  $("checklist").replaceChildren(...[["name", t().checkName, "venueName"], ["logo", t().checkLogo, "logoFile"], ["wifi", t().checkWifi, "wifiName"],
+                                     ["synctest", t().checkSync, "syncTest"], ["printed", t().checkPrinted, null]].map(([k, label, target]) => {
+    const li = el("li"), tick = el("span", "tick", c[k] ? t().checkDone : t().checkTodo);
+    tick.dataset.done = c[k] ? "1" : "";
+    let go;
+    if (target) { go = el("button", "linkbtn", label); go.type = "button"; go.onclick = () => $(target).focus(); }
+    else if (here) { go = el("a", "linkbtn", label); go.href = "/print"; go.target = "_blank"; go.rel = "noopener"; }
+    else go = el("span", null, t().checkPrintedPc);
+    li.append(tick, go);
+    return li;
+  }));
 }
 
 // The running order: place, singer, song, its state and the wait; each row's actions in one menu.
@@ -513,16 +532,31 @@ function renderCare() {
   ) : [el("li", "empty", t().none)]));
 }
 
+// The PIN: what went wrong is said under the field; a lock-out counts down, and the button waits with it.
+$("showPin").onchange = () => { $("pin").type = $("showPin").checked ? "text" : "password"; };
+function lockedOut(secs, scope) {
+  const until = Date.now() + secs * 1000, button = $("pinForm").querySelector("button");
+  $("pinMsg").textContent = `${t().tooMany}${scope === "phone" ? "" : ` ${t().pcCanUnlock}`}`;
+  clearInterval(lockedOut.h);
+  const tick = () => {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    button.disabled = left > 0;
+    $("pinWait").textContent = left > 0 ? t().tryAgainIn(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`) : "";
+    if (left <= 0) { clearInterval(lockedOut.h); $("pinMsg").textContent = ""; }
+  };
+  tick(); lockedOut.h = setInterval(tick, 1000);
+}
 $("pinForm").addEventListener("submit", async ev => {
   ev.preventDefault();
+  const say = text => { $("pinMsg").textContent = text; $("pin").focus(); };
   const r = await fetch("/api/admin/check", { method: "POST", headers: { "X-Pin": $("pin").value.trim() },
                                                signal: timeout(15000) }).catch(() => null);
-  if (!r) return toast(t().offline);
+  if (!r) return say(t().offline);
   $("pin").value = "";
-  if (r.status === 429) { const d = await r.json().catch(() => ({})); return toast(t().lockedFor(d.retry_after || 60, d.scope)); }
-  if (!r.ok) return toast(r.status === 409 ? t().pinTooEasy : t().wrongPin);
+  if (r.status === 429) { const d = await r.json().catch(() => ({})); return lockedOut(+d.retry_after || 60, d.scope); }
+  if (!r.ok) return say(r.status === 409 ? t().pinTooEasy : t().wrongPin);
   staff = (await r.json()).token; store("staff", staff); unlock();  // tonight's token: the PIN isn't kept on the phone
-  $("lockMsg").textContent = "";
+  $("lockMsg").textContent = $("pinMsg").textContent = "";
   if (retry) { const [path, body, method] = retry; retry = null; return admin(path, body, method); }
   $("eventTitle").tabIndex = -1; $("eventTitle").focus();
 });

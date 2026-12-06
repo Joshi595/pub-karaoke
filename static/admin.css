@@ -52,7 +52,16 @@ small { font-size: var(--text-caption); }
   border-radius: var(--radius-control); border: 2px solid var(--edge); background: var(--surface); }
 .lock input:focus { border-color: var(--accent); }
 .lockmsg { color: var(--fg) !important; font-weight: 700; }
-.lockmsg:empty { display: none; }
+.lockmsg:empty, .pinmsg:empty { display: none; }
+.showpin { margin-top: var(--space-sm); }
+.pinmsg { color: var(--fg) !important; font-weight: 700; margin: var(--space-xs) 0 0; font-variant-numeric: tabular-nums; }
+.checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
+.checklist li { display: flex; align-items: center; gap: var(--space-sm); min-height: var(--control-min); }
+.checklist .tick { flex: none; min-width: 5.5em; padding: var(--space-xxs) var(--space-sm); border-radius: var(--radius-pill); border: 1px solid var(--warn);
+  font-size: var(--text-label); font-weight: 700; text-align: center; }
+.checklist .tick[data-done="1"] { border-color: var(--ok); }
+.linkbtn { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; text-align: start; }
+.checklist li:has(.tick[data-done="1"]) .linkbtn { color: var(--muted); font-weight: 400; }
 .lock .btn { flex: none; padding: 0 var(--space-lg); min-height: var(--control-main); }
 
 /* buttons: pill, ghost by default, the main one filled */

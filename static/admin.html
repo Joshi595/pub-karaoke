@@ -29,9 +29,12 @@
   <p data-t="pinText"></p>
   <p class="lockmsg" id="lockMsg" role="alert"></p>
   <form id="pinForm">
-    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" data-tp="pin">
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" data-tp="pin" aria-describedby="pinMsg pinWait" autofocus>
     <button class="btn main" data-t="unlock"></button>
   </form>
+  <label class="check showpin"><input type="checkbox" id="showPin"><span data-t="showPin"></span></label>
+  <p class="pinmsg" id="pinMsg" role="alert"></p>
+  <p class="pinmsg" id="pinWait"></p>
 </section>
 
 <main id="panel" hidden>
@@ -144,6 +147,11 @@
 
   <!-- Setup: what changes once a month, never above the night's work -->
   <div class="sheet" id="panel-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+    <section class="group" id="firstNight" aria-labelledby="checklistTitle">
+      <h2 id="checklistTitle" data-t="checklistTitle"></h2>
+      <ul class="checklist" id="checklist" aria-labelledby="checklistTitle"></ul>
+    </section>
+
     <section class="group" id="venue" aria-labelledby="venueTitle">
       <h2 id="venueTitle" data-t="venue"></h2>
       <div class="field"><label for="venueName" data-t="venueName"></label><input id="venueName" class="text" maxlength="40" autocomplete="off"></div>

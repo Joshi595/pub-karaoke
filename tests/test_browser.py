@@ -266,6 +266,45 @@ def test_staff_add_a_singer_from_a_song_search_in_a_dialog(browser, stage):
     finally: staff.close()
 
 
+def test_the_pin_screen_says_what_is_wrong_beside_the_field_and_counts_down(browser, stage):
+    _, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en")
+        assert staff.evaluate("document.activeElement.id") == "pin"        # type straight away
+        staff.locator("#pin").fill("12345")
+        staff.get_by_label("Show PIN").check()
+        assert staff.locator("#pin").get_attribute("type") == "text"
+        staff.locator("#pinForm button").click()
+        staff.get_by_text("Wrong PIN.").wait_for()
+        assert staff.evaluate("document.getElementById('pin').getAttribute('aria-describedby')") == "pinMsg pinWait"
+        staff.route("**/api/admin/check", lambda r: r.fulfill(status=429, content_type="application/json",
+                                                               body=json.dumps({"retry_after": 125, "scope": "phone"})))
+        staff.locator("#pin").fill("54321"); staff.keyboard.press("Enter")
+        wait_js(staff, "/Try again in 2:0[45]/.test(document.getElementById('pinWait').textContent)")
+        assert staff.locator("#pinMsg").inner_text() == "Too many wrong PINs."
+        assert staff.locator("#pinForm button").is_disabled()               # nothing to try until the wait is over
+        staff.wait_for_timeout(1300)
+        assert any(f"2:0{n}" in staff.locator("#pinWait").inner_text() for n in (2, 3, 4))
+    finally: staff.close()
+
+
+def test_setup_lists_what_the_first_night_still_needs(browser, stage):
+    web, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en#setup"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        checklist = staff.get_by_role("list", name="First night")
+        checklist.wait_for()
+        assert checklist.locator("li").count() == 5 and "To do" in checklist.locator("li").first.inner_text()
+        staff.get_by_role("button", name="Set the guest Wi-Fi").click()   # straight to the field
+        assert staff.evaluate("document.activeElement.id") == "wifiName"
+        web.config["settings"]["wifi_name"] = "Guests"
+        wait_js(staff, "state.checklist.wifi === true")
+        assert "Done" in staff.locator("#checklist li", has_text="Wi-Fi").inner_text()
+    finally: staff.close()
+
+
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
     for name in ("Prank", "Prank Two", "Prank Three"):

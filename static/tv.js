@@ -21,11 +21,14 @@ const DEFAULT_PALETTE = ["rgb(31,107,74)", "rgb(201,160,69)", "rgb(140,59,42)"];
 // ---------------------------------------------------------------- audio
 
 const ctx = new (window.AudioContext || window.webkitAudioContext)();
-const master = ctx.createGain(), vocGain = ctx.createGain(), analyser = ctx.createAnalyser();
+// stems -> pre -> master (the room's volume) -> speakers. The beat meter listens to `pre`, so turning the volume down
+// does not flatten the backdrops.
+const master = ctx.createGain(), vocGain = ctx.createGain(), pre = ctx.createGain(), analyser = ctx.createAnalyser();
 analyser.fftSize = 1024;
-vocGain.connect(master);
-master.connect(analyser);
-analyser.connect(ctx.destination);
+vocGain.connect(pre);
+pre.connect(master);
+pre.connect(analyser);
+master.connect(ctx.destination);
 let sources = [], startedAt = 0;
 
 async function loadSong(slug) {
@@ -43,7 +46,7 @@ function startSong(bufs, offset = 0) {
   const when = ctx.currentTime + 0.2;
   const inst = ctx.createBufferSource(), voc = ctx.createBufferSource();
   inst.buffer = bufs.inst; voc.buffer = bufs.voc;
-  inst.connect(master); voc.connect(vocGain);
+  inst.connect(pre); voc.connect(vocGain);
   inst.start(when, offset); voc.start(when, offset);  // same `when`: the stems stay sample-locked
   sources = [inst, voc];
   startedAt = when - offset;

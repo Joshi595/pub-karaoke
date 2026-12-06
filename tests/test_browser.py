@@ -1,6 +1,7 @@
 """Real-browser fault tests. Install requirements-test.txt and `playwright install chromium`."""
 import json
 import logging
+import math
 from pathlib import Path
 import shutil
 import threading
@@ -45,9 +46,11 @@ def stage(tmp_path):
     (folder / "lyrics.json").write_text(json.dumps([{"start": 0.2, "end": 1.2, "text": "Test words", "words": [
         {"w": "Test", "t": 0.2, "e": 0.6}, {"w": "words", "t": 0.7, "e": 1.1}]}]))
     # Audio decoding is content-based: synthetic WAV stems exercise the Web Audio lifecycle without shipped music.
+    # A quiet 440 Hz tone, so the beat meter has something to hear.
+    tone = b"".join(int(8000 * math.sin(2 * math.pi * 440 * i / 8000)).to_bytes(2, "little", signed=True) for i in range(12000))
     for name in ("instrumental.m4a", "vocals.m4a"):
         with wave.open(str(folder / name), "wb") as w:
-            w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\0\0" * 12000)
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(tone)
     web = app.create_app(tmp_path); web.static_folder = str(Path("static").resolve())
     local = make_server("127.0.0.1", 0, web, threaded=True)
     public = make_server("127.0.0.1", 0, app.PublicIngress(web), threaded=True)
@@ -208,6 +211,18 @@ def test_skip_during_audio_loading_keeps_next_singer(browser, stage):
         p.goto(local + "/tv")
         wait_js(p, "state?.now_playing?.name === 'Next' || document.querySelector('#clapWho').textContent === 'Next'")
         assert skipped and web.config["party"].turns == {"skipped": 1, "next": 1}
+    finally: p.close()
+
+
+def test_the_backdrops_hear_the_music_at_any_volume(browser, stage):
+    web, local, _ = stage
+    web.test_client().post("/api/admin/volume", json={"level": 0.05}, headers={"X-Pin": "999999"})
+    web.test_client().post("/api/queue", json={"name": "Quiet", "song_id": "test-track"})
+    p = browser.new_page(reduced_motion="reduce")
+    try:
+        p.goto(local + "/tv")
+        wait_js(p, "scene === 'singing' && state.volume === 0.05")
+        wait_js(p, "level > 0.3", timeout=3000)  # the room's volume must not flatten the backdrops' beat
     finally: p.close()
 
 

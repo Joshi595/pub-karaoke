@@ -55,7 +55,7 @@ function startSong(bufs, offset = 0) {
 function stopAudio() { sources.forEach(s => { try { s.stop(); } catch (e) {} }); sources = []; }
 // /tv?demo=<theme>[&layout=..&highlight=..&size=..&t=<seconds>]: preview a look with fake lyrics, no audio.
 // t= stops the demo clock at that moment, for tests and screenshots.
-const PARAMS = new URLSearchParams(location.search), DEMO = PARAMS.get("demo"), DEMO_LENGTH = 52;
+const PARAMS = new URLSearchParams(location.search), DEMO = PARAMS.get("demo"), DEMO_LENGTH = 60;
 const FROZEN = PARAMS.has("t") ? Number(PARAMS.get("t")) || 0 : null;
 const songTime = () => DEMO ? FROZEN ?? (performance.now() / 1000) % DEMO_LENGTH : ctx.currentTime - startedAt;
 // Where the singer is in the song as the room hears it: the sound reaches the speakers a little after the audio clock
@@ -264,6 +264,8 @@ function updateLyrics(t) {
     });
     if (ball) moveBall(slots[i % 2], line, t);
   }
+  const length = DEMO ? DEMO_LENGTH : song?.inst.duration || 0, last = lines[lines.length - 1];
+  $("outro").hidden = !(last && t > last.end + 0.5 && length - last.end >= 8);  // a long play-out: the room claps the singer
   if (!line) { $("dots").replaceChildren(); $("gap").hidden = true; return; }
   const prevEnd = i > 0 ? lines[i - 1].end : 0, wait = line.start - t, gapLen = line.start - prevEnd;
   const dots = look.dots && gapLen > 3 && wait > 0 && wait <= 3 ? Math.ceil(wait) : 0;
@@ -271,6 +273,8 @@ function updateLyrics(t) {
   const inGap = gapLen > 5 && wait > 3 && !showTitle;
   $("gap").hidden = !inGap;
   if (inGap) $("gapBar").style.width = `${Math.min(100, 100 * (t - prevEnd) / (gapLen - 3))}%`;
+  const left = inGap && gapLen >= 10 ? String(Math.ceil(wait)) : "";  // a long break: the seconds until the words come back
+  if ($("gapLeft").textContent !== left) $("gapLeft").textContent = left;
 }
 
 // The ball lands on each word as it's sung, in an arc from the word before.
@@ -399,8 +403,17 @@ function idleLyrics() {
 let state = null, scene = "lobby", current = null, song = null, run = 0, busy = false, unlocked = false, polling = false;
 function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden = s.id !== name); scene = name; }
 
+// Words with more than one blank, in the venue's languages, a line each (speak() takes one).
+function sayAll(node, key, ...args) {
+  const said = both(key, ...args);
+  if (node.textContent !== said.join("")) node.replaceChildren(...said.flatMap((s, i) => i ? [document.createElement("br"), s] : [s]));
+}
 function renderLobby() {
   $("pub").textContent = state.pub_name;
+  const closed = state.event?.open === false;  // requests closed: no code; once the line is empty, the night's end
+  document.documentElement.classList.toggle("closed", closed);
+  $("lobby").classList.toggle("ended", closed && !state.queue.length && !state.now_playing);
+  $("free").dataset.say = !closed ? "tvFree" : state.event.sung > 0 ? "tvBye" : "tvClosed";
   applyVenueLook({ ...state.look, logo: logoNow() });
   useVoice(state); speak();  // tonight's words, when staff want the theme everywhere
   if (lookShown() !== lobbyLook) cycleLobbyTheme();  // staff changed the look, or a special night began
@@ -440,6 +453,11 @@ function renderBar() {
   $("barNext").textContent = nxt ? `${both("tvBar").join(" / ")}: ${nxt.name}` : "";
   qr($("barQr"), state.join_url);
   qr($("upQr"), state.join_url);
+  $("vidSinger").textContent = current.name; $("vidSong").textContent = $("barSong").textContent; $("vidNext").textContent = $("barNext").textContent;
+  const nu = state.next_up;  // who follows: the first song that is ready
+  $("upThen").hidden = !nu;
+  if (nu) { sayAll($("upThen"), "tvThen", nu.name); sayAll($("clapNext"), "tvNextWith", nu.name, nu.song.title); } else $("clapNext").replaceChildren();
+  $("upPaused").hidden = !state.paused;
 }
 
 async function poll() {
@@ -454,7 +472,7 @@ async function poll() {
   state = await response.json(); stateAt = asked;
   if (state.show_code > shownCode) codeAsked = true;  // staff pressed "Show the join code": the next card between songs is longer
   shownCode = state.show_code;
-  $("connection").hidden = true;
+  $("connection").hidden = $("reconnecting").hidden = true; poll.fails = 0;
   master.gain.setTargetAtTime(state.volume, ctx.currentTime, 0.05);
   vocGain.gain.setTargetAtTime(state.help_vocals ?? 0.25, ctx.currentTime, 0.05);
   if (unlocked) {
@@ -477,7 +495,10 @@ async function poll() {
   if (!state.synctest && scene === "synctest") stopSyncTest();
   if (scene === "lobby" && !busy && unlocked && (state.queue.length || state.now_playing)) next();
   idleMusic();
-  } catch (e) { $("connection").hidden = false; }
+  } catch (e) {  // a song goes on from what it has: a note; the lobby would show a dead code: say so on the whole screen
+    if (++poll.fails >= 2 && ["lobby", "interlude", "applause"].includes(scene)) $("reconnecting").hidden = false;
+    $("connection").hidden = !$("reconnecting").hidden;  // said once, not twice
+  }
   finally { polling = false; }
 }
 
@@ -537,6 +558,7 @@ async function performSong(entry) {
   fadeOutFiller();
   $("upWho").textContent = entry.name;
   $("upSong").textContent = [entry.title, entry.artist].filter(Boolean).join(" – ");
+  $("upCount").style.setProperty("--f", 1);  // a full ring, before the scene shows
   renderBar();
   show("upnext");
   let loadError = "", offline = false;
@@ -547,8 +569,9 @@ async function performSong(entry) {
     offline = ["TypeError", "AbortError", "TimeoutError"].includes(e.name) || e.message === "Song loading timed out";
     return null;
   }) : null;
-  for (let s = state ? state.upnext_seconds : 15; s > 0; s--) {
-    $("upCount").textContent = s;
+  const total = state ? state.upnext_seconds : 15;
+  for (let s = total; s > 0; s--) {
+    $("upCount").textContent = s; $("upCount").style.setProperty("--f", (s - 1) / total);  // the ring empties over this second
     await sleep(1000);
     while (alive() && state && state.paused) await sleep(300);
     if (!alive()) return;
@@ -574,6 +597,7 @@ async function performSong(entry) {
   await finish(entry, alive);
   if (!alive()) return;
   $("clapWho").textContent = entry.name;
+  renderBar();  // who is next, from the newest state
   show("applause");
   cycleLobbyTheme();  // the venue's backdrop is back for the applause
   await sleep(4000);
@@ -590,7 +614,7 @@ async function performSong(entry) {
 let codeAsked = false, shownCode = 0;
 async function interlude(alive) {
   const asked = codeAsked, seconds = asked ? 20 : state?.interlude_seconds || 0;
-  if (!seconds || !state?.queue.length) return;
+  if (!seconds || !state?.queue.length || state.event?.open === false) return;  // requests closed: no code to show
   codeAsked = false;
   qr($("interQr"), state.join_url);
   $("interNext").replaceChildren(...lineup(3));
@@ -611,7 +635,7 @@ const loadYt = () => ytApi ||= timed(new Promise((ok, fail) => {
 function stopVideo(why) {
   clearInterval(videoWatch); videoWatch = null;
   if (player) { player.destroy(); player = null; }
-  $("video").replaceChildren();
+  $("ytHolder").replaceChildren();
   if (videoEnded) { videoEnded(why); videoEnded = null; }
 }
 // Plays the first video that works (some don't allow playing outside YouTube). Resolves "" when one ends, else the error.
@@ -620,7 +644,7 @@ async function playVideo(ids) {
   for (const id of ids) {
     try { await loadYt(); } catch (e) { return String(e); }
     show("video");
-    $("video").replaceChildren(document.createElement("div"));
+    $("ytHolder").replaceChildren(document.createElement("div"));
     videoPaused = false;
     error = await new Promise(done => {
       videoEnded = done;
@@ -630,7 +654,7 @@ async function playVideo(ids) {
         if (state?.paused || now > lastTime + 0.01) { advanced = Date.now(); lastTime = now; }
         if (Date.now() - advanced > 30000) stopVideo("YouTube playback stalled");
       }, 1000);
-      player = new YT.Player($("video").firstChild, { videoId: id, playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, origin: location.origin }, events: {
+      player = new YT.Player($("ytHolder").firstChild, { videoId: id, playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, origin: location.origin }, events: {
         onReady: e => { e.target.setVolume(Math.round((state ? state.volume : 1) * 100)); e.target.playVideo(); },
         onStateChange: e => { if (e.data === YT.PlayerState.ENDED) stopVideo(""); },
         onError: e => stopVideo(`YouTube error ${e.data} on video ${id}`),
@@ -649,6 +673,7 @@ async function sing(entry, bufs, alive) {
   if (!alive()) return;
   song = bufs; lyrics = bufs.lyrics; look = null; applyLook();
   $("tTitle").textContent = entry.title; $("tArtist").textContent = entry.artist; $("tSinger").textContent = entry.name;
+  sayAll($("outro"), "tvGiveItUp", entry.name);
   titleUntil = Math.max(0, Math.min(5, (lyrics[0] ? lyrics[0].start : 5) - 0.5));
   $("title").classList.remove("gone");
   show("singing");
@@ -746,7 +771,7 @@ function startDemo(name) {
             line(42.4, hook), line(45.6, "And round we go again", { again: 1.6 })];
   current = { name: "Anna", artist: "Demo Artist", title: `Theme: ${name}` };
   $("barSinger").textContent = "Anna"; $("barSong").textContent = `Demo Artist – Theme: ${name}`; $("barNext").textContent = `${both("tvBar").join(" / ")}: Ben`;
-  titleUntil = 0;
+  titleUntil = 0; $("reconnecting").hidden = true; sayAll($("outro"), "tvGiveItUp", "Anna");
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
   show("singing");
   requestAnimationFrame(frame);

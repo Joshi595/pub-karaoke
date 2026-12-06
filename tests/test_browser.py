@@ -1283,7 +1283,7 @@ def test_the_tv_reads_from_the_back_of_the_room(browser, stage):
     try:
         song.goto(local + "/tv?demo=cover&t=5")
         wait_js(song, "scene === 'singing' && document.getElementById('barLeft').textContent !== ''")
-        assert "0:47 left" in song.locator("#barLeft").inner_text()           # the song's time left, beside its progress
+        assert "0:55 left" in song.locator("#barLeft").inner_text()           # the song's time left, beside its progress
         for w, h in sizes:
             song.set_viewport_size({"width": w, "height": h}); song.wait_for_timeout(150)
             assert song.evaluate(TV_TEXT_CHECK) == [], ("singing", w, h)
@@ -1651,3 +1651,44 @@ def test_the_desk_says_why_a_change_failed_and_what_undo_will_do(browser, stage)
         assert "Can't reach the karaoke PC" in toast()
         assert not errors
     finally: staff.close()
+
+
+def test_the_tv_says_what_happens_around_the_song(browser, stage):
+    web, local, _ = stage
+    party, settings = web.config["party"], web.config["settings"]
+    settings.update(upnext_seconds=4, interlude_seconds=0)
+    for name, device in (("Anna", "d1"), ("Ben", "d2")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    has = lambda sel, words: f"document.querySelector('{sel}').textContent.includes('{words}')"
+    try:
+        tv.goto(local + "/tv")
+        wait_js(tv, f"scene === 'upnext' && {has('#upThen', 'then: Ben')}")       # at the call-up, who follows
+        assert "conic-gradient" in tv.locator("#upCount").evaluate("c => getComputedStyle(c).backgroundImage")  # a ring that empties
+        with web.config["lock"]: party.paused = True
+        wait_js(tv, "!document.getElementById('upPaused').hidden")                 # staff paused: the room sees why it waits
+        assert "Paused" in tv.locator("#upPaused").inner_text() and tv.locator("#vidSinger").text_content() == "Anna"
+        with web.config["lock"]: party.paused = False
+        wait_js(tv, f"scene === 'applause' && {has('#clapNext', 'Next: Ben with Track')}", 30000)
+        wait_js(tv, "scene === 'lobby' && state.queue.length === 0 && !state.now_playing && state.event.sung === 2", 30000)
+        with web.config["lock"]: party.event_open = False; party.save()
+        wait_js(tv, "document.documentElement.classList.contains('closed')")
+        assert "Good night, and thank you for singing!" in tv.locator("#free").inner_text()  # the night is over: a thank-you
+        assert tv.locator("#lobby .join").is_hidden() and tv.locator("#lobby .lastsongs").is_hidden()  # no code, no "last songs" left
+        tv.route("**/api/state", lambda r: r.abort())
+        wait_js(tv, "!document.getElementById('reconnecting').hidden")            # the PC is away: never a blank lobby
+        tv.unroute("**/api/state")
+        wait_js(tv, "document.getElementById('reconnecting').hidden")
+        assert not errors
+    finally: tv.close()
+    song = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    try:
+        song.goto(local + "/tv?demo=cover&t=20")                                  # a long break: when the words come back
+        wait_js(song, "document.getElementById('gapLeft').textContent === '8'")
+        assert song.locator("#reconnecting").is_hidden()
+        song.goto(local + "/tv?demo=cover&t=56")                                  # the song plays out: the room claps
+        wait_js(song, "!document.getElementById('outro').hidden")
+        assert "Give it up for Anna!" in song.locator("#outro").inner_text()
+        assert song.evaluate("document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#outro') !== null")  # not under the scrim
+    finally: song.close()

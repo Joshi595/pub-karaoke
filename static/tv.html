@@ -33,6 +33,7 @@
     </div>
   </div>
   <div class="lineup shade">
+    <p class="lastsongs" data-say="tvLastSongs" data-join="br">Last songs of the night</p>
     <h2 data-say="tvNextUp" data-join="br">Next up</h2>
     <ol id="lineup"></ol>
     <div class="prep" id="prep" hidden><p id="prepText"></p><div class="bar"><i id="prepBar"></i></div></div>
@@ -52,13 +53,16 @@
   <p class="who" id="upWho"></p>
   <p class="call" data-say="tvCall">Get to the mic!</p>
   <p class="song" id="upSong"></p>
+  <p class="paused" id="upPaused" data-say="tvPaused" hidden>Paused</p>
   <p class="count" id="upCount"></p>
+  <p class="then" id="upThen" hidden></p>
   <div class="qrcorner"><div class="qr" id="upQr"></div><p data-say="tvScan" data-join="br">Scan to sing</p></div>
 </section>
 
 <section class="scene" id="singing" hidden>
   <div id="title" class="shade"><p class="t" id="tTitle"></p><p class="a" id="tArtist"></p><p class="s" id="tSinger"></p></div>
-  <div id="gap" class="shade" hidden>♪<div class="bar"><i id="gapBar"></i></div></div>
+  <div id="gap" class="shade" hidden>♪ <span id="gapLeft"></span><div class="bar"><i id="gapBar"></i></div></div>
+  <p id="outro" class="shade" hidden></p>
   <div id="lyrics"><div id="dots"></div><div id="lines"></div><span id="ball" hidden></span></div>
   <div class="bottom shade">
     <img class="logo" alt="">
@@ -66,10 +70,14 @@
     <div><div class="song"><span id="barSong"></span><span id="barLeft"></span></div><div class="progress"><i id="barProgress"></i></div></div>
     <span class="next" id="barNext"></span>
   </div>
-  <div class="joincard" id="joinCard"><div class="qr" id="barQr"></div><p class="shade" data-say="tvScan" data-join="br">Scan to sing</p></div>
+  <div class="joincard" id="joinCard"><div class="qr" id="barQr"></div><p class="shade" data-say="tvScan" data-join="br">Scan to sing</p>
+    <p class="shade lastsongs" data-say="tvLastSongs" data-join="br">Last songs of the night</p></div>
 </section>
 
-<section class="scene" id="video" hidden></section>
+<section class="scene" id="video" hidden>
+  <div id="ytHolder"></div>
+  <div class="videobar shade"><span class="singer" id="vidSinger"></span><span class="song" id="vidSong"></span><span class="next" id="vidNext"></span></div>
+</section>
 
 <section class="scene shade" id="synctest" hidden>
   <div id="flash"></div>
@@ -80,6 +88,7 @@
 <section class="scene shade" id="applause" hidden>
   <p data-say="tvApplause">Applause for</p>
   <p class="who" id="clapWho"></p>
+  <p class="then" id="clapNext"></p>
 </section>
 
 <section class="scene" id="interlude" hidden>
@@ -103,6 +112,7 @@
   <p class="off" id="nightOff" data-say="tvOff" data-join="br" hidden></p>
 </div>
 <div id="connection" role="status" data-say="tvLost" hidden>Connection lost, retrying</div>
+<div id="reconnecting" data-say="tvRecovering" data-join="br">Reconnecting… Your place in the queue is safe.</div>
 
 <div id="start" data-say="tvStart" data-join="br" hidden>Click or press any key to start the karaoke screen</div>
 <script src="/static/tv.js"></script>

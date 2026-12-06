@@ -1478,3 +1478,29 @@ def test_staff_errors_sit_by_their_cause_and_good_night_waits_for_an_empty_line(
         staff.wait_for_timeout(500)
         assert staff.get_by_role("button", name="Re-time").count() == 0 and not errors
     finally: staff.close()
+
+
+def test_the_venue_keeps_its_look_around_the_song_and_the_song_has_its_own(browser, stage):
+    web, local, _ = stage
+    settings = web.config["settings"]
+    settings.update(look="stage", accent="#FF5A36", upnext_seconds=2, display={"theme": "neon80s", "motion": "still"})  # staff chose one song theme
+    tv = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    venue = "LOOK_THEMES.stage.includes(themeName)"
+    accent = "id => getComputedStyle(document.getElementById(id)).getPropertyValue('--accent').trim()"
+    font = "sel => getComputedStyle(document.querySelector(sel)).fontFamily"
+    try:
+        tv.goto(local + "/tv")
+        wait_js(tv, f"scene === 'lobby' && state !== null && {venue}")             # the lobby: one of the venue look's backdrops
+        assert tv.evaluate(accent, "lobby") == "#FF5A36"
+        web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+        wait_js(tv, "scene === 'upnext'")
+        assert tv.evaluate(venue) and tv.evaluate(accent, "upnext") == "#FF5A36"   # the call-up is the venue's too
+        wait_js(tv, "scene === 'singing' && themeName === 'neon80s'")
+        assert tv.evaluate(accent, "singing") == "#3FF0FF"                          # the song scene in its theme's colours
+        assert "Orbitron" in tv.evaluate(font, "#title .t")
+        assert tv.evaluate(accent, "lobby") == "#FF5A36" and "Orbitron" not in tv.evaluate(font, "#lobby h1")
+        wait_js(tv, "scene === 'applause'")
+        wait_js(tv, venue)                                                          # and back to the venue for the applause
+        assert tv.evaluate(accent, "applause") == "#FF5A36" and not errors
+    finally: tv.close()

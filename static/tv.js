@@ -152,11 +152,11 @@ async function setTheme(name, coverUrl, seed) {
   themeName = name;
   (restartTheme = () => {
     if (theme) theme.stop();
-    document.body.removeAttribute("style");
+    $("singing").removeAttribute("style");  // a theme's colours and fonts are the song scene's; around it, the venue's
     $("bg").replaceChildren();
     document.body.className = t.cls;
     themeMotion = motionNow();
-    theme = t.start($("bg"), { beat, bands, box: lyricBox, time: clock, palette: pal, seed: String(seed), motion: themeMotion });
+    theme = t.start($("bg"), { beat, bands, box: lyricBox, time: clock, palette: pal, seed: String(seed), motion: themeMotion, scope: $("singing") });
   })();
 }
 // Staff changed the movement: the same backdrop again, moving their way.
@@ -402,7 +402,7 @@ function renderLobby() {
   $("pub").textContent = state.pub_name;
   applyVenueLook({ ...state.look, logo: logoNow() });
   useVoice(state); speak();  // tonight's words, when staff want the theme everywhere
-  if (`${lookShown()} ${state.display.theme}` !== lobbyLook) cycleLobbyTheme();  // staff changed it, or a special night began
+  if (lookShown() !== lobbyLook) cycleLobbyTheme();  // staff changed the look, or a special night began
   document.title = state.pub_name;
   qr($("joinQr"), state.join_url);
   $("joinUrl").textContent = state.join_url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -530,10 +530,6 @@ async function performSong(entry) {
   const alive = () => my === run;
   current = { ...entry, since: performance.now() };
   fadeOutFiller();
-  const cover = entry.song_id && `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`;
-  const forced = state?.display?.theme;  // staff can set one theme for the whole night
-  const scenes = nightScenes();
-  setTheme(forced && forced !== "auto" && forced !== "venue" ? forced : scenes ? another(scenes, themeName) : entry.theme || "cover", cover, entry.song_id);
   $("upWho").textContent = entry.name;
   $("upSong").textContent = [entry.title, entry.artist].filter(Boolean).join(" – ");
   renderBar();
@@ -574,6 +570,7 @@ async function performSong(entry) {
   if (!alive()) return;
   $("clapWho").textContent = entry.name;
   show("applause");
+  cycleLobbyTheme();  // the venue's backdrop is back for the applause
   await sleep(4000);
   if (!alive()) return;
   current = null; song = null;
@@ -624,6 +621,11 @@ async function playVideo(ids) {
 }
 
 async function sing(entry, bufs, alive) {
+  // the song's own theme starts with the song: the call-up before it and the applause after it are the venue's
+  const forced = state?.display?.theme, scenes = nightScenes();  // staff can set one theme for the whole night
+  await setTheme(forced && forced !== "auto" && forced !== "venue" ? forced : scenes ? another(scenes, themeName) : entry.theme || "cover",
+                 `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`, entry.song_id);
+  if (!alive()) return;
   song = bufs; lyrics = bufs.lyrics; look = null; applyLook();
   $("tTitle").textContent = entry.title; $("tArtist").textContent = entry.artist; $("tSinger").textContent = entry.name;
   titleUntil = Math.max(0, Math.min(5, (lyrics[0] ? lyrics[0].start : 5) - 0.5));
@@ -636,17 +638,13 @@ async function sing(entry, bufs, alive) {
 
 // ---------------------------------------------------------------- main loop
 
+// Around the song (lobby, call-up, applause, good night) the venue's own look: one of its backdrops, another each minute.
 let lobbyTheme = 0, lobbyLook;
 function cycleLobbyTheme() {
-  if (scene !== "lobby") return;
-  lobbyLook = `${lookShown()} ${state?.display?.theme}`;
-  const scenes = nightScenes();
-  if (scenes) {  // one theme all night: its scenes take turns
-    const next = another(scenes, themeName);
-    return next === themeName || setTheme(next, null, `lobby-${lobbyTheme++}`);
-  }
-  const names = Object.keys(THEMES).filter(n => !THEMES[n].look || THEMES[n].look === lookShown());  // Irish only in the pub look
-  setTheme(names[lobbyTheme++ % names.length], null, `lobby-${lobbyTheme}`);
+  if (scene === "singing" || scene === "video") return;  // the song's own theme, until the applause
+  lobbyLook = lookShown();
+  const next = another(LOOK_THEMES[lobbyLook] || LOOK_THEMES.stage, themeName);
+  return next === themeName || setTheme(next, null, `lobby-${lobbyTheme++}`);
 }
 
 function frame() {
@@ -740,7 +738,7 @@ function startDemo(name) {
   if (DEMO) return startDemo(DEMO);
   show("lobby");
   cycleLobbyTheme();
-  setInterval(cycleLobbyTheme, 30000);
+  setInterval(cycleLobbyTheme, 60000);
   unlock();
   requestAnimationFrame(frame);
   await poll();

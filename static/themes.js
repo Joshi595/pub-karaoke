@@ -20,13 +20,14 @@ function vivid(palette, lightness = 64) {
 }
 
 // Runs a p5 sketch in instance mode on a small canvas; CSS scales it to the screen, which softens it for free.
-// ctl.banner: a strip on a phone (look.js), slower, and leaving the page's own colours alone.
+// ctl.banner: a strip on a phone (look.js), slower. ctl.scope (the TV): the element that takes the theme's colours and
+// fonts, the song scene only; without it (phones) the page's own colours stay.
 // ctl.motion (the TV): the staff's full, calm (no beat) or still; without it (phones) the device's reduce-motion setting.
 function sketchTheme(cls, width, height, build, colours) {
   return {
     cls,
     start(el, ctl) {
-      if (colours && !ctl.banner) Object.entries(colours(ctl)).forEach(([k, v]) => document.body.style.setProperty(k, v));
+      if (colours && ctl.scope) Object.entries(colours(ctl)).forEach(([k, v]) => ctl.scope.style.setProperty(k, v));
       const reduced = matchMedia("(prefers-reduced-motion: reduce)");
       const still = () => (ctl.motion ? ctl.motion === "still" : reduced.matches) || new URLSearchParams(location.search).has("lite");  // /tv?lite=1: a slow laptop draws one frame
       const inst = new p5(p => {
@@ -95,7 +96,7 @@ vec3 scene(vec2 uv) {
   return col * (1.0 - 0.5 * dot(v, v));
 }`,
     start(el, ctl) {
-      if (!ctl.banner) Object.entries({ "--sung": vivid(ctl.palette), "--accent": vivid(ctl.palette, 70) }).forEach(([k, v]) => document.body.style.setProperty(k, v));
+      if (ctl.scope) Object.entries({ "--sung": vivid(ctl.palette), "--accent": vivid(ctl.palette, 70) }).forEach(([k, v]) => ctl.scope.style.setProperty(k, v));
       return BACKDROP.start(el, ctl, THEMES.cover);
     },
   };

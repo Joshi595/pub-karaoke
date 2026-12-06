@@ -217,18 +217,29 @@ function renderState() {
   $("meText").textContent = name ? t().singingAs(name) : "";
   $("eventClosed").hidden = state.event?.open !== false;
 
-  const key = JSON.stringify([lang, t().next, np && np.mine && np.id, state.queue.map((e, i) => e.mine && [e.id, i, e.status, e.pct, e.make_min, e.song.title])]);
+  // "You're next" only when it's true: the next song that can play is this one (state.next_up skips songs not made yet).
+  const isNext = e => state.next_up?.id === e.id;
+  const key = JSON.stringify([lang, t().next, np && np.mine && np.id, state.next_up?.id,
+    state.queue.map((e, i) => e.mine && [e.id, i, e.status, e.pct, e.make_min, e.wait, e.song.title])]);
   if (key !== renderState.tickets && !$("ticketList").querySelector("[data-armed]")) {
     renderState.tickets = key;
     const tickets = [];
     if (np && np.mine) tickets.push(ticket(np, t().now, t().onNow, true));
     state.queue.forEach((e, i) => {
       if (!e.mine) return;
-      tickets.push(ticket(e, String(i + 1), i === 0 ? t().next : t().before(i), false));
+      const unmade = e.status === "making" || e.status === "waiting";
+      const when = isNext(e) ? t().next : i === 0 && unmade ? t().nextOnceReady : `${t().before(i)} · ${t().aboutMin(e.wait ?? 0)}`;
+      tickets.push(ticket(e, String(i + 1), when, false, isNext(e), tickets.length > 0));
     });
     $("tickets").hidden = !tickets.length;
     $("ticketList").replaceChildren(...tickets);
   }
+  // the pill by the search box: your place, once the tickets are out of sight
+  const at = state.queue.findIndex(e => e.mine), mine = state.queue[at];
+  const pill = np && np.mine ? [t().onNow, true] : mine ? [isNext(mine) ? t().next : t().pill(at + 1, mine.wait ?? 0), isNext(mine)] : null;
+  $("placePill").textContent = pill ? pill[0] : "";
+  $("placePill").classList.toggle("next", !!pill?.[1]);
+  $("placePill").hidden = !pill || ticketsInSight;
 
   // The one thing a guest waits for, said once when it changes (screen readers), with a buzz and in the tab's title.
   const first = np && np.mine ? "on" : state.queue.findIndex(e => e.mine);
@@ -239,8 +250,10 @@ function renderState() {
   if (first === "on" || first === 0) document.title = `🎤 ${turn}`;
 }
 
-function ticket(e, count, when, on) {
-  const card = el("article", "ticket" + (on ? " on" : ""));
+let ticketsInSight = true;
+new IntersectionObserver(([seen]) => { ticketsInSight = seen.isIntersecting; renderState(); }).observe($("tickets"));
+function ticket(e, count, when, on, next = false, compact = false) {
+  const card = el("article", "ticket" + (on ? " on" : "") + (next ? " next" : "") + (compact ? " compact" : ""));
   const c = el("div", "count", count);
   if (!on) c.append(el("small", null, t().place));
   card.append(c);

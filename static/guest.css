@@ -59,7 +59,17 @@ header .banner.live .logo { margin: 0; }
 .ticket .bar i { display: block; height: 100%; background: currentColor; }
 .ticket .singReady { color: inherit; padding: 0; font-weight: 700; text-align: left; }  /* on the paper, not in the accent */
 .ticket .remove { position: absolute; right: 10px; top: 8px; background: none; border: 0; color: var(--danger); font-weight: 700; min-height: 44px; padding: 0 8px; }
-.ticket.on { background: var(--accent); color: var(--on-accent); }
+.ticket.on, .ticket.next { background: var(--accent); color: var(--on-accent); }  /* on stage, or truly next: in the accent */
+.ticket.next .remove { color: inherit; }
+/* the first ticket in full, the rest smaller: the one that matters first stands out */
+.ticket.compact { min-height: 0; padding-top: 10px; padding-bottom: 10px; }
+.ticket.compact .count { font-size: 1.6rem; }
+.ticket.compact .song { font-size: 1.05rem; }
+.ticket.compact .by { display: none; }
+/* your place, beside the search box once your tickets have scrolled away; a tap goes back to them */
+.pill { display: inline-block; margin: var(--space-xs) 0 0; padding: var(--space-xxs) var(--space-sm); border-radius: var(--radius-pill);
+  background: var(--paper); color: var(--on-paper); font-weight: 700; font-size: var(--text-label); text-decoration: none; min-height: 32px; }
+.pill.next { background: var(--accent); color: var(--on-accent); }
 .ticket .remove + .song { padding-right: 84px; }
 
 .search { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: var(--space-md) 0 var(--space-xs); }

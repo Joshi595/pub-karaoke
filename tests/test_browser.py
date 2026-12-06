@@ -1117,6 +1117,42 @@ def test_a_pick_opens_a_sheet_that_says_adding_until_the_answer_and_never_adds_t
     finally: ctx.close()
 
 
+def test_tickets_say_truthfully_when_you_are_next_and_your_place_stays_in_sight(browser, stage, monkeypatch):
+    web, _, public = stage
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    web.config["party"].can_make = True                                   # a wish waits to be made
+    tv = web.test_client()
+    tv.post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "test-track"})
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        wait_js(p, "guestToken && state")
+        head = {"X-Guest-Token": p.evaluate("guestToken")}
+        assert ctx.request.post(public + "/api/queue", headers=head, data={"name": "Mia", "catalog_id": "test-track"}).ok
+        assert ctx.request.post(public + "/api/wish", headers=head, data={"name": "Mia", "text": "Some - Song"}).ok
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 2")
+        first, second = p.locator("#ticketList .ticket").all()
+        assert "compact" not in first.get_attribute("class") and "compact" in second.get_attribute("class")  # first in full
+        wait = p.evaluate("state.queue.find(e => e.mine).wait")                # the server's figure, never a guess
+        assert "1 song before this one" in first.inner_text() and f"about {wait} min" in first.inner_text()
+        tv.post("/api/next", json={})                                     # Ben sings: Mia's ready song is next
+        wait_js(p, "document.querySelector('#ticketList .ticket')?.classList.contains('next')")
+        assert "You're next!" in p.locator("#ticketList .ticket").first.inner_text()
+        mine = [e for e in web.config["party"].queue if e["name"] == "Mia" and e["song_id"] == "test-track"][0]
+        assert ctx.request.delete(public + f"/api/queue/{mine['id']}", headers=head).ok
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 1")
+        ticket = p.locator("#ticketList .ticket").first                    # first in line, but not made yet
+        assert "Next once your song is ready" in ticket.inner_text() and "next" not in ticket.get_attribute("class").split()
+        assert not p.locator("#placePill").is_visible()                   # the ticket is in sight
+        p.set_viewport_size({"width": 390, "height": 420})                  # three test songs: a short page, a short phone
+        p.evaluate("scrollTo(0, document.body.scrollHeight)")
+        wait_js(p, "!document.getElementById('placePill').hidden")
+        assert "no. 1" in p.locator("#placePill").inner_text() and p.locator("#placePill").is_visible()
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

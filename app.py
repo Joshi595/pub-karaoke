@@ -309,7 +309,7 @@ class Party:
         """The first singer in fair order whose song is ready. Anyone still waiting for theirs keeps their place,
         because turns only count once sung. A song being made is waited for; YouTube only plays songs that can't be
         made (or, with no song maker on this laptop, a wish max_wait seconds after it was picked)."""
-        if self.now_playing:
+        if self.now_playing or self.paused:  # paused between songs: nobody new is called
             return self.now_playing
         # a song deleted from the library that nobody is making can never play
         before, up = len(self.queue), self.upcoming()
@@ -1734,7 +1734,8 @@ def create_app(root):
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
                            wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"],
                                  "has_password": bool(settings["wifi_password"])},
-                           event={"date": party.event_date, "open": party.event_open},
+                           event={"date": party.event_date, "open": party.event_open, "sung": sum(party.turns.values())},
+                           next_up=next((v for v, e in zip(queue, upcoming) if party.ready(e)), None),  # a peek: nobody is called
                            pub_name=settings["pub_name"], look=venue_look(), nights=settings["nights"], logos=settings["logos"], version=version(), app_version=VERSION,
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],
                            interlude_seconds=settings["interlude_seconds"], ui_languages=settings["ui_languages"],

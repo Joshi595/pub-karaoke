@@ -1764,3 +1764,32 @@ def test_songs_found_already_made_do_not_make_the_estimate_zero(tmp_path):
     assert r.status_code == 200 and 0 < r.json["library"]["per_hour"] <= 60   # a minute a song at the very least
     assert c.get("/api/state").json["making_minutes"] >= 1
     web.config["shutdown"]()
+
+
+# ---------------------------------------------------------------- the TV: who's next, songs sung, paused (R4.6)
+
+def test_a_paused_night_calls_nobody_new():
+    p = mk(); p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s2")
+    a = p.next()
+    p.paused = True
+    assert p.next()["id"] == a["id"]           # the song on stage stays on stage
+    p.done(a["id"])
+    assert p.next() is None and len(p.queue) == 1  # paused between songs: Ben waits, his turn uncounted
+    p.paused = False
+    assert p.next()["name"] == "Ben"
+
+
+def test_the_tv_learns_who_is_next_and_how_many_have_sung(client):
+    for name, device in (("Anna", "d1"), ("Ben", "d2")):
+        client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"})
+    st = client.get("/api/state").json
+    assert st["next_up"]["name"] == "Anna" and st["event"]["sung"] == 0
+    assert client.get("/api/state").json["queue"][0]["name"] == "Anna"  # a peek: nobody was called
+    anna = client.post("/api/next", json={}).json["entry"]
+    client.post("/api/done", json={"id": anna["id"]})
+    st = client.get("/api/state").json
+    assert st["next_up"]["name"] == "Ben" and st["event"]["sung"] == 1
+    ben = client.post("/api/next", json={}).json["entry"]
+    client.post("/api/done", json={"id": ben["id"]})
+    st = client.get("/api/state").json
+    assert st["next_up"] is None and st["event"]["sung"] == 2

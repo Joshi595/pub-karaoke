@@ -495,6 +495,16 @@ def test_lyrics_nudge_is_kept_for_the_song(client, tmp_path):
     assert client.get("/api/state").json["synctest"] is True
 
 
+def test_a_forgotten_sync_test_switches_itself_off(client, monkeypatch):
+    import app
+    client.post("/api/admin/synctest", json={"on": True}, headers=PIN)
+    real = app.time.monotonic
+    monkeypatch.setattr(app.time, "monotonic", lambda: real() + 299)
+    assert client.get("/api/state").json["synctest"] is True
+    monkeypatch.setattr(app.time, "monotonic", lambda: real() + 301)  # five minutes of clicks: staff walked away
+    assert client.get("/api/state").json["synctest"] is False
+
+
 def test_staff_sliders_on_a_youtube_wish_dont_crash(client, monkeypatch):
     import app
     monkeypatch.setattr(app, "karaoke_videos", lambda text: ["vid1"])

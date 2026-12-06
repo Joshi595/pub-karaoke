@@ -1084,6 +1084,7 @@ def create_app(root):
         return jsonify(ok=True, player_mode=player_mode())
 
     player = {"id": None, "seen": 0.0}  # the one TV screen that runs the queue
+    synctest_until = [0.0]
 
     def tv_player():
         """A second TV screen (the PC's own browser, a second window) must not take the queue over. It may once the
@@ -1243,6 +1244,8 @@ def create_app(root):
         if "X-Player" in request.headers and not public_request() and from_laptop(request.remote_addr):
             tv_player()  # the TV's heartbeat: it keeps the queue while it's showing
         with lock:
+            if party.synctest and time.monotonic() > synctest_until[0]:
+                party.synctest = False
             queue = [view(e, device) for e in party.upcoming()]
             if staff_token_ok():  # staff see how many songs each phone has waiting; guests never learn who shares one
                 for v in queue:
@@ -1544,6 +1547,7 @@ def create_app(root):
     @admin
     def admin_synctest():
         party.synctest = body().get("on") is True
+        synctest_until[0] = time.monotonic() + 300  # a forgotten one stops clicking through the speakers after 5 minutes
         return jsonify(ok=True)
 
     def save_settings():

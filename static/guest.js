@@ -80,6 +80,8 @@ const T = {
   },
 };
 
+Object.assign(T.en, { playingNow: title => `Playing now: ${title}`, singThis: "Sing this next" });
+Object.assign(T.de, { playingNow: title => `Läuft gerade: ${title}`, singThis: "Das als Nächstes singen" });
 Object.assign(T.en, { reconnect: "Connection lost. Retrying… If the address changed, scan the TV again.",
   recovery: "Keep or recover your songs", recoveryHelp: "Keep this private code. If you rescan a new TV address, paste it below to recover your tickets.",
   recoveryCode: "Your private recovery code", recoverCode: "Recovery code", recover: "Recover my songs", recovered: "Your songs are restored.",
@@ -306,6 +308,14 @@ function renderState() {
     stage.replaceChildren(a, el("strong", null, who), b + t().waiting(state.queue.length));
   } else {
     stage.textContent = state.queue.length ? t().waiting(state.queue.length).trim() : t().stageFree;
+  }
+  // the music between singers: it's made, so it can be sung at once
+  const idle = !np && state.event?.open !== false && state.idle?.song;
+  $("playing").hidden = !idle;
+  if (idle) {
+    $("playingText").textContent = t().playingNow(idle.title);
+    $("singThis").setAttribute("aria-label", `${t().singThis}: ${idle.title}`);
+    $("singThis").onclick = () => pick({ id: idle.catalog_id, title: idle.title, artist: idle.artist, status: "ready" });
   }
   $("me").hidden = !name;
   $("meText").textContent = name ? t().singingAs(name) : "";

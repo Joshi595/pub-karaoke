@@ -1154,7 +1154,7 @@ def test_music_between_singers_plays_made_songs_nobody_has_picked(tmp_path):
     idle = c.get("/api/state").json["idle"]
     assert idle == {"music": True, "volume": 0.5, "lyrics": True,
                     "song": {"id": played[-1], "title": idle["song"]["title"], "artist": idle["song"]["artist"],
-                             "started": idle["song"]["started"]}}
+                             "started": idle["song"]["started"], "catalog_id": "k" + str(int(played[-1][1]) + 1)}}
     assert c.post("/api/filler", json={}).json["song"] == idle["song"]   # a TV that reloads carries on with the same track
     web.config["shutdown"]()
 

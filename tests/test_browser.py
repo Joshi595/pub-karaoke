@@ -330,3 +330,21 @@ def test_the_room_can_sing_along_to_the_music_between_singers(browser, stage):
         wait_js(p, "document.getElementById('idleLines').hidden")
         assert p.locator("#nowPlaying").is_visible() and not errors
     finally: p.close()
+
+
+def test_a_guest_can_sing_the_song_that_is_playing_between_singers(browser, stage):
+    web, _, public = stage
+    web.config["settings"]["idle_music"] = True
+    assert web.test_client().post("/api/filler", json={}).json["song"]["id"] == "test-track"   # the TV asked for music
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        p.locator("#singThis").wait_for(state="visible")
+        assert "Track" in p.locator("#playing").inner_text()
+        p.locator("#singThis").click()
+        p.locator("#nameInput").fill("Mia"); p.locator("#nameForm button.sing").click()
+        wait_js(p, "state?.queue.some(e => e.mine && e.song.title === 'Track')")
+        assert [(e["name"], e["song_id"]) for e in web.config["party"].queue] == [("Mia", "test-track")]
+        assert not errors
+    finally: ctx.close()

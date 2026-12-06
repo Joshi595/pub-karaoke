@@ -1153,7 +1153,7 @@ def create_app(root):
             ranked = [(i, slug) for slug in catalog.ready if (i := catalog.by_slug.get(slug)) is not None
                       and catalog._allowed(i, **filters())]
             ranked.sort(key=lambda r: (-picked.get(catalog.rows[r[0]]["id"], 0), r[0]))
-        return [slug for _, slug in ranked]
+            return {slug: catalog.rows[i]["id"] for i, slug in ranked}  # in that order, with each one's song-list id
 
     def filler(change):
         """The track between singers: the one playing, or (change, or none yet) the next one: a random one of the ten
@@ -1172,8 +1172,8 @@ def create_app(root):
                 pick = secrets.choice(fresh[:10]) if fresh else min(free, key=oldest, default=None)
                 if pick:
                     idle_played[pick] = now
-                idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""),
-                                         "artist": songs[pick].get("artist", ""), "started": now}
+                idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""), "artist": songs[pick].get("artist", ""),
+                                         "started": now, "catalog_id": order[pick]}  # phones pick it by that id
             return idle["song"]
 
     def tv_player():

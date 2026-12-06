@@ -363,6 +363,26 @@ def test_staff_run_the_night_from_the_keyboard(browser, stage):
     finally: staff.close()
 
 
+def test_tonight_shows_the_song_being_made_and_how_long_it_has_left(browser, stage):
+    web, _, public = stage
+    web.test_client().post("/api/queue", json={"name": "Mia", "device": "d1", "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    def busy(route):  # the song maker four minutes from finishing Mia's song
+        response = route.fetch(); data = response.json()
+        data["maker"] = {"wish": "Dolly Parton - Jolene", "stage": "separate", "pct": 40}
+        data["queue"][0].update(status="making", pct=40, make_min=4, song={"artist": "Dolly Parton", "title": "Jolene"})
+        route.fulfill(response=response, json=data)
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null")
+        assert staff.locator("#makingTonight").is_hidden()                 # nothing being made: nothing to say
+        staff.route("**/api/state*", busy)
+        staff.locator("#makingTonight").wait_for()
+        assert staff.locator("#makingWhat").inner_text() == "Making Jolene for Mia: about 4 min left"
+        assert staff.evaluate("document.getElementById('makingBar').value") == 40
+    finally: staff.close()
+
+
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
     for name in ("Prank", "Prank Two", "Prank Three"):

@@ -105,6 +105,9 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .queue .more:hover, .queue .more[aria-expanded="true"] { border-color: var(--accent); color: var(--accent-text); }
 .queue .song { grid-column: 2; }
 .queue .wait { grid-column: 3; }
+.making { margin: var(--space-md) 0; }
+.making h3 { margin: 0 0 var(--space-xxs); font-size: var(--text-body); }
+.making p { margin: 0 0 var(--space-xs); }
 .orderhead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
 .orderhead .btn { flex: none; min-height: var(--control-min); }
 .dlg { width: min(34rem, calc(100vw - 2 * var(--space-md))); max-height: calc(100vh - 2 * var(--space-lg)); padding: var(--space-lg); border: 1px solid var(--edge);

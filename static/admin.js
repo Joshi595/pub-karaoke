@@ -219,7 +219,17 @@ function render() {
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
   $("preview").href = `/tv?${q}`;
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
-  renderAlerts(); renderChips(); renderQueue(); renderChecklist();
+  renderAlerts(); renderChips(); renderQueue(); renderChecklist(); renderMaking();
+}
+
+// Tonight: the song being made, for whom and about how long it has left (measured on this PC). Quiet nights wait on it.
+function renderMaking() {
+  const m = state.maker || {}, guest = state.queue.find(e => e.status === "making");
+  $("makingTonight").hidden = !m.wish;
+  if (!m.wish) return;
+  setText($("makingWhat"), guest ? t().makingFor(guest.name, guest.song.title || m.wish, guest.make_min || state.making_minutes)
+                                 : t().makingAhead(m.wish.startsWith("RETIME ") ? m.wish.slice(7) : m.wish, m.pct || 0));
+  $("makingBar").value = m.pct || 0;
 }
 
 // Setup's first-night list: each item done or to do, and a way straight to where it's done.

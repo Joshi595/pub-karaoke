@@ -95,6 +95,11 @@
         <button class="btn" type="button" id="eventToggle"></button>
         <button class="btn" type="button" id="newEvent" data-t="newEvent"></button>
       </div>
+      <section class="making" id="makingTonight" aria-labelledby="makingTitle" hidden>
+        <h3 id="makingTitle" data-t="makingTitle"></h3>
+        <p id="makingWhat"></p>
+        <progress class="meter" id="makingBar" max="100" aria-labelledby="makingWhat"></progress>
+      </section>
       <fieldset class="music"><legend data-t="music"></legend>
         <label class="check"><input type="checkbox" data-key="idle_music" data-top="1"><span data-t="idleMusicOn"></span></label>
         <p class="sub" id="idlePlaying"></p>

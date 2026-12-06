@@ -146,6 +146,8 @@ class Party:
             raise QueueError("event_closed")
         if len(self.queue) >= MAX_QUEUE:
             raise QueueError("full")
+        if not staff:
+            self.name_free(name, device)
         mine = [e for e in self.queue if e["name"].lower() == name.lower()]
         # the same song twice: same library song, or same wish (a made wish keeps both)
         if any((song_id and e["song_id"] == song_id) or (wish and e.get("wish") == wish) for e in mine):
@@ -156,6 +158,13 @@ class Party:
         if device and not staff and sum(e["device"] == str(device)[:64] for e in self.queue) >= 3 * self.songs_per_singer:
             raise QueueError("limit")
         return name
+
+    def name_free(self, name, device):
+        """Turns are counted by name, so two phones can't both wait as "Sam": the second hears it and adds a letter.
+        Friends on one phone may share it, and a name staff typed in at the desk doesn't count."""
+        mine = [e for e in self.queue + [self.now_playing or {}] if e and e["name"].lower() == name.lower()]
+        if device and any(e["device"] != str(device)[:64] and not e["device"].startswith("staff-") for e in mine):
+            raise QueueError("name_taken")
 
     def _find(self, entry_id):
         for e in self.queue:
@@ -1856,6 +1865,16 @@ def create_app(root):
         if not yt and video_slots.acquire(blocking=False):
             threading.Thread(target=find_videos, args=(text,), daemon=True).start()
         return jsonify(out)
+
+    @app.post("/api/name")
+    def api_name():
+        """A name checked before the phone keeps it: one it can be called by, and not another phone's."""
+        b = body()
+        device = guest_device(required=True) or b.get("device", "")
+        with lock:
+            name = clean_name(b.get("name"))
+            party.name_free(name, device)
+        return jsonify(ok=True, name=name)
 
     @app.post("/api/queue/<entry_id>/later")
     def api_later(entry_id):

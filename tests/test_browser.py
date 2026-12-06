@@ -1184,6 +1184,33 @@ def test_your_turn_takes_the_whole_phone_and_you_can_let_the_next_singer_go_firs
     finally: ctx.close()
 
 
+def test_a_name_another_phone_waits_under_is_refused_and_never_kept(browser, stage):
+    web, _, public = stage
+    web.test_client().post("/api/queue", json={"name": "Sam", "device": "d2", "song_id": "test-track"})
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        wait_js(p, "state && rows.length")
+        p.locator("#songs .row").first.click()
+        p.locator("#sheetName").fill("sam"); p.locator("#sheetAdd").click()
+        wait_js(p, "!document.getElementById('sheetErr').hidden")
+        assert "Another sam is already waiting" in p.locator("#sheetErr").inner_text()
+        assert p.evaluate("localStorage.getItem('name')") is None and p.locator("#sheetName").input_value() == "sam"
+        p.locator("#sheetName").fill("Sam B"); p.locator("#sheetAdd").click()
+        wait_js(p, "state.queue.some(e => e.mine) && !document.getElementById('sheet').open")
+        assert p.evaluate("localStorage.getItem('name')") == "Sam B"
+        p.locator("#rename").click()
+        assert p.locator("#nameForm button.sing").inner_text() == "Save name"
+        p.locator("#nameInput").fill("Sam"); p.locator("#nameForm button.sing").click()
+        wait_js(p, "!document.getElementById('nameErr').hidden")
+        assert p.locator("#nameDialog").evaluate("d => d.open") and p.evaluate("name") == "Sam B"   # still the old one
+        p.locator("#nameInput").fill("Sammy"); p.locator("#nameForm button.sing").click()
+        wait_js(p, "!document.getElementById('nameDialog').open && name === 'Sammy'")
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

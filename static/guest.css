@@ -137,7 +137,7 @@ dialog .actions { display: flex; gap: var(--space-sm); justify-content: flex-end
 #sheet .wait { color: var(--fg); font-weight: 700; }
 #sheet .field { margin: 0 0 var(--space-md); }
 #sheet label { display: block; margin-bottom: var(--space-xxs); }
-#sheet .err { background: var(--paper-bad); color: var(--on-paper); border-radius: var(--radius-control); padding: var(--space-sm); }
+dialog .err { background: var(--paper-bad); color: var(--on-paper); border-radius: var(--radius-control); padding: var(--space-sm); margin-top: var(--space-sm); }
 #sheetAdd:disabled { opacity: .75; cursor: progress; }
 .badge.adding { border-color: var(--accent); color: var(--accent-text); }
 

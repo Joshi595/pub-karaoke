@@ -39,7 +39,7 @@ function errorText(code) {
   return typeof e === "function" ? e(state ? state.songs_per_singer : 2) : e;
 }
 async function api(method, url, body, ms = 20000) {
-  if (method === "POST" && (url === "/api/queue" || url === "/api/wish") && !guestToken) await ensureGuest();
+  if (method === "POST" && /^\/api\/(queue|wish|name)$/.test(url) && !guestToken) await ensureGuest();
   let r;
   try { r = await fetch(url, { method, headers: { "Content-Type": "application/json", "X-Guest-Token": guestToken },
     signal: timeout(ms), body: body ? JSON.stringify(body) : undefined }); }
@@ -345,7 +345,7 @@ function pick(song) {
 function sheetError(text) { $("sheetErr").textContent = text; $("sheetErr").hidden = false; }
 $("sheetForm").addEventListener("submit", async ev => {
   ev.preventDefault();
-  const song = pendingSong, who = name || $("sheetName").value.trim().slice(0, 24);
+  const song = pendingSong, who = ($("sheetNameRow").hidden ? name : $("sheetName").value.trim()).slice(0, 24);
   if (!song || adding) return;
   if (!who) { sheetError(errorText("bad_name")); return $("sheetName").focus(); }
   adding = song; $("sheetAdd").disabled = true; $("sheetAdd").textContent = t().adding; $("sheetErr").hidden = true;
@@ -354,7 +354,7 @@ $("sheetForm").addEventListener("submit", async ev => {
   try {
     if (song.wish) await api("POST", "/api/wish", { text: song.wish, name: who, device });
     else await api("POST", "/api/queue", { name: who, device, catalog_id: song.id, video: asVideo(song) });
-    if (!name) { name = who; store.set("name", name); }  // kept once the PC took it: a refused name is never saved
+    if (who !== name) { name = who; store.set("name", name); }  // kept once the PC took it: a refused name is never saved
     pendingSong = null; adding = null; $("sheet").close();
     toast(song.wish || (song.status !== "ready" && !asVideo(song)) ? t().wished : t().added);
     if (song.wish) $("wishInput").value = "";
@@ -365,21 +365,25 @@ $("sheetForm").addEventListener("submit", async ev => {
   } catch (code) {
     adding = null;
     if (code === "no_lyrics") return pick({ ...song, video: true });  // no timed lyrics: the karaoke video instead
-    pick(song); sheetError(errorText(code));
-    if (code === "bad_name") { $("sheetNameRow").hidden = false; $("sheetName").focus(); }
+    pick(song); sheetError(nameError(code, who));
+    if (code === "bad_name" || code === "name_taken") { $("sheetNameRow").hidden = false; $("sheetName").value = who; $("sheetName").focus(); }
   } finally { adding = null; renderList(); }
 });
 $("sheetCancel").onclick = () => { if (!adding) { pendingSong = null; $("sheet").close(); } };
 $("sheet").addEventListener("cancel", e => { if (adding) e.preventDefault(); else pendingSong = null; });  // Esc waits for the answer
 
-$("nameForm").addEventListener("submit", ev => {
+// "another Sam is waiting": the name the guest typed, so they can see which one and add a letter
+const nameError = (code, who) => code === "name_taken" ? t().err.name_taken(who) : errorText(code);
+$("nameForm").addEventListener("submit", async ev => {  // checked by the PC first: a name it refuses is never kept
+  ev.preventDefault();
   const v = $("nameInput").value.trim();
-  if (!v) { ev.preventDefault(); toast(errorText("bad_name"), true); return; }
-  name = v.slice(0, 24); store.set("name", name);
-  renderState();
+  try {
+    name = (await api("POST", "/api/name", { name: v, device })).name; store.set("name", name);
+    $("nameDialog").close(); renderState();
+  } catch (code) { $("nameErr").textContent = nameError(code, v); $("nameErr").hidden = false; $("nameInput").focus(); }
 });
 $("nameCancel").onclick = () => $("nameDialog").close();
-$("rename").onclick = () => { $("nameInput").value = name; $("nameDialog").showModal(); };
+$("rename").onclick = () => { $("nameInput").value = name; $("nameErr").hidden = true; $("nameDialog").showModal(); };
 function chooseLang(l) { lang = l; store.set("lang", lang); applyLang(); }
 $("wishForm").addEventListener("submit", async ev => {
   ev.preventDefault();

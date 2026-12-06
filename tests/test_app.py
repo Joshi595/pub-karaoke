@@ -1303,6 +1303,16 @@ def test_a_guest_can_let_the_next_singer_go_first_and_hears_how_long_the_call_up
     assert np["mine"] and np["phase"] == "callup" and 25 <= np["callup_left"] <= 30      # the phone counts down with the TV
 
 
+def test_two_phones_cannot_both_be_sam_and_a_name_is_checked_before_it_is_kept(client):
+    client.post("/api/queue", json={"name": "Sam", "device": "d1", "song_id": "a-b"})
+    assert client.post("/api/queue", json={"name": "sam ", "device": "d2", "song_id": "a-b"}).json["error"] == "name_taken"
+    assert client.post("/api/wish", json={"name": "SAM", "device": "d2", "text": "X - Y"}).json["error"] == "name_taken"
+    assert client.post("/api/name", json={"name": "Sam", "device": "d1"}).json == {"ok": True, "name": "Sam"}  # their own
+    assert client.post("/api/name", json={"name": "Sam", "device": "d2"}).json["error"] == "name_taken"
+    assert client.post("/api/name", json={"name": " ...", "device": "d2"}).json["error"] == "bad_name"
+    assert client.post("/api/name", json={"name": " Sam B ", "device": "d2"}).json == {"ok": True, "name": "Sam B"}
+
+
 def test_everyone_sees_about_how_long_until_their_turn(client):
     for name in ("Anna", "Ben", "Cara"):
         client.post("/api/queue", json={"name": name, "device": "d" + name, "song_id": "a-b"})

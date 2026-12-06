@@ -7,7 +7,7 @@
 :root, [data-look] {
   --accent-text: var(--accent); --focus: var(--accent);
   --paper-bad: #F2C7BC; --on-danger: #FFFFFF;
-  --scrim: color-mix(in srgb, var(--bg) 80%, transparent);
+  --scrim: color-mix(in srgb, var(--bg) 85%, transparent);
 }
 @font-face { font-family: "Atkinson"; src: url(/static/vendor/fonts/atkinsonhyperlegible-400-normal.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "Atkinson"; font-weight: 700; src: url(/static/vendor/fonts/atkinsonhyperlegible-700-normal.woff2) format("woff2"); font-display: swap; }

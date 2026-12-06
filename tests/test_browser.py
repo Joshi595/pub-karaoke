@@ -1319,3 +1319,54 @@ def test_the_tv_is_a_dark_stage_in_every_look(browser, stage):
             got = tv.evaluate(TV_PANEL_CHECK, look)
             assert min(got.values()) >= 7, (look, got)                       # Daylight too: the room is dark
     finally: tv.close()
+
+
+LYRIC_COLOURS = """() => {  // the colours the words are drawn in, as sRGB
+  const probe = (css) => { const i = document.createElement("i"); i.className = "w"; i.style.color = css; document.getElementById("lines").append(i);
+    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    c.fillStyle = "#000"; c.fillRect(0, 0, 1, 1); c.fillStyle = getComputedStyle(i).color; c.fillRect(0, 0, 1, 1); i.remove();
+    return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  return { sung: probe("var(--sung-lit)"), unsung: probe("var(--unsung)") };
+}"""
+BRIGHT_95 = """async png => {  // the 95th-percentile luminance of a screenshot
+  const img = new Image(); img.src = "data:image/png;base64," + png; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data, lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, y = [];
+  for (let i = 0; i < d.length; i += 16) y.push(0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]));
+  y.sort((a, b) => a - b); return y[Math.floor(y.length * 0.95)];
+}"""
+
+
+def luminance(rgb):
+    lin = [(v / 255) / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4 for v in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def ratio(a, b):
+    a, b = sorted((a, b), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def test_sung_words_are_the_brightest_and_read_over_every_backdrop(browser, stage):
+    _, local, _ = stage
+    names = ("cover", "celtic", "neon80s", "disco", "rock", "ballad", "pop", "halloween", "graveyard", "webs", "cauldron",
+             "knot", "hills", "harp")
+    tv, blank = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"), browser.new_page()
+    errors, problems = [], []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        for name in names:
+            tv.goto(local + f"/tv?demo={name}&t=5")                              # frozen clock, fixed seed: the same frame each run
+            wait_js(tv, "scene === 'singing' && document.querySelector('#lines .line') !== null")
+            tv.wait_for_timeout(400)
+            colours = tv.evaluate(LYRIC_COLOURS)
+            sung, unsung = luminance(colours["sung"]), luminance(colours["unsung"])
+            tv.evaluate("['lines', 'dots', 'ball', 'gap'].forEach(id => document.getElementById(id).style.visibility = 'hidden')")
+            box = tv.locator("#lyrics").bounding_box()
+            behind = blank.evaluate(BRIGHT_95, base64.b64encode(tv.screenshot(clip=box)).decode())  # the words hidden, the scrim kept
+            got = {"sung/unsung": ratio(sung, unsung), "sung/backdrop": ratio(sung, behind), "unsung/backdrop": ratio(unsung, behind)}
+            if got["sung/unsung"] < 2.5 or min(got["sung/backdrop"], got["unsung/backdrop"]) < 4.5:
+                problems.append((name, {k: round(v, 2) for k, v in got.items()}))
+        assert problems == [] and not errors, problems
+    finally: tv.close(); blank.close()

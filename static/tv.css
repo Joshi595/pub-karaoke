@@ -1,7 +1,8 @@
 
 :root {
   --ink: #0B1A13;          /* outline and shadows */
-  --unsung: #FFF8E7;       /* words still to sing */
+  --tv-text: #FFF8E7;      /* everything the room reads that is not a lyric word */
+  --unsung: oklch(0.66 0.03 85);  /* words still to sing: dimmer than the sung word (DESIGN.md) */
   --sung: #F4C54A;         /* words already sung; themes override */
   --panel: color-mix(in srgb, var(--bg) 88%, transparent);  /* 7:1 for its text over any backdrop (DESIGN.md) */
   --title-font: var(--headline-font);
@@ -15,7 +16,7 @@
 /* The TV is a dark stage in every look: Daylight keeps its fonts and its blue, not its pale sky */
 [data-look="daylight"] { --bg: #101B33; --accent: #8FB0FF; --accent-text: #8FB0FF; color-scheme: dark; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--unsung); cursor: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--tv-text); cursor: none; }
 body { font-family: var(--body-font); }
 #bg { position: fixed; inset: 0; z-index: 0; }
 #bg canvas { width: 100vw !important; height: 100vh !important; display: block; }
@@ -76,8 +77,18 @@ body { font-family: var(--body-font); }
 #title .s { font: 700 var(--tv-s) var(--lyric-font); margin: 2vh 0 0; color: var(--accent); }
 /* Lyrics. Layout, highlight, size and position are classes set by tv.js from the theme or the staff page. */
 #lyrics { --scale: 1.15; position: fixed; left: var(--safe-x); right: var(--safe-x); top: 50%; transform: translateY(-62%); text-align: center;
-  font-family: var(--lyric-font); font-weight: var(--lyric-weight); text-transform: var(--lyric-transform);
-  filter: drop-shadow(0 0 .05em var(--ink)) drop-shadow(0 0 .05em var(--ink)) drop-shadow(0 .06em .14em #000a); }
+  font-family: var(--lyric-font); font-weight: var(--lyric-weight); text-transform: var(--lyric-transform); }
+/* the ink outline on the words, not on #lyrics: a filter there would keep the scrim from blurring what is behind */
+#lines, #dots { filter: drop-shadow(0 0 .05em var(--ink)) drop-shadow(0 0 .05em var(--ink)) drop-shadow(0 .06em .14em #000a); }
+/* a soft scrim behind the words in every theme: a band across the screen, feathered outside the words */
+#lyrics::before { content: ""; position: absolute; inset: -8vh calc(-1 * var(--safe-x)); z-index: -1; background: var(--scrim); backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--safe-x), #000 calc(100% - var(--safe-x)), transparent),
+                      linear-gradient(transparent, #000 7vh, #000 calc(100% - 7vh), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 var(--safe-x), #000 calc(100% - var(--safe-x)), transparent),
+              linear-gradient(transparent, #000 7vh, #000 calc(100% - 7vh), transparent);
+  mask-composite: intersect; pointer-events: none; }
+#lyrics.layout-scroll::before { inset: 0; }
 #lyrics.size-S { --scale: .8; } #lyrics.size-M { --scale: 1; } #lyrics.size-XL { --scale: 1.35; }
 #lyrics.pos-lower { top: auto; bottom: 15vh; transform: none; }
 #lyrics.band { background: #000000a6; padding: 2.4vh 3vw; border-radius: 2.4vh; }
@@ -97,8 +108,11 @@ body { font-family: var(--body-font); }
 .layout-scroll #lines .line.past .w { filter: none; }
 .layout-scroll #dots { position: absolute; left: 0; right: 0; top: calc(50% - 10vh); }
 
+/* each word: --sung-lit is set here, not on :root, because the theme sets --sung on the body */
+.w { --sung-lit: var(--sung); }
+@supports (color: oklch(from red l c h)) { .w { --sung-lit: oklch(from var(--sung) 0.97 min(c, 0.09) h); } }
 .w { --p: 0; color: transparent; -webkit-text-stroke: 1px var(--ink);
-  background: linear-gradient(90deg, var(--sung) calc(var(--p) * 100%), var(--unsung) 0);
+  background: linear-gradient(90deg, var(--sung-lit) calc(var(--p) * 100%), var(--unsung) 0);
   -webkit-background-clip: text; background-clip: text; }
 .hl-glow .w.done { filter: drop-shadow(0 0 .14em var(--sung)); }
 .hl-glow .w.on { filter: drop-shadow(0 0 .28em var(--sung)) brightness(1.12); }

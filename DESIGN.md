@@ -221,8 +221,13 @@ default **stage** look in full and the background and accent of the other four.
 - **Halloween:** near-black violet (#120A18) with pumpkin (#FF7A1A), Creepster for the venue name only.
 
 ### Lyrics on the TV
-- **Unsung Cream** (#FFF8E7) for words still to sing, **Sung Gold** (#F4C54A) for words sung (themes may
-  override), with an ink outline (#0B1A13). Sung and unsung must differ in brightness as well as colour.
+- The **sung word is the brightest thing on screen**: words sung take a light tint of the theme's sung colour
+  (`--sung-lit`: `oklch(from var(--sung) 0.97 min(c, 0.09) h)`, Sung Gold #F4C54A by default), words still to
+  sing a dimmer warm grey (`--unsung`: `oklch(0.66 0.03 85)`), with an ink outline (#0B1A13). The glow keeps
+  the saturated `--sung`. Sung and unsung differ in brightness by 2.5:1 or more, not only in colour.
+  Everything else the room reads (names, the bar, the line-up) stays **TV Cream** (`--tv-text`, #FFF8E7).
+- A **soft scrim** sits behind the lyric block in every theme: `--scrim` (the stage colour at 85%) with a 6px
+  blur, a band across the screen feathered outside the words, so both sung and unsung words read at 4.5:1 or more over any backdrop.
 
 ### Named Rules
 **The Venue's Accent Rule.** A venue's own accent replaces the look's accent only when it reaches 3:1 on

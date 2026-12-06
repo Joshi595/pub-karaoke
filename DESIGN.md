@@ -263,6 +263,10 @@ lyrics and anything read in a hurry are Atkinson.
 
 ## Layout
 
+The sizes below are CSS custom properties in `static/tokens.css` (`--space-md`, `--text-title`, `--control`,
+`--radius-pill`, `--medium`, `--shadow-overlay`, …), loaded by every page before its own styles; the colours are in
+`static/looks.css`, one set per look.
+
 - **Spacing:** a 4px base: 4, 8, 12, 16, 24, 32, 48. Space inside a group is smaller than the space
   between groups.
 - **Control heights:** 44px (the minimum, chips and small actions), 52px (standard buttons and inputs),

@@ -1,0 +1,18 @@
+/* The scales every page shares (DESIGN.md): type, space, control heights, radii, motion and the overlay's depth.
+   Colours are not here: each look sets its own in looks.css. The TV's own scale (screen heights) lives in tv.css.
+   Components use these names, never raw sizes. */
+:root {
+  /* type on phones and the staff desk; nothing under 13px */
+  --text-caption: .8125rem; --text-label: .9375rem; --text-body: 1rem; --text-body-large: 1.25rem;
+  --text-title: 1.6rem; --text-headline: 2.1rem; --text-display: 2.8rem;
+  /* space on a 4px base: smaller inside a group than between groups */
+  --space-xxs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 32px; --space-xxl: 48px;
+  /* control heights: the touch minimum, standard buttons and inputs, the main action of a sheet or the desk */
+  --control-min: 44px; --control: 52px; --control-main: 60px;
+  /* radii: the ticket and thumbnails, controls and panels, a phone's bottom sheet, buttons and chips */
+  --radius-ticket: 8px; --radius-control: 14px; --radius-sheet: 18px; --radius-pill: 999px;
+  /* motion: a control's state, a toast or sheet, a scene on the TV, all on one curve */
+  --ease: cubic-bezier(.2, .7, .2, 1); --quick: 120ms; --medium: 200ms; --slow: 400ms;
+  /* depth: two levels, a panel (its surface colour, no shadow) and an overlay above the page */
+  --shadow-overlay: 0 10px 30px #0008; --backdrop: #000a;
+}

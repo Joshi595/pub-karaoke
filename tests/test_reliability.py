@@ -673,3 +673,15 @@ def test_a_short_wifi_password_in_settings_json_survives_an_update(tmp_path):
     web = app.create_app(tmp_path)  # WPA wants 8 or more, but it is the venue's network: kept as it is
     assert web.test_client().get("/api/state").json["wifi"]["password"] == "1234"
     web.config["shutdown"]()
+
+
+def test_every_page_shares_the_design_tokens():
+    import re
+    static = Path(__file__).resolve().parents[1] / "static"
+    for page in ("guest", "admin", "tv", "print"):
+        html = (static / f"{page}.html").read_text(encoding="utf-8")
+        assert html.index("tokens.css") < html.index("looks.css") < html.index(f"/{page}.css"), page
+    for sheet in ("guest.css", "admin.css"):
+        css = (static / sheet).read_text(encoding="utf-8")
+        raw = [c for c in re.findall(r"#[0-9A-Fa-f]{3,8}\b", css) if c != "#000"]  # #000 only shapes the ticket's mask
+        assert not raw and "999px" not in css and "var(--radius)" not in css, f"{sheet}: use the roles and tokens, not {raw}"

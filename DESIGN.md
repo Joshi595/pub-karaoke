@@ -356,6 +356,9 @@ fade after a time based on their length; errors stay until dismissed.
 Lobby (venue name, join code, line-up), call-up (the marquee name, a countdown ring), singing (title card,
 lyrics, bottom bar, corner code), applause, and the interlude between songs. Each is a full-screen layer.
 Song backdrops sit under all of them and stay dark behind the lyric block.
+The title card names the singer first, then the song. A new lyric line fades in within 150ms and never
+slides. Calm and still take out everything that slides, jumps, bursts or grows; fades stay, and every
+word, name and code is still shown (codes at their larger size at once).
 
 ## Do's and Don'ts
 

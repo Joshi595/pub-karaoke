@@ -126,7 +126,8 @@ body { font-family: var(--body-font); }
 #title.gone { opacity: 0; }
 #title .t { font: 400 var(--tv-title)/1.05 var(--title-font); margin: 0; max-width: 85vw; }
 #title .a { font-size: var(--tv-s); margin: 0; opacity: .9; }
-#title .s { font: 700 var(--tv-lyric) var(--lyric-font); margin: 2vh 0 0; color: var(--accent); }  /* the singer's own name */
+#title .s { font: 700 var(--tv-lyric) var(--lyric-font); margin: 0 0 1vh; color: var(--accent); }  /* the singer's own name, first */
+#title:not(.gone) :is(.t, .a) { animation: arrive .6s var(--ease) .5s both; }  /* then the song */
 /* Lyrics. Layout, highlight, size and position are classes set by tv.js from the theme or the staff page. */
 #singing { --scrim: color-mix(in srgb, #06070a 85%, transparent); }  /* behind the words: no look's colour over a song's own */
 #lyrics { --scale: 1.15; position: fixed; left: var(--safe-x); right: var(--safe-x); top: 50%; transform: translateY(-62%); text-align: center;
@@ -156,7 +157,7 @@ body { font-family: var(--body-font); }
 #lyrics.layout-scroll { top: 14vh; bottom: 17vh; transform: none; overflow: hidden;
   -webkit-mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent); mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent); }
 .layout-scroll #lines { position: absolute; left: 0; right: 0; top: 50%; transition: transform .7s cubic-bezier(.2, .7, .2, 1); }
-.layout-scroll #lines .line { font-size: calc(var(--tv-lyric) * var(--scale)); margin: 0 0 1.2vh; transform: scale(.74); opacity: .5; transition: transform .45s, opacity .45s; }
+.layout-scroll #lines .line { font-size: calc(var(--tv-lyric) * var(--scale)); margin: 0 0 1.2vh; transform: scale(.74); opacity: .5; transition: transform .45s, opacity .15s; }
 .layout-scroll #lines .line.now { transform: none; opacity: 1; }
 .layout-scroll #lines .line.past { opacity: .28; }
 .layout-scroll #lines .line.past .w { filter: none; }
@@ -172,7 +173,13 @@ body { font-family: var(--body-font); }
 .hl-glow .w.on { filter: drop-shadow(0 0 .28em var(--sung)) brightness(1.12); }
 .hl-pop .w { display: inline-block; transition: transform .14s ease-out; }
 .hl-pop .w.on { transform: translateY(-.07em) scale(1.12); }
-@media (prefers-reduced-motion: reduce) { .hl-pop .w, .layout-scroll #lines, .layout-scroll #lines .line, #title, #ball { transition: none; } }
+/* Calm and still, the staff's choice (not the PC's "reduce motion"): nothing slides, jumps, bursts or grows; every word,
+   name and code is still there, the codes at their larger size at once. Fades stay: they move nothing. */
+:root:not([data-motion="full"]) :is(.hl-pop .w, .layout-scroll #lines, .layout-scroll #lines .line, .joincard .qr) { transition: none; }
+:root:not([data-motion="full"]) :is(#upnext .who, #title .t, #title .a) { animation: none; }
+:root:not([data-motion="full"]) #applause::before, :root:not([data-motion="full"]) #applause::after { animation: none; opacity: 0; }
+:root:not([data-motion="full"]) .hl-pop .w.on { transform: none; }
+:root:not([data-motion="full"]) #upnext .qrcorner .qr { animation: none; width: 24vh; }
 .theme-pop .w { -webkit-text-stroke: 0; }  /* Fredoka's overlapping contours: a stroke draws hairlines inside its letters */
 #ball { position: absolute; left: 0; top: 0; width: calc(3vh * var(--scale)); height: calc(3vh * var(--scale)); border-radius: 50%;
   background: var(--accent); box-shadow: 0 0 0 .4vh var(--ink), 0 .8vh 1.2vh #0009; opacity: 0; transition: opacity .3s; pointer-events: none; }

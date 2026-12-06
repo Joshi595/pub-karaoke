@@ -897,6 +897,30 @@ def test_lite_mode_draws_at_half_size_and_30_frames_a_second(browser, stage):
     finally: p.close()
 
 
+def test_calm_and_still_take_the_movement_out_of_the_words_but_keep_every_word(browser, stage):
+    web, local, _ = stage
+    set_display(web, motion="full")
+    p = browser.new_page(viewport={"width": 1280, "height": 720}, reduced_motion="reduce")  # the staff decide, not Windows
+    styles = """[getComputedStyle(document.querySelector('#lines .w')).transitionDuration,
+                  getComputedStyle(document.querySelector('#upnext .who')).animationName,
+                  getComputedStyle(document.querySelector('#upnext .qrcorner .qr')).width]"""
+    try:
+        p.goto(local + "/tv?demo=pop&t=8")  # pop: words that jump as they are sung, one being sung at 8 s
+        wait_js(p, "look && state && document.documentElement.dataset.motion === 'full' && document.querySelectorAll('#lines .w').length > 3")
+        assert p.evaluate(styles)[:2] == ["0.14s", "sweep"]
+        fade = p.evaluate("""(s => { fillLine(s, lyrics[0], 0); return s.getAnimations().map(a => [a.effect.getTiming().duration,
+            Object.keys(a.effect.getKeyframes()[0]).filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))]); })(slots[0])""")
+        assert fade and all(f == [150, ["opacity"]] for f in fade), fade  # a new line fades in quickly and never slides
+        assert p.evaluate("document.querySelector('#title p').id") == "tSinger"  # the title card brings the singer's name first
+        for motion in ("calm", "still"):
+            set_display(web, motion=motion)
+            wait_js(p, f"document.documentElement.dataset.motion === '{motion}'", timeout=5000)
+            duration, sweep, code = p.evaluate(styles)
+            assert (duration, sweep, code) == ("0s", "none", "172.8px"), (motion, duration, sweep, code)  # the code is big at once
+            assert p.evaluate("document.querySelectorAll('#lines .w').length") > 3
+    finally: p.close()
+
+
 def test_a_still_backdrop_is_drawn_once_and_keeps_the_words(browser, stage):
     _, local, _ = stage  # the test stage's TV is set to still
     p = browser.new_page(viewport={"width": 1280, "height": 720})

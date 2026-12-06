@@ -160,7 +160,8 @@ async function setTheme(name, coverUrl, seed) {
   })();
 }
 // Staff changed the movement: the same backdrop again, moving their way.
-const followMotion = () => { if (theme && themeMotion !== motionNow()) restartTheme(); };
+// The words follow it too: tv.css takes the movement out of everything but the backdrop for calm and still.
+const followMotion = () => { document.documentElement.dataset.motion = motionNow(); if (theme && themeMotion !== motionNow()) restartTheme(); };
 
 // ---------------------------------------------------------------- QR codes
 
@@ -191,6 +192,7 @@ function wordEnd(line, k) {
 }
 function fillLine(p, line, idx) {
   p.dataset.i = idx;
+  if (line) p.animate([{ opacity: 0, offset: 0 }], 150);  // a new line fades in, quickly, and never slides
   p.replaceChildren(...(line ? wordsOf(line).flatMap((w, k) => {
     const s = document.createElement("span"); s.className = "w"; s.textContent = w.w;
     return k ? [" ", s] : [s];
@@ -293,9 +295,11 @@ function moveBall(p, line, t) {
     const f = Math.min(1, (t - ws[k].t) / Math.max(0.05, ws[k + 1].t - ws[k].t)), [x0, y0] = centre(k), [x1, y1] = centre(k + 1);
     x = x0 + (x1 - x0) * f; y = y0 + (y1 - y0) * f; hop = 4 * f * (1 - f);
   } else [x, y] = centre(k);
+  const moving = motionNow() === "full";
+  if (!moving) { [x, y] = centre(Math.max(0, k)); hop = 0; }  // calm, still: the ball sits on the word being sung, no arc
   const size = ball.offsetHeight || 20;
   ball.style.opacity = ws[0].t - t > 1.5 ? 0 : 1;
-  const squash = k >= 0 && hop < 0.12 ? " scale(1.18, .82)" : "";  // a little squash as it lands on the word
+  const squash = moving && k >= 0 && hop < 0.12 ? " scale(1.18, .82)" : "";  // a little squash as it lands on the word
   ball.style.transform = `translate(${x - size / 2}px, ${y - size * (0.7 + 1.1 * hop)}px)${squash}`;
 }
 

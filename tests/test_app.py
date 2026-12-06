@@ -1211,3 +1211,11 @@ def test_music_between_singers_is_off_after_an_update_and_on_for_new_installs(cl
                                                                       "song": client.get("/api/state").json["idle"]["song"]}
     for bad in ({"idle_volume": 0}, {"idle_volume": 1.5}, {"idle_music": "yes"}):
         assert client.post("/api/admin/settings", json=bad, headers=PIN).status_code == 400
+
+
+def test_staff_see_when_the_tv_cannot_make_a_sound_yet(client):
+    tv = {"X-Player": "tv-1"}
+    client.get("/api/state", headers={**tv, "X-Sound": "off"})         # the TV page is open, but nobody has clicked it
+    assert client.get("/api/admin/health", headers=PIN).json["tv"]["sound"] is False
+    client.get("/api/state", headers={**tv, "X-Sound": "on"})
+    assert client.get("/api/admin/health", headers=PIN).json["tv"]["sound"] is True

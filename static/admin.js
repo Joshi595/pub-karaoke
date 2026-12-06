@@ -104,14 +104,16 @@ Object.assign(T.en, { eventTitle: "Tonight's event", newEvent: "Start a fresh ni
   storageFull: "Storage is full. Free some disk space before preparing more songs.", backupProblem: "Backup needs attention", backupOk: "Last backup",
   noBackup: "No successful backup yet", online: "Internet link connected", localOnly: "Local access only — internet link unavailable", workerUnavailable: "Song maker is not installed",
   tvOn: "TV screen connected", tvOnLaptop: "TV laptop connected", tvOff: "TV screen not connected", tvOffLaptop: "TV laptop not connected: is it on, and on the staff network?", tvSince: "last seen",
-  tvLinkStopped: "The TV laptop's link has stopped: close the karaoke window on the PC and start it again" });
+  tvLinkStopped: "The TV laptop's link has stopped: close the karaoke window on the PC and start it again",
+  tvSilent: "TV screen connected, but silent: click it once, or press a key on its keyboard, so it can play sound" });
 Object.assign(T.de, { eventTitle: "Heutiger Abend", newEvent: "Neuen Abend starten", newEventSure: "Nochmal tippen: Warteschlange löschen",
   closeRequests: "Songwünsche schließen", openRequests: "Songwünsche wieder öffnen", requestOpen: "Songwünsche offen", requestClosed: "Songwünsche geschlossen",
   healthTitle: "Systemstatus", failedAction: "Die Änderung wurde nicht abgeschlossen. Verbindung prüfen und erneut versuchen.",
   storageFull: "Speicher voll. Vor weiteren Songs bitte Speicherplatz freigeben.", backupProblem: "Sicherung benötigt Aufmerksamkeit", backupOk: "Letzte Sicherung",
   noBackup: "Noch keine erfolgreiche Sicherung", online: "Internetverbindung aktiv", localOnly: "Nur lokaler Zugriff — Internetlink nicht verfügbar", workerUnavailable: "Song-Macher ist nicht installiert",
   tvOn: "Fernseh-Bildschirm verbunden", tvOnLaptop: "TV-Laptop verbunden", tvOff: "Fernseh-Bildschirm nicht verbunden", tvOffLaptop: "TV-Laptop nicht verbunden: ist er an und im Personal-Netz?", tvSince: "zuletzt gesehen",
-  tvLinkStopped: "Die Verbindung zum TV-Laptop ist ausgefallen: das Karaoke-Fenster am PC schließen und neu starten" });
+  tvLinkStopped: "Die Verbindung zum TV-Laptop ist ausgefallen: das Karaoke-Fenster am PC schließen und neu starten",
+  tvSilent: "Fernseh-Bildschirm verbunden, aber stumm: einmal darauf klicken oder eine Taste drücken, damit er Ton abspielen kann" });
 
 const $ = id => document.getElementById(id);
 const minutes = secs => Math.max(1, Math.ceil(secs / 60));
@@ -348,7 +350,7 @@ async function loadHealth() {
     if (!r.ok) throw new Error("health");
     const h = await r.json();
     const laptopTv = h.tv.mode === "laptop", when = s => new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(new Date(s * 1000));
-    $("tvStatus").textContent = h.tv.link === false ? t().tvLinkStopped : h.tv.connected ? (laptopTv ? t().tvOnLaptop : t().tvOn)
+    $("tvStatus").textContent = h.tv.link === false ? t().tvLinkStopped : h.tv.connected ? (h.tv.sound === false ? t().tvSilent : laptopTv ? t().tvOnLaptop : t().tvOn)
       : `${laptopTv ? t().tvOffLaptop : t().tvOff}${h.tv.seen ? ` (${t().tvSince} ${when(h.tv.seen)})` : ""}`;
     $("networkStatus").textContent = `${h.connection.internet ? t().online : t().localOnly}. ${h.connection.lan_url}`;
     $("diskStatus").textContent = h.storage.blocked ? t().storageFull : t().gbFree(h.storage.library_gb, h.storage.free_gb);

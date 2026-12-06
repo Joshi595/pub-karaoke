@@ -28,3 +28,7 @@ Connect-Karaoke-TV.bat
 dist/
 .superpowers/
 docs/superpowers/
+
+# design checker: per-machine cache and private exceptions
+.impeccable/hook.cache.json
+.impeccable/config.local.json

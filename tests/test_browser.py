@@ -291,3 +291,25 @@ def test_pages_pass_automated_accessibility_checks(browser, stage):
                 problems.append(f"{url} {v['id']}: {v['help']} ({len(v['nodes'])}x, e.g. {v['nodes'][0]['target']})")
     p.close()
     assert not problems, "\n".join(problems)
+
+
+def test_music_fills_the_room_between_singers_and_stops_for_the_singer(browser, stage):
+    web, local, _ = stage
+    web.config["settings"]["idle_music"] = True
+    p = browser.new_page(reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(local + "/tv")
+        start = time.monotonic()
+        wait_js(p, "filler !== null && level > 0.3", 5000)                 # an open night, nobody waiting: music within 5 s
+        assert time.monotonic() - start < 5
+        assert "Track" in p.locator("#nowPlaying").inner_text() and p.locator("#singalong").is_visible()
+        web.test_client().post("/api/queue", json={"name": "Anna", "song_id": "test-track"})
+        wait_js(p, "scene === 'singing'")
+        assert p.evaluate("filler === null && fillerFading === null")       # the singer starts in silence
+        assert not p.locator("#singalong").is_visible()
+        wait_js(p, "scene === 'lobby' && filler !== null", 15000)          # after the applause, music again
+        web.config["settings"]["idle_music"] = False                       # staff switch it off
+        wait_js(p, "filler === null", 5000)
+        assert not errors
+    finally: p.close()

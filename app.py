@@ -1345,7 +1345,8 @@ def create_app(root):
     def api_state():
         device = guest_device() or (None if public_request() else request.args.get("device"))
         if "X-Player" in request.headers and not public_request() and from_laptop(request.remote_addr):
-            tv_player()  # the TV's heartbeat: it keeps the queue while it's showing
+            if tv_player():  # the TV's heartbeat: it keeps the queue while it's showing
+                player["sound"] = request.headers.get("X-Sound") != "off"  # off: nobody has clicked the TV page yet
         with lock:
             if party.synctest and time.monotonic() > synctest_until[0]:
                 party.synctest = False
@@ -1525,6 +1526,7 @@ def create_app(root):
                        connection={"internet": bool(tunnel[0] or settings["public_url"]), "join_url": join_url(),
                                    "lan_url": f"http://{lan_ip()}:{settings['guest_port']}/"},
                        tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15,
+                           "sound": player.get("sound", True),
                            "link": app.config["tv_link"]()},  # None: no laptop at the TV; False: its link stopped
                        backup=maintenance_status)
 

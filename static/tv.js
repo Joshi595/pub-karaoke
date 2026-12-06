@@ -42,7 +42,7 @@ async function loadSong(slug) {
 }
 
 function startSong(bufs, offset = 0) {
-  stopAudio();
+  stopAudio(); silenceFiller();
   const when = ctx.currentTime + 0.2;
   const inst = ctx.createBufferSource(), voc = ctx.createBufferSource();
   inst.buffer = bufs.inst; voc.buffer = bufs.voc;
@@ -266,6 +266,7 @@ function startSyncTest() {
     for (let i = 0; i < d.length; i++) d[i] = Math.sin(2 * Math.PI * 1500 * i / ctx.sampleRate) * (1 - i / d.length);
   }
   syncStart = ctx.currentTime + 0.5; nextClick = 0;
+  fadeOutFiller();
   show("synctest");
 }
 function stopSyncTest() { clicks.forEach(s => { try { s.stop(); } catch (e) {} }); clicks = []; show("lobby"); }
@@ -278,6 +279,61 @@ function drawSyncTest() {
   const f = ((seen % 1) + 1) % 1;
   $("flash").classList.toggle("on", f < 0.1);
   $("syncDelay").textContent = `${state?.display?.screen_delay_ms || 0} ms`;
+}
+
+// ---------------------------------------------------------------- music between singers
+// While the lobby shows and nobody is called, a made song plays (the server picks it: /api/filler), faded in over 1 s
+// and out over 1.5 s. It has its own sources and gain, and never touches `busy`, `current` or `run`: the next singer
+// is called exactly as without it.
+let filler = null, fillerFading = null, fillerAsking = false, fillerAskAt = 0, fillerEnded = null, stateAt = 0;
+const wantFiller = () => unlocked && scene === "lobby" && !current && !!state?.idle?.music && !state.synctest;
+
+function fadeOutFiller(seconds = 1.5) {
+  const f = filler;
+  if (!f) return;
+  filler = null; fillerFading = f;
+  $("singalong").hidden = true;
+  const t = ctx.currentTime, g = f.gain.gain;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + seconds);
+  f.sources.forEach(s => { try { s.stop(t + seconds); } catch (e) {} });
+}
+function silenceFiller() {
+  fadeOutFiller(0);
+  fillerFading?.sources.forEach(s => { try { s.stop(); } catch (e) {} });
+  fillerFading = null;
+}
+
+async function idleMusic() {
+  const idle = state?.idle?.song;
+  // the server stopped it (a singer was called, staff skipped it or switched the music off, the night ended); only a
+  // state fetched after this track started can say so
+  const gone = filler && stateAt > filler.since && (!idle || idle.id !== filler.id || idle.started !== filler.started);
+  if (filler && (!wantFiller() || gone)) fadeOutFiller();
+  if (filler && ctx.currentTime > filler.at + 1) filler.gain.gain.setTargetAtTime(state.idle.volume, ctx.currentTime, 0.1);
+  if (!wantFiller() || filler || fillerAsking || performance.now() < fillerAskAt) return;
+  fillerAsking = true;
+  try {
+    const pick = (await post("/api/filler", { ended: fillerEnded })).song;
+    fillerEnded = null;
+    if (!pick) { fillerAskAt = performance.now() + 5000; return; }
+    const bufs = await loadSong(pick.id);
+    if (!wantFiller()) return;  // a singer was called while it loaded
+    const at = ctx.currentTime + 0.1, gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(state.idle.volume, at + 1);
+    gain.connect(pre);
+    const sources = [bufs.inst, bufs.voc].map(b => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(gain); s.start(at); return s; });
+    const me = filler = { ...pick, since: performance.now(), at, bufs, sources, gain };
+    sources[0].onended = () => {
+      gain.disconnect();
+      if (fillerFading === me) fillerFading = null;
+      if (filler !== me) return;
+      filler = null; fillerEnded = me.id; fillerAskAt = performance.now() + 3000;  // the next track after 3 s
+      $("singalong").hidden = true;
+    };
+    $("nowPlaying").textContent = `Now playing / Jetzt läuft: ${pick.title} – ${pick.artist}`;
+    $("singalong").hidden = false;
+  } catch (e) { fillerAskAt = performance.now() + 5000; }
+  finally { fillerAsking = false; }
 }
 
 // ---------------------------------------------------------------- scenes
@@ -330,9 +386,9 @@ async function poll() {
   polling = true;
   const asked = performance.now();
   try {
-  const response = await fetch("/api/state", { headers: { "X-Player": PLAYER }, signal: AbortSignal.timeout(5000) });
+  const response = await fetch("/api/state", { headers: { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off" }, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");
-  state = await response.json();
+  state = await response.json(); stateAt = asked;
   $("connection").hidden = true;
   master.gain.setTargetAtTime(state.volume, ctx.currentTime, 0.05);
   vocGain.gain.setTargetAtTime(state.help_vocals ?? 0.25, ctx.currentTime, 0.05);
@@ -355,6 +411,7 @@ async function poll() {
   if (unlocked && state.synctest && scene === "lobby" && !busy) startSyncTest();
   if (!state.synctest && scene === "synctest") stopSyncTest();
   if (scene === "lobby" && !busy && unlocked && (state.queue.length || state.now_playing)) next();
+  idleMusic();
   } catch (e) { $("connection").hidden = false; }
   finally { polling = false; }
 }
@@ -414,6 +471,7 @@ async function performSong(entry) {
   const my = ++run;
   const alive = () => my === run;
   current = { ...entry, since: performance.now() };
+  fadeOutFiller();
   const cover = entry.song_id && `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`;
   const forced = state?.display?.theme;  // staff can set one theme for the whole night
   const scenes = nightScenes();

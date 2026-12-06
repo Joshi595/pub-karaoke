@@ -1,0 +1,62 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "static/tv.css"
+        ],
+        "createdAt": "2026-12-06T04:07:47.303Z",
+        "reason": "the karaoke word wipe (sung colour filling each word) is the lyric engine the owner chose to keep; master plan Decisions"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "static/tv.html"
+        ],
+        "createdAt": "2026-12-06T04:07:47.404Z",
+        "reason": "same wipe, reported through tv.css"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "static/tv.html"
+        ],
+        "createdAt": "2026-12-06T04:07:47.519Z",
+        "reason": "the venue logo <img> gets its src from look.js at run time; with no logo set it is hidden"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "static/guest.html"
+        ],
+        "createdAt": "2026-12-06T04:07:47.692Z",
+        "reason": "the venue logo <img> gets its src from look.js at run time; with no logo set it is hidden"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "static/admin.html"
+        ],
+        "createdAt": "2026-12-06T04:07:47.848Z",
+        "reason": "the venue logo <img> gets its src from look.js at run time; with no logo set it is hidden"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "static/print.html"
+        ],
+        "createdAt": "2026-12-06T04:07:47.973Z",
+        "reason": "the venue logo <img> gets its src from look.js at run time; with no logo set it is hidden"
+      }
+    ]
+  }
+}

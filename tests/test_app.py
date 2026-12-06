@@ -911,7 +911,8 @@ def test_values_of_the_wrong_type_get_a_clean_no(client):
 
 
 def test_every_look_reads_in_a_dark_room():
-    """WCAG AA in every look: text 4.5:1, and the outline of a text field 3:1 (fields use --muted for it)."""
+    """WCAG AA in every look: text 4.5:1 on the background and on panels; control borders and the focus ring 3:1.
+    Each look sets every colour and font role itself; roles shared by all looks may point at another (var(--accent))."""
     import re
     from pathlib import Path
     css = Path("static/looks.css").read_text(encoding="utf-8")
@@ -922,13 +923,20 @@ def test_every_look_reads_in_a_dark_room():
     def ratio(a, b):
         hi, lo = sorted((lum(a), lum(b)), reverse=True)
         return (hi + 0.05) / (lo + 0.05)
+    shared = dict(re.findall(r"--([\w-]+):\s*([^;]+);", re.search(r":root, \[data-look\] \{([^}]*)\}", css).group(1)))
     looks = dict(re.findall(r'\[data-look="(\w+)"\]\s*\{([^}]*)\}', css))
     assert set(looks) == {"stage", "pub", "neon", "daylight", "halloween"}
     for look, block in looks.items():
-        v = dict(re.findall(r"--([\w-]+):\s*(#[0-9A-Fa-f]{6})", block))
-        for fg, bg in (("fg", "bg"), ("fg", "surface"), ("muted", "bg"), ("muted", "surface"), ("accent", "bg"),
-                       ("on-accent", "accent"), ("on-paper", "paper"), ("danger", "paper")):
-            assert ratio(v[fg], v[bg]) >= 4.5, f"{look}: --{fg} on --{bg} is {ratio(v[fg], v[bg]):.2f}:1"
+        v = {**shared, **dict(re.findall(r"--([\w-]+):\s*([^;]+);", block))}
+        assert {"display-font", "body-font", "headline-font", "quote-style"} <= set(v), f"{look} misses a font role"
+        hexes = {k: v[x[6:-1]] if (x := v[k]).startswith("var(") else x for k in v}
+        text = [(fg, bg) for fg in ("fg", "muted", "accent-text", "ok", "warn") for bg in ("bg", "surface")]
+        for fg, bg in text + [("on-accent", "accent"), ("on-paper", "paper"), ("danger", "paper"), ("on-paper", "paper-bad"),
+                              ("on-danger", "danger")]:
+            assert ratio(hexes[fg], hexes[bg]) >= 4.5, f"{look}: --{fg} on --{bg} is {ratio(hexes[fg], hexes[bg]):.2f}:1"
+        for edge, bg in [(e, b) for e in ("edge", "focus", "accent") for b in ("bg", "surface")]:
+            assert ratio(hexes[edge], hexes[bg]) >= 3, f"{look}: --{edge} on --{bg} is {ratio(hexes[edge], hexes[bg]):.2f}:1"
+    assert "color-mix" in shared["scrim"]  # the TV's soft dark layer behind words, in each look's own dark
 
 
 # ---------------------------------------------------------------- server fixes (plan R0.3)

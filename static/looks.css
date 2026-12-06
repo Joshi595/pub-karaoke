@@ -1,6 +1,14 @@
 /* The venue's look, shared by every page: staff pick one on the staff page (Venue look), with their own accent and icon.
    Each look is a palette plus a display face; body text is always Atkinson Hyperlegible, made for reading in dim rooms.
-   "paper" is the light surface of the song tickets and toasts: it stays light in every look so warnings read on it. */
+   "paper" is the light surface of the song tickets and toasts: it stays light in every look so warnings read on it.
+   Roles (DESIGN.md): text --fg, --muted, --accent-text, --ok, --warn (4.5:1 on --bg and --surface); --edge and --focus
+   (3:1, control borders and the focus ring); --scrim behind words on the TV. Components use roles, never raw colours. */
+/* the roles every look shares; a venue's accent goes in --accent, and --accent-text only when it reads as text (look.js) */
+:root, [data-look] {
+  --accent-text: var(--accent); --focus: var(--accent);
+  --paper-bad: #F2C7BC; --on-danger: #FFFFFF;
+  --scrim: color-mix(in srgb, var(--bg) 80%, transparent);
+}
 @font-face { font-family: "Atkinson"; src: url(/static/vendor/fonts/atkinsonhyperlegible-400-normal.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "Atkinson"; font-weight: 700; src: url(/static/vendor/fonts/atkinsonhyperlegible-700-normal.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: "Fell"; src: url(/static/vendor/fonts/imfellenglish-400-normal.woff2) format("woff2"); font-display: swap; }
@@ -16,7 +24,8 @@
   --fg: #F7EFE6; --muted: #BBA9C6;
   --accent: #FFB13B; --on-accent: #1B1222;
   --paper: #F7EFE6; --on-paper: #1B1222; --danger: #9E2A2B;
-  --display-font: "Oswald", "Arial Narrow", sans-serif;
+  --edge: #7E6A8C; --ok: #7FD68B; --warn: #FF8A7A;
+  --display-font: "Oswald", "Arial Narrow", sans-serif; --headline-font: var(--display-font);
   --body-font: "Atkinson", system-ui, sans-serif;
   --quote-style: normal;  /* taglines and lyric lines: italic only where the face has a real italic */
   color-scheme: dark;
@@ -27,7 +36,9 @@
   --fg: #EFE3C8; --muted: #8FA897;
   --accent: #C9A045; --on-accent: #0F2A20;
   --paper: #EFE3C8; --on-paper: #0F2A20; --danger: #8C3B2A;
-  --display-font: "Fell", Georgia, serif;
+  --edge: #6E8E7C; --ok: #8FD49A; --warn: #F28B6B;
+  --display-font: "Fell", Georgia, serif; --headline-font: var(--display-font);
+  --body-font: "Atkinson", system-ui, sans-serif;
   --quote-style: italic;
 }
 /* neon: a late-night sign, hot pink on deep indigo */
@@ -36,7 +47,10 @@
   --fg: #F5F2FF; --muted: #ABA4D4;
   --accent: #FF4FB8; --on-accent: #15102C;
   --paper: #F5F2FF; --on-paper: #15102C; --danger: #A1173F;
-  --display-font: "Orbitron", sans-serif;
+  --edge: #6F65A8; --ok: #6FE3A5; --warn: #FFB35C;
+  --display-font: "Orbitron", sans-serif; --headline-font: var(--display-font);
+  --body-font: "Atkinson", system-ui, sans-serif;
+  --quote-style: normal;
 }
 /* daylight: a café afternoon, cobalt ink on a pale sky */
 [data-look="daylight"] {
@@ -44,7 +58,10 @@
   --fg: #16203A; --muted: #4B5873;
   --accent: #2347D6; --on-accent: #FFFFFF;
   --paper: #FFFFFF; --on-paper: #16203A; --danger: #A32020;
-  --display-font: "Fredoka", system-ui, sans-serif;
+  --edge: #7A869C; --ok: #1E7A3A; --warn: #A34F00;
+  --display-font: "Fredoka", system-ui, sans-serif; --headline-font: var(--display-font);
+  --body-font: "Atkinson", system-ui, sans-serif;
+  --quote-style: normal;
   color-scheme: light;
 }
 /* the venue's own logo, uploaded on the staff page (look.js sets data-logo). Shown like a lit sign: a rim in the
@@ -61,9 +78,6 @@ img.logo { display: none; }
 .banner .logo { position: relative; z-index: 1; }
 .banner.live .logo { position: absolute; top: 50%; left: 50%; translate: -50% -50%; max-height: 58%; max-width: 80%; width: auto; }
 
-/* the headline face: the venue's name and the TV's big titles. The look's own display face, unless it has a louder one */
-:root, [data-look] { --headline-font: var(--display-font); }
-
 /* halloween: a full moon over a plum night, pumpkin light, dripping horror-film titles. Pick it for the night, or
    let a special night switch to it by itself; on the TV it brings its own backdrop (themes.js) for every song.
    Creepster only for headlines: song titles in it would be hard to read in a dim room. */
@@ -72,6 +86,9 @@ img.logo { display: none; }
   --fg: #F4EBDD; --muted: #B8A2C6;
   --accent: #FF7A1A; --on-accent: #120A18;
   --paper: #F4EBDD; --on-paper: #120A18; --danger: #B3261E;
+  --edge: #7B6489; --ok: #7FD68B; --warn: #FFD25E;
   --display-font: "Oswald", "Arial Narrow", sans-serif;
-  --headline-font: "Creepster", "Oswald", sans-serif;
+  --headline-font: "Creepster", "Oswald", sans-serif;  /* the headline face: the venue's name and the TV's big titles */
+  --body-font: "Atkinson", system-ui, sans-serif;
+  --quote-style: normal;
 }

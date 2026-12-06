@@ -10,13 +10,14 @@ function applyVenueLook(look) {
   root.dataset.look = night || look.look;
   root.toggleAttribute("data-logo", !!look.logo);  // looks.css shows img.logo only then
   document.querySelectorAll("img.logo").forEach(img => { if (look.logo && img.getAttribute("src") !== look.logo) img.src = look.logo; });
-  root.style.removeProperty("--accent");
-  root.style.removeProperty("--on-accent");
-  // the staff's own colour, if it reads on this look's background (it is also text: links, "Show more"), with text
-  // on it that stays readable, whatever the colour
-  if (look.accent && !night && contrast(look.accent, getComputedStyle(root).getPropertyValue("--bg").trim()) >= 3) {
+  ["--accent", "--on-accent", "--accent-text"].forEach(p => root.style.removeProperty(p));
+  // the staff's own colour, if it stands out on this look's background (buttons, chips, the ticket), with text on it
+  // that stays readable whatever the colour. As text (links, "Show more") only where it reads: else the text colour.
+  const role = name => getComputedStyle(root).getPropertyValue(name).trim();
+  if (look.accent && !night && contrast(look.accent, role("--bg")) >= 3) {
     root.style.setProperty("--accent", look.accent);
     root.style.setProperty("--on-accent", contrast(look.accent, "#111111") >= contrast(look.accent, "#FFFFFF") ? "#111111" : "#FFFFFF");
+    if (Math.min(contrast(look.accent, role("--bg")), contrast(look.accent, role("--surface"))) < 4.5) root.style.setProperty("--accent-text", "var(--fg)");
   }
   let icon = document.querySelector("link[rel=icon]");
   if (!icon) { icon = document.createElement("link"); icon.rel = "icon"; document.head.append(icon); }

@@ -300,6 +300,21 @@ def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
     finally: p.close()
 
 
+def test_a_venue_colour_too_dim_to_read_fills_but_never_writes(browser, stage):
+    web, _, public = stage
+    pin = {"X-Pin": "999999"}
+    p = browser.new_page(reduced_motion="reduce")
+    role = lambda name: p.evaluate(f"getComputedStyle(document.documentElement).getPropertyValue('{name}').trim()")
+    try:
+        web.test_client().post("/api/admin/settings", json={"look": "stage", "accent": "#c0503a"}, headers=pin)  # 3.9:1 on stage
+        p.goto(public + "/"); wait_js(p, "state && getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#c0503a'")
+        assert role("--accent-text") == role("--fg") and p.evaluate("getComputedStyle(document.querySelector('.ghost, .link')).color") == "rgb(247, 239, 230)"
+        web.test_client().post("/api/admin/settings", json={"accent": "#4a8fcf"}, headers=pin)  # 4.6:1 on the panels too: it may write
+        p.goto(public + "/"); wait_js(p, "state && getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === '#4a8fcf'")
+        assert role("--accent-text") == "#4a8fcf"
+    finally: p.close()
+
+
 def test_adding_a_night_changes_nothing_tonight(browser, stage):
     from datetime import date, timedelta
     web, _, public = stage

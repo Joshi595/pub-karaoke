@@ -12,6 +12,9 @@ colors:
   ticket-paper: "#F7EFE6"
   ticket-ink: "#1B1222"
   stage-danger: "#9E2A2B"
+  stage-edge: "#7E6A8C"
+  stage-ok: "#7FD68B"
+  stage-warn: "#FF8A7A"
   error-paper: "#F2C7BC"
   pub-bg: "#0F2A20"
   pub-accent: "#C9A045"
@@ -224,9 +227,12 @@ default **stage** look in full and the background and accent of the other four.
 **The Venue's Accent Rule.** A venue's own accent replaces the look's accent only when it reaches 3:1 on
 the look's background, and is used as text only at 4.5:1; otherwise it fills and never writes.
 
-**The Semantic Token Rule.** Components use role names, never raw colours. Planned roles added to every look:
-`--edge` (control borders, 3:1 on background and surface), `--accent-text` (accent as text, 4.5:1), `--ok`,
-`--warn`, `--focus`, `--scrim`. A test computes every text, edge and accent pair in all five looks.
+**The Semantic Token Rule.** Components use role names, never raw colours. Every look sets `--edge` (control
+borders, 3:1 on background and surface), `--ok` and `--warn` (status text, 4.5:1) and all four font roles
+(`--display-font`, `--headline-font`, `--body-font`, `--quote-style`). Shared by all looks: `--accent-text` (the
+accent as text; the text colour when a venue's accent is under 4.5:1), `--focus` (the focus ring), `--scrim`
+(behind words on the TV), `--paper-bad` (the failed-action toast) and `--on-danger`. A test computes every text,
+edge and accent pair in all five looks (`test_every_look_reads_in_a_dark_room`).
 
 ## Typography
 

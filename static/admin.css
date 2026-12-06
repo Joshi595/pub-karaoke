@@ -32,10 +32,7 @@ small { font-size: var(--text-caption); }
 .chips li[data-state="warn"]::before, .phase[data-state="warn"]::before { background: var(--warn); }
 .phase[data-state="call"]::before { background: var(--accent); }
 .playhead { display: flex; align-items: center; gap: var(--space-sm); margin: 0 0 var(--space-md); font-variant-numeric: tabular-nums; }
-.playhead progress { flex: 1; height: 8px; appearance: none; border: 0; border-radius: var(--radius-pill); background: var(--edge); overflow: hidden; accent-color: var(--accent); }
-.playhead progress::-webkit-progress-bar { background: var(--edge); }
-.playhead progress::-webkit-progress-value { background: var(--accent); }
-.playhead progress::-moz-progress-bar { background: var(--accent); }
+.playhead .meter { flex: 1; width: auto; }
 .playhead span { color: var(--muted); white-space: nowrap; }
 .ask { margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); border: 2px solid var(--accent); border-radius: var(--radius-control); }
 .ask p { margin: 0 0 var(--space-xs); font-weight: 700; }
@@ -187,6 +184,17 @@ ul.care { list-style: none; margin: var(--space-xs) 0 0; padding: 0; }
 .care .acts { display: flex; gap: var(--space-xs); }
 .care .acts .btn { flex: 0 1 auto; min-height: var(--control-min); }
 .care small { display: block; }
+.saymsg { margin: var(--space-xs) 0 0; font-weight: 700; }
+.saymsg:empty { display: none; }
+.meter { width: 100%; height: 8px; appearance: none; border: 0; border-radius: var(--radius-pill); background: var(--edge); overflow: hidden; accent-color: var(--accent); }
+.meter::-webkit-progress-bar { background: var(--edge); }
+.meter::-webkit-progress-value { background: var(--accent); }
+.meter::-moz-progress-bar { background: var(--accent); }
+.group h3 { font-size: var(--text-body); margin: var(--space-md) 0 0; }
+.libtools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: end; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-top: var(--space-sm); }
+.pager .btn { flex: none; min-height: var(--control-min); }
+.pager span { color: var(--muted); font-size: var(--text-label); text-align: center; }
 input.icon { width: 5.5em; font-size: var(--text-body-large); text-align: center; }
 input[type="color"] { flex: none; width: 72px; min-height: var(--control); padding: var(--space-xxs); border-radius: var(--radius-control); border: 2px solid var(--edge); background: var(--bg); }
 /* each look previews itself: the tile carries the look, so its colours and display face are that look's own */

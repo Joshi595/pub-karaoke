@@ -305,6 +305,36 @@ def test_setup_lists_what_the_first_night_still_needs(browser, stage):
     finally: staff.close()
 
 
+def test_staff_make_songs_ahead_and_look_through_the_library(browser, stage):
+    _, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    def with_an_order(route):  # the song maker's list as it is while staff wait for a song they asked for
+        response = route.fetch(); data = response.json(); data["orders"] = ["Abba - Waterloo"]
+        route.fulfill(response=response, json=data)
+    try:
+        staff.goto(public + "/admin?lang=en#songs"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        library = staff.locator("#libraryList")
+        library.get_by_text("Track, Test").wait_for()
+        assert "Page 1 of 1 · 1 song" in staff.locator("#libraryPages").inner_text()
+        staff.locator("#libraryFind").fill("zzz")
+        library.get_by_text("No songs match.").wait_for()
+        staff.locator("#libraryFind").fill("")
+        library.get_by_text("Track, Test").wait_for()
+        staff.locator("#libraryFilter").select_option("weak")          # songs whose timing may be off
+        library.get_by_text("Made before timing was checked").wait_for()
+        staff.locator("#makeSearch").fill("Abba - Waterloo")
+        staff.get_by_role("button", name="Make “Abba - Waterloo”").click()
+        staff.get_by_text("There's no song maker on this PC.").wait_for()   # said beside the search, not lost in a toast
+        staff.route("**/api/admin/songs*", with_an_order)
+        cancel = staff.get_by_role("button", name="Cancel: Abba - Waterloo")
+        cancel.wait_for()
+        with staff.expect_request("**/api/admin/cancel_make") as asked:
+            cancel.click()
+        assert asked.value.post_data_json == {"wish": "Abba - Waterloo"} and not errors
+    finally: staff.close()
+
+
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
     for name in ("Prank", "Prank Two", "Prank Three"):

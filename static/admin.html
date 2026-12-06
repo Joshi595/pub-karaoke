@@ -51,7 +51,7 @@
         <p class="what" id="what"></p>
       </div>
       <div class="playhead" id="playhead" hidden>
-        <progress id="songProgress" data-tl="progressLabel"></progress><span id="timeLeft"></span>
+        <progress class="meter" id="songProgress" data-tl="progressLabel"></progress><span id="timeLeft"></span>
       </div>
       <div class="buttons">
         <button type="button" class="btn main" id="skip" data-t="skip"></button>
@@ -127,17 +127,34 @@
 
   <!-- Songs: the library and the song maker -->
   <div class="sheet" id="panel-songs" role="tabpanel" aria-labelledby="tab-songs" hidden>
+    <section class="group" id="makeAhead" aria-labelledby="makeTitle">
+      <h2 id="makeTitle" data-t="makeTitle"></h2>
+      <div class="field"><label for="makeSearch" data-t="makeSearch"></label>
+        <input id="makeSearch" class="text" type="search" autocomplete="off" aria-describedby="makeMsg"></div>
+      <p class="saymsg" id="makeMsg" role="status"></p>
+      <ul class="care" id="makeResults"></ul>
+    </section>
     <section class="group" id="songCare" aria-labelledby="songCareTitle">
       <h2 id="songCareTitle" data-t="songCare"></h2>
       <p id="library"></p>
       <div class="buttons" id="raiseBox" hidden><button type="button" class="btn" id="raiseLimit"></button></div>
       <p id="makingNow"></p>
+      <progress class="meter" id="makeProgress" max="100" data-tl="songCare" hidden></progress>
       <p class="sub" id="nextUp"></p>
+      <h3 id="ordersTitle" data-t="ordersTitle" hidden></h3>
+      <ul class="care" id="ordersList" aria-labelledby="ordersTitle"></ul>
     </section>
-    <section class="group" aria-labelledby="weakTitle">
-      <h2 id="weakTitle" data-t="weakTitle"></h2>
-      <small class="sub" data-t="weakNote"></small>
-      <ul class="care" id="weakList"></ul>
+    <section class="group" id="librarySection" aria-labelledby="libraryTitle">
+      <h2 id="libraryTitle" data-t="libraryTitle"></h2>
+      <div class="libtools">
+        <div class="field"><label for="libraryFind" data-t="libraryFind"></label><input id="libraryFind" class="text" type="search" autocomplete="off"></div>
+        <div class="field"><label for="libraryFilter" data-t="libraryShow"></label>
+          <select id="libraryFilter"><option value="all" data-t="filterAll"></option><option value="weak" data-t="weakTitle"></option></select></div>
+      </div>
+      <small class="sub" id="weakNote" data-t="weakNote" hidden></small>
+      <ul class="care" id="libraryList"></ul>
+      <div class="pager"><button type="button" class="btn" id="prevPage" data-t="prevPage"></button>
+        <span id="libraryPages"></span><button type="button" class="btn" id="nextPage" data-t="nextPage"></button></div>
     </section>
     <section class="group" aria-labelledby="failedTitle">
       <h2 id="failedTitle" data-t="failedTitle"></h2>

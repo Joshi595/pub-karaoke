@@ -496,12 +496,33 @@ async function loadHealth() {
 
 // Songs: what the song maker is doing, and the songs that need a hand.
 let care = null;
+let library = { q: "", weak: false, page: 1 }, careSeq = 0;
 async function loadCare() {
-  const r = await fetch("/api/admin/songs", { headers: { "X-Staff": staff }, signal: timeout(10000) }).catch(() => null);
-  if (r && r.ok) { care = await r.json(); renderCare(); }
+  const my = ++careSeq, { q, weak, page } = library;
+  const r = await fetch(`/api/admin/songs?q=${encodeURIComponent(q)}&page=${page}${weak ? "&weak=1" : ""}`,
+                        { headers: { "X-Staff": staff }, signal: timeout(10000) }).catch(() => null);
+  if (my === careSeq && r && r.ok) { care = await r.json(); renderCare(); }  // a slower, older answer doesn't win
+}
+// A list redrawn only when what it shows changes: a poll every 2 s mustn't take the focus off a button in it.
+function setList(list, key, rows, empty) {
+  key = JSON.stringify([lang, key]);
+  if (list.dataset.key === key || list.querySelector("[data-armed]")) return;
+  list.dataset.key = key;
+  list.replaceChildren(...(rows.length ? rows : empty ? [el("li", "empty", empty)] : []));
+}
+function careRow(label, note, buttons) {
+  const li = el("li"), info = el("span", null, label), acts = el("div", "acts");
+  info.translate = false;
+  if (note) info.append(el("small", null, note));
+  acts.append(...buttons);
+  li.append(info, acts);
+  return li;
+}
+function careButton(text, onclick, song, label = `${text}: ${song}`) {  // the song's name too, for screen readers
+  const b = el("button", "btn", text); b.type = "button"; b.onclick = onclick; b.setAttribute("aria-label", label); return b;
 }
 function renderCare() {
-  if (!care || document.querySelector(".care [data-armed]")) return;  // don't redraw under a pending second tap
+  if (!care) return;
   const lib = care.library, raise = lib.suggest_gb > lib.limit_gb ? lib.suggest_gb : 0;
   $("library").textContent = `${t().library(lib.ready, lib.top_ready, lib.top)} ${t().libraryDisk(Math.round(lib.library_gb * 10) / 10, lib.limit_gb, Math.round(lib.free_gb))} ${t().libraryAuto(lib.auto, lib.per_hour)}`;
   $("raiseBox").hidden = !raise;
@@ -510,27 +531,52 @@ function renderCare() {
   const m = care.making;
   const what = m.wish ? (m.wish.startsWith("RETIME ") ? m.wish.slice(7) : m.wish) : "";
   $("makingNow").textContent = m.wish ? t().makingNow(what, t().stages[m.stage] || m.stage, m.pct || 0) : t().idleMaker;
+  $("makeProgress").hidden = !m.wish; $("makeProgress").value = m.pct || 0;
   $("nextUp").textContent = care.next.length ? t().nextUp(care.next.slice(0, 3)) : "";
-  const item = (label, note, buttons) => {
-    const li = el("li"), info = el("span", null, label), acts = el("div", "acts");
-    info.translate = false;
-    info.append(el("small", null, note));
-    acts.append(...buttons);
-    li.append(info, acts);
-    return li;
-  };
-  const button = (text, onclick, song) => {  // the song's name too, for screen readers: every row has the same buttons
-    const b = el("button", "btn", text); b.type = "button"; b.onclick = onclick; b.setAttribute("aria-label", `${text}: ${song}`); return b;
-  };
   const after = p => p.then(loadCare, () => {});
-  $("weakList").replaceChildren(...(care.weak.length ? care.weak.map(s => {
-    const del = button(t().del, () => confirmTap(del, t().delSure, () => after(admin("delete_song", { slug: s.slug }))), s.name);
-    return item(s.name, t().timed(s.aligned), [button(t().retime, () => after(admin("retime", { slug: s.slug })), s.name), del]);
-  }) : [el("li", "empty", t().none)]));
-  $("failedList").replaceChildren(...(care.failed.length ? care.failed.map(s =>
-    item(`${s.artist} - ${s.title}`, t().why[s.why] || s.why, [button(t().retry, () => after(admin("retry", { id: s.id })), `${s.artist} - ${s.title}`)])
-  ) : [el("li", "empty", t().none)]));
+  $("ordersTitle").hidden = !care.orders.length;
+  setList($("ordersList"), care.orders, care.orders.map(wish => careRow(wish, "", [careButton(t().cancel, () => after(admin("cancel_make", { wish })), wish)])));
+  const songs = care.songs;
+  setList($("libraryList"), songs.rows, songs.rows.map(s => {
+    const name = `${s.title}, ${s.artist}`;
+    const del = careButton(t().del, () => confirmTap(del, t().delSure, () => after(admin("delete_song", { slug: s.slug }))), name);
+    return careRow(name, t().timed(s.aligned), [careButton(t().retime, () => after(admin("retime", { slug: s.slug })), name), del]);
+  }), t().noneMatch);
+  $("libraryPages").textContent = t().pageOf(songs.page, songs.pages, songs.total);
+  $("prevPage").disabled = songs.page <= 1; $("nextPage").disabled = songs.page >= songs.pages;
+  setList($("failedList"), care.failed, care.failed.map(s =>
+    careRow(`${s.artist} - ${s.title}`, t().why[s.why] || s.why, [careButton(t().retry, () => after(admin("retry", { id: s.id })), `${s.artist} - ${s.title}`)])
+  ), t().none);
 }
+const findLibrary = debounce(() => loadCare(), 250);
+$("libraryFind").oninput = e => { library = { ...library, q: e.target.value.trim(), page: 1 }; findLibrary(); };
+$("libraryFilter").onchange = e => {
+  library = { ...library, weak: e.target.value === "weak", page: 1 }; $("weakNote").hidden = !library.weak; loadCare();
+};
+$("prevPage").onclick = () => { library.page--; loadCare(); };
+$("nextPage").onclick = () => { library.page++; loadCare(); };
+
+// Make songs ahead: search the song list (or type Artist - Title) and put a song on the song maker's list.
+let makeSeq = 0;
+const makeSay = text => { $("makeMsg").textContent = text; };
+async function makeIt(body, name) {
+  makeSay("");
+  if (await admin("make", body, "POST", (text, code) => makeSay(t().makeErr[code] || text))) { makeSay(t().ordered(name)); loadCare(); }
+}
+const findToMake = debounce(async text => {
+  const my = ++makeSeq;
+  const got = text.length < 2 ? null
+    : await fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal: timeout(10000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+  if (my !== makeSeq) return;
+  const rows = (got?.songs || []).slice(0, 8).map(s => {
+    const name = `${s.title}, ${s.artist}`, done = s.status === "ready" || s.status === "making";
+    const note = { ready: t().stReady, making: t().stMaking(state?.maker?.pct || 0), video: t().stVideo }[s.status] || t().toMake(state?.making_minutes || 6);
+    return careRow(name, note, done ? [] : [careButton(t().makeIt, () => makeIt({ catalog_id: s.id }, name), name)]);
+  });
+  if (/\S\s+-\s+\S/.test(text)) rows.push(careRow(text, "", [careButton(t().makeTyped(text), () => makeIt({ text }, text), text, t().makeTyped(text))]));
+  setList($("makeResults"), [text, got], rows);
+}, 250);
+$("makeSearch").oninput = e => { makeSay(""); findToMake(e.target.value.trim()); };
 
 // The PIN: what went wrong is said under the field; a lock-out counts down, and the button waits with it.
 $("showPin").onchange = () => { $("pin").type = $("showPin").checked ? "text" : "password"; };

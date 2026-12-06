@@ -62,12 +62,12 @@ try { applyVenueLook(JSON.parse(localStorage.getItem("look"))); } catch (e) {}
 // The TV scenes (themes.js) that go with each look, when staff want tonight's theme everywhere: the TV shows another
 // one for each song; phones and the staff page keep the first.
 const LOOK_THEMES = {
-  stage: ["ballad", "rock", "cover"], pub: ["celtic", "knot", "hills", "harp"], neon: ["neon80s", "disco"],
-  daylight: ["pop", "cover"], halloween: ["halloween", "graveyard", "webs", "cauldron"],
+  stage: ["curtain", "spotlight", "ballad", "rock", "cover"], pub: ["brass", "celtic", "knot", "hills", "harp"],
+  neon: ["tubes", "neon80s", "disco"], daylight: ["sky", "pop", "cover"], halloween: ["halloween", "graveyard", "webs", "cauldron"],
 };
 
 // Tonight's theme in a strip (guests' phones, the staff page): the TV's own backdrop, gentler and without the music.
-// p5 and the backdrops load the first time a strip is shown, so pages without one stay light. No look: no strip.
+// The backdrops load the first time a strip is shown, so pages without one stay light. No look: no strip.
 let themesLoaded = null;
 const banners = new Map();
 const loadScript = src => new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"), { src, onload: ok, onerror: fail })));
@@ -79,12 +79,11 @@ function themeBanner(el, look, still = false) {  // still: one frame, for a page
   banners.delete(el);
   el.classList.toggle("live", !!name);
   if (!name) return;
-  themesLoaded ||= loadScript("/static/vendor/p5.min.js").then(() => loadScript("/static/themes.js"));
+  themesLoaded ||= loadScript("/static/backdrop.js").then(() => loadScript("/static/themes.js"));
   themesLoaded.then(() => {
     if (el.dataset.theme !== name || banners.has(el)) return;  // the look changed again while loading
-    const pulse = () => 0.15 + 0.25 * Math.max(0, Math.sin(performance.now() / 500 * Math.PI)) ** 3;  // a gentle 60 bpm
-    banners.set(el, THEMES[name].start(el, { beat: pulse, palette: ["rgb(31,107,74)", "rgb(201,160,69)", "rgb(140,59,42)"], seed: "banner", banner: true,
-                                             ...(still ? { motion: "still" } : {}) }));
+    const calm = still || matchMedia("(prefers-reduced-motion: reduce)").matches ? "still" : "calm";  // a strip moves slowly, or not at all
+    banners.set(el, THEMES[name].start(el, { palette: ["rgb(31,107,74)", "rgb(201,160,69)", "rgb(140,59,42)"], seed: "banner", banner: true, motion: calm }));
     if (!el.dataset.watched) {  // scrolled away: no drawing, for the phone's battery
       el.dataset.watched = "1";
       new IntersectionObserver(([e]) => banners.get(el)?.pause(!e.isIntersecting)).observe(el);

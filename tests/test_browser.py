@@ -776,16 +776,16 @@ def test_staff_not_the_pc_decide_how_the_tv_backdrop_moves(browser, stage):
     web, local, _ = stage
     set_display(web, motion="full")
     p = browser.new_page(reduced_motion="reduce")  # a Windows setting must not freeze the TV without anyone knowing
-    picture = lambda: p.locator("#bg canvas").evaluate("c => c.toDataURL()")
+    frames = lambda: p.evaluate("theme.frames")  # a canvas on the graphics chip reads back blank: count what it draws
     try:
         p.goto(local + "/tv?demo=rock")
-        wait_js(p, "themeMotion === 'full' && document.querySelector('#bg canvas')")
-        first = picture(); p.wait_for_timeout(300)
-        assert picture() != first
+        wait_js(p, "themeMotion === 'full' && document.querySelector('#bg canvas') && theme.frames > 3")
+        first = frames(); p.wait_for_timeout(300)
+        assert frames() > first
         set_display(web, motion="still")
         wait_js(p, "themeMotion === 'still'", timeout=5000)
-        p.wait_for_timeout(300); first = picture(); p.wait_for_timeout(500)
-        assert picture() == first
+        p.wait_for_timeout(300); first = frames(); p.wait_for_timeout(500)
+        assert frames() == first
     finally: p.close()
 
 
@@ -828,6 +828,32 @@ def test_the_album_aurora_draws_and_stays_dark_behind_the_lyrics(browser, stage,
         assert sky > 0.02 and sky > 4 * words, (sky, words)  # the aurora is there, above the words
         assert words < 0.008, words  # even unsung words dimmed to a quarter keep 4.5:1 on it
         assert not errors
+    finally: p.close()
+
+
+SCENES = ("cover", "celtic", "neon80s", "disco", "rock", "ballad", "pop", "halloween", "graveyard", "webs", "cauldron",
+          "knot", "hills", "harp", "curtain", "spotlight", "brass", "tubes", "sky")
+
+
+@pytest.mark.parametrize("name", SCENES)
+def test_every_scene_is_drawn_by_the_graphics_chip_and_stays_dark_behind_the_words(browser, stage, name):
+    web, local, _ = stage
+    set_display(web, motion="full")
+    p = browser.new_page(viewport={"width": 1280, "height": 720}); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.on("console", lambda m: errors.append(m.text) if m.type == "error" and "ERROR" in m.text else None)  # a shader that won't compile
+    try:
+        p.goto(local + f"/tv?demo={name}&t=5")
+        wait_js(p, "look && state && themeMotion === 'full' && theme.frames > 3")
+        assert p.evaluate("n => Object.hasOwn(THEMES, n) && document.body.className === THEMES[n].cls", name)  # this scene, not the aurora
+        assert p.locator("#bg canvas").count() == 1 and not p.evaluate("document.getElementById('bg').style.background")  # not the still fallback
+        box = p.evaluate(LYRIC_BOX)
+        backdrop_only(p)
+        whole, words = mean_luminance(browser, p.screenshot()), mean_luminance(browser, p.screenshot(clip=box))
+        inside = box["width"] * box["height"] / (1280 * 720)
+        around = (whole - words * inside) / (1 - inside)  # the mean of the picture outside the lyric box
+        assert whole > 0.003 and words < 0.7 * around, (whole, words, around)  # a picture there, dimmer where the words are
+        assert not errors, errors
     finally: p.close()
 
 
@@ -1187,8 +1213,11 @@ def test_the_worst_news_is_the_loudest_and_the_desk_keeps_to_the_night(browser, 
         staff.keyboard.press("Escape")
         staff.get_by_role("tab", name="Setup").click()
         staff.locator("#themeBanner canvas").wait_for()
-        first = staff.locator("#themeBanner canvas").evaluate("c => c.toDataURL()"); staff.wait_for_timeout(600)
-        assert staff.locator("#themeBanner canvas").evaluate("c => c.toDataURL()") == first  # still: the TV's PC is busy enough
+        shape = staff.evaluate("(c => [c.width, c.height, c.parentElement.clientWidth / c.parentElement.clientHeight])(document.querySelector('#themeBanner canvas'))")
+        assert shape[0] <= 640 and abs(shape[0] / shape[1] - shape[2]) < 0.05, shape  # the strip's own shape, drawn small
+        drawn = "banners.get(document.getElementById('themeBanner')).frames"
+        staff.wait_for_timeout(300); first = staff.evaluate(drawn); staff.wait_for_timeout(600)
+        assert first >= 1 and staff.evaluate(drawn) == first  # drawn once, then still: the TV's PC is busy enough
         assert not errors
     finally: staff.close()
     phone = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
@@ -1360,8 +1389,7 @@ def ratio(a, b):
 
 def test_sung_words_are_the_brightest_and_read_over_every_backdrop(browser, stage):
     _, local, _ = stage
-    names = ("cover", "celtic", "neon80s", "disco", "rock", "ballad", "pop", "halloween", "graveyard", "webs", "cauldron",
-             "knot", "hills", "harp")
+    names = SCENES
     tv, blank = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"), browser.new_page()
     errors, problems = [], []
     tv.on("pageerror", lambda e: errors.append(str(e)))

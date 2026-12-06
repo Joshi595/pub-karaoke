@@ -5,7 +5,8 @@
 // The engine keeps every scene safe and readable: dark and calm behind the lyric block, a kick brightens by 12% at
 // most and never more than three times a second, dithered so dark gradients don't band on a big TV.
 // ctl: { palette: three CSS rgb() colours, seed, motion: "full" | "calm" | "still", bands() -> { bass, mid, high,
-// kick } (0..1), box() -> the lyric block's DOMRect or null, time() -> seconds }; all but palette are optional.
+// kick } (0..1), box() -> the lyric block's DOMRect or null, time() -> seconds, banner: a phone's strip, drawn in its
+// element's shape }; all but palette are optional.
 // One global name: BACKDROP.
 window.BACKDROP = (() => {
   const KICK_LIFT = 0.12, FLASH_GAP = 0.34, QUIET = { bass: 0, mid: 0, high: 0, kick: 0 };
@@ -106,8 +107,9 @@ void main() {
     const colours = palette.map(css => numbers(css).map(n => (n / 255) ** 2.2));
 
     let scale = LITE ? 0.5 : 1, w = 0, h = 0, gw = 0, gh = 0;
-    function resize() {  // the screen's own shape, 1920x1080 at most, times the scale
-      const dpr = devicePixelRatio || 1, cw = innerWidth * dpr, ch = innerHeight * dpr, k = Math.min(1, 1920 / cw, 1080 / ch) * scale;
+    function resize() {  // the screen's own shape, 1920x1080 at most (a phone's strip: its own shape, 640x360 at most), times the scale
+      const strip = !!ctl.banner, dpr = devicePixelRatio || 1, cw = (strip ? el.clientWidth : innerWidth) * dpr, ch = (strip ? el.clientHeight : innerHeight) * dpr;
+      const k = Math.min(1, (strip ? 640 : 1920) / cw, (strip ? 360 : 1080) / ch) * scale;
       const nw = Math.max(16, Math.round(cw * k)), nh = Math.max(16, Math.round(ch * k));
       if (nw === w && nh === h) return false;
       canvas.width = w = nw; canvas.height = h = nh;

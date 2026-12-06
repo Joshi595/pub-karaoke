@@ -25,10 +25,20 @@ body { font-family: var(--body-font); }
 .shade { text-shadow: 0 .04em .12em #000c; }
 .qr { background: #fff; border-radius: 1.2vh; padding: 1vh; line-height: 0; }
 .qr svg { width: 100%; height: auto; display: block; }
+/* Words outside the lyrics over any backdrop (a moon, an orb, an aurora): a soft dark pool behind them, as the scrim is
+   behind the lyrics. Drawn, not blurred: cheap on a small graphics chip. */
+#upnext, #applause, #oops, #recovering { background: radial-gradient(ellipse 60vw 60vh at 50% 50%, var(--scrim) 60%, transparent); }
+#lobby .brand, .join, .interjoin { position: relative; }
+:is(#lobby .brand, .join, .interjoin, .joincard, #upnext .qrcorner)::before { content: ""; position: absolute; inset: -6vh -5vw; z-index: -1;
+  pointer-events: none; background: var(--scrim);  /* feathered on every side, as the lyric scrim: no box edge to see */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5vw, #000 calc(100% - 5vw), transparent), linear-gradient(transparent, #000 6vh, #000 calc(100% - 6vh), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 5vw, #000 calc(100% - 5vw), transparent), linear-gradient(transparent, #000 6vh, #000 calc(100% - 6vh), transparent);
+  mask-composite: intersect; }
 
 /* lobby */
 #lobby { display: grid; grid-template-columns: auto 1fr; gap: 4vh 6vw; align-content: center; padding: 6vh 7vw; }
-#lobby .brand { grid-column: 1 / -1; display: flex; align-items: center; gap: 3vw; }
+#lobby .brand { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 3vw; }
 #lobby .logo { max-height: 22vh; max-width: 40vw; width: auto; border-radius: 1.2vh; }  /* the name stays beside it */
 #lobby h1 { margin: 0; font: 400 var(--tv-title)/1 var(--title-font); }
 .join { display: grid; grid-template-columns: 34vh auto; gap: 2vh 3vw; align-items: end; }
@@ -44,6 +54,8 @@ body { font-family: var(--body-font); }
 .lineup h2 { margin: 0 0 1.5vh; font: 400 var(--tv-s) var(--title-font); }
 .lineup ol { margin: 0; padding: 0 0 0 1.2em; font-size: var(--tv-s); line-height: 1.35; }  /* the names: read from the back */
 .lineup li span { opacity: .85; font-size: var(--tv-floor); }
+.lineup li span, .inter li span { display: inline-block; line-height: 1.15; }  /* a wrapped title stays by its name */
+.lineup:has(#free:not([hidden])) h2 { display: none; }  /* nobody waits: "the stage is free" leads, under no "Next up" */
 .lineup .free { font-size: var(--tv-s); margin: 0; opacity: .85; }
 .lineup .prep { font-size: var(--tv-floor); margin: 2vh 0 0; color: var(--accent); }
 .lineup .prep[hidden] { display: none; }
@@ -67,6 +79,7 @@ body { font-family: var(--body-font); }
   animation: sweep var(--slow) var(--ease) both; }  /* the name sweeps in, each call-up (a shown scene starts it again) */
 @keyframes sweep { from { transform: translateX(-12vw); opacity: 0; } }
 #upnext .then { margin: 0; font-size: var(--tv-s); opacity: .85; }
+#upnext .notready { margin: 0; font-size: var(--tv-floor); opacity: .85; }
 #upnext .paused { justify-self: center; margin: 0; padding: .6vh 2vw; border-radius: 999px; font: 700 var(--tv-s)/1.2 var(--lyric-font);
   background: var(--accent); color: var(--on-accent); text-shadow: none; }
 #upnext .call { font: 400 var(--tv-lyric) var(--title-font); margin: 0; }
@@ -87,8 +100,9 @@ body { font-family: var(--body-font); }
 #title.gone { opacity: 0; }
 #title .t { font: 400 var(--tv-title)/1.05 var(--title-font); margin: 0; max-width: 85vw; }
 #title .a { font-size: var(--tv-s); margin: 0; opacity: .9; }
-#title .s { font: 700 var(--tv-s) var(--lyric-font); margin: 2vh 0 0; color: var(--accent); }
+#title .s { font: 700 var(--tv-lyric) var(--lyric-font); margin: 2vh 0 0; color: var(--accent); }  /* the singer's own name */
 /* Lyrics. Layout, highlight, size and position are classes set by tv.js from the theme or the staff page. */
+#singing { --scrim: color-mix(in srgb, #06070a 85%, transparent); }  /* behind the words: no look's colour over a song's own */
 #lyrics { --scale: 1.15; position: fixed; left: var(--safe-x); right: var(--safe-x); top: 50%; transform: translateY(-62%); text-align: center;
   font-family: var(--lyric-font); font-weight: var(--lyric-weight); text-transform: var(--lyric-transform); }
 /* the ink outline on the words, not on #lyrics: a filter there would keep the scrim from blurring what is behind */
@@ -102,6 +116,7 @@ body { font-family: var(--body-font); }
               linear-gradient(transparent, #000 7vh, #000 calc(100% - 7vh), transparent);
   mask-composite: intersect; pointer-events: none; }
 #lyrics.layout-scroll::before { inset: 0; }
+#lyrics.layout-scroll.gapping #lines .line.past { opacity: 0; }  /* a long break: its note stands where the sung lines were */
 #lyrics.size-S { --scale: .8; } #lyrics.size-M { --scale: 1; } #lyrics.size-XL { --scale: 1.35; }
 #lyrics.pos-lower { top: auto; bottom: 15vh; transform: none; }
 #lyrics.band { background: #000000a6; padding: 2.4vh 3vw; border-radius: 2.4vh; }
@@ -189,9 +204,12 @@ body { font-family: var(--body-font); }
 @keyframes burst { from { transform: scale(.2); opacity: .9; } to { transform: scale(5); opacity: 0; } }
 #applause .then { margin-top: 5vh; font: 700 var(--tv-s)/1.3 var(--lyric-font); animation: arrive var(--slow) var(--ease) 1.5s both; }
 @keyframes arrive { from { opacity: 0; } }
-#applause .who, #oops .who { font: 700 var(--tv-marquee)/1 var(--lyric-font); color: var(--accent); max-width: 92vw; }
+#applause .who { font: 700 var(--tv-marquee)/1 var(--lyric-font); color: var(--accent); max-width: 92vw; }
+/* a song that wouldn't play: the news is the headline; the name is smaller and not the accent, so it is no call-up */
 #oops { display: grid; place-content: center; text-align: center; gap: 2vh; }
-#oops p { margin: 0 auto; font-size: var(--tv-s); max-width: 80vw; }
+#oops p { margin: 0 auto; max-width: 84vw; }
+#oops .who { font: 700 var(--tv-l)/1.1 var(--lyric-font); color: var(--tv-text); }
+#oops .msg { font: 700 var(--tv-lyric)/1.25 var(--lyric-font); }
 
 /* YouTube karaoke video: for wished songs that aren't made yet */
 #video { background: #000; }
@@ -220,7 +238,7 @@ body { font-family: var(--body-font); }
 #start { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; text-align: center; background: #000d; font-size: var(--tv-s); padding: var(--safe-y) var(--safe-x); cursor: pointer; }
 #start[hidden] { display: none; }
 /* Connection feedback stays outside the song canvas. Prepared audio continues locally. */
-#connection { position: fixed; bottom: var(--safe-y); left: var(--safe-x); right: var(--safe-x); z-index: 100; background: #331a09; color: #fff;
+#connection { position: fixed; top: var(--safe-y); left: var(--safe-x); max-width: 60vw; z-index: 100;  /* clear of the song's bar */ background: #331a09; color: #fff;
   padding: 1vh 2vw; border-radius: 1.2vh; text-align: center; font: 700 var(--tv-floor) var(--body-font); }
 /* start-up and a PC that stopped answering, over the lobby: never an empty lobby with a blank code */
 #reconnecting { position: fixed; inset: 0; z-index: 8; display: grid; place-content: center; text-align: center; padding: 0 var(--safe-x);

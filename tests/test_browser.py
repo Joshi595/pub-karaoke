@@ -1382,6 +1382,86 @@ def test_sung_words_are_the_brightest_and_read_over_every_backdrop(browser, stag
     finally: tv.close(); blank.close()
 
 
+WHITE_STAGE = """() => {  // the whitest backdrop there could be: the words outside the lyrics must still read over it
+  const bg = document.getElementById("bg"); bg.style.background = "#fff";
+  for (const c of bg.children) c.style.visibility = "hidden";
+  document.getElementById("start").hidden = true;
+}"""
+TEXT_UNDER = """sel => {  // a text's colour as sRGB, then the scene's words hidden so a screenshot shows only what is behind them
+  const n = document.querySelector(sel), c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  c.fillStyle = getComputedStyle(n).color; c.fillRect(0, 0, 1, 1);
+  const scene = n.closest(".scene");  // the words made transparent: their pools (drawn on ::before) must stay
+  for (const m of scene.querySelectorAll("*")) { m.style.color = "transparent"; m.style.textShadow = "none"; if (m.matches(".qr, img")) m.style.visibility = "hidden"; }
+  const range = document.createRange(); range.selectNodeContents(n); const r = range.getBoundingClientRect(), line = n.getBoundingClientRect();
+  const top = Math.max(r.top, line.top), bottom = Math.min(r.bottom, line.bottom);  // the glyphs, within their lines: not the font's whole ascent
+  return { rgb: [...c.getImageData(0, 0, 1, 1).data].slice(0, 3), box: { x: r.x, y: top, width: r.width, height: bottom - top } };
+}"""
+
+
+def test_words_outside_the_lyrics_read_over_the_brightest_backdrop(browser, stage):
+    web, local, _ = stage
+    web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    tv, blank = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"), browser.new_page()
+    problems = []
+    try:
+        tv.goto(local + "/tv"); wait_js(tv, "scene === 'lobby' && state !== null")
+        tv.evaluate(WHITE_STAGE)
+        checks = {"lobby": ["#pub", "#lobby .join .big"], "upnext": ["#upWho", "#upnext .call", "#upSong"],
+                  "applause": ["#clapWho", "#applause p"], "oops": ["#oopsWho", "#oops p:last-child"],
+                  "interlude": [".interjoin p"]}
+        for scene, sels in checks.items():
+            for sel in sels:
+                tv.evaluate(f"""() => {{ current = {{id: 'x', name: 'Anna', title: 'Africa', artist: 'Toto'}};
+                  for (const id of ['upWho', 'clapWho', 'oopsWho']) document.getElementById(id).textContent = 'Anna';
+                  document.getElementById('upSong').textContent = 'Africa – Toto';
+                  document.querySelectorAll('.scene *').forEach(m => {{ m.style.visibility = m.style.color = m.style.textShadow = ''; }});
+                  qr(document.getElementById('interQr'), state.join_url); show('{scene}'); }}""")
+                tv.wait_for_timeout(400)
+                tv.evaluate("document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).forEach(a => a.finish())")
+                got = tv.evaluate(TEXT_UNDER, sel)                                # the scene at rest: the applause rings are a 2 s burst
+                behind = blank.evaluate(BRIGHT_95, base64.b64encode(tv.screenshot(clip=got["box"])).decode())
+                if ratio(luminance(got["rgb"]), behind) < 4.5:
+                    problems.append((scene, sel, round(ratio(luminance(got["rgb"]), behind), 2)))
+        assert problems == [], problems   # a moon, an orb or an aurora behind a name: a dark pool keeps it readable
+    finally: tv.close(); blank.close()
+
+
+def test_the_tv_says_who_what_and_why_in_plain_view(browser, stage):
+    web, local, _ = stage
+    web.config["settings"]["wifi_name"], web.config["settings"]["wifi_password"] = "Pub Guests", "sing it loud"
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    vh = "sel => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize) / innerHeight * 100"
+    try:
+        tv.goto(local + "/tv"); wait_js(tv, "scene === 'lobby' && !document.getElementById('wifi').hidden")
+        assert "Password / Passwort:\nsing it loud" in tv.locator("#wifiText").inner_text()    # the second line says what it is
+        assert tv.locator(".lineup h2").is_hidden()                               # nobody waits: no "Next up" over "the stage is free"
+        tv.evaluate("""() => { current = {id: 'x', name: 'Anna', title: 'Africa', artist: 'Toto'}; renderBar(); show('upnext'); }""")
+        assert "Not ready? Tell the bar: you keep your turn." in tv.locator("#upnext").inner_text()
+        tv.evaluate("document.getElementById('oopsWho').textContent = 'Anna'; show('oops')")
+        accent = tv.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+        assert tv.evaluate("getComputedStyle(document.getElementById('oopsWho')).color") != tv.evaluate(
+            f"(() => {{ const i = document.createElement('i'); i.style.color = '{accent}'; document.body.append(i); return getComputedStyle(i).color; }})()")
+        assert tv.evaluate(vh, "#oops p:last-child") >= 6 > tv.evaluate(vh, "#oopsWho") - 4  # the news is the headline, not a call-up
+        tv.evaluate("show('singing')")
+        assert tv.evaluate(vh, "#tSinger") >= 6                                     # the singer's own name on the title card
+        tv.evaluate("document.getElementById('connection').hidden = false")
+        assert tv.locator("#connection").bounding_box()["y"] < 200                  # never over the singer and the next name
+        de = tv.evaluate("[WORDS.for('tv', 'de').tvGiveItUp('Cara'), WORDS.for('tv', 'de').tvRecovering]")
+        assert de[0].startswith("Ein Riesenapplaus") and "Dein Platz" in de[1]   # not "Applaus für" twice; your place is kept
+        assert not errors
+    finally: tv.close()
+    song = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    try:
+        song.goto(local + "/tv?demo=cover&t=5"); wait_js(song, "document.getElementById('barSong').textContent !== ''")
+        assert song.locator("#barSong").inner_text().startswith("Theme: cover")   # title first, as on the call-up
+        song.goto(local + "/tv?demo=ballad&t=20"); wait_js(song, "!document.getElementById('gap').hidden")
+        song.wait_for_timeout(700)
+        past = song.evaluate("[...document.querySelectorAll('#lines .line.past')].map(l => getComputedStyle(l).opacity)")
+        assert past and set(past) == {"0"}                                          # the gap note is not drawn over sung lines
+    finally: song.close()
+
+
 def test_the_desk_shows_a_pause_the_next_singer_and_one_thing_to_press(browser, stage):
     web, _, public = stage
     tv, head = web.test_client(), {"X-Player": "tv-1"}
@@ -1708,7 +1788,7 @@ def test_the_tv_says_what_happens_around_the_song(browser, stage):
     song = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
     try:
         song.goto(local + "/tv?demo=cover&t=20")                                  # a long break: when the words come back
-        wait_js(song, "document.getElementById('gapLeft').textContent === '8'")
+        wait_js(song, "document.getElementById('gapLeft').textContent === '8 s'")        # seconds, said as seconds
         assert song.locator("#reconnecting").is_hidden()
         song.goto(local + "/tv?demo=cover&t=56")                                  # the song plays out: the room claps
         wait_js(song, "!document.getElementById('outro').hidden")

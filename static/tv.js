@@ -267,14 +267,14 @@ function updateLyrics(t) {
   const length = DEMO ? DEMO_LENGTH : song?.inst.duration || 0, last = lines[lines.length - 1];
   const outro = !!last && t > last.end + 0.5 && length - last.end >= 8;  // a long play-out: the room claps the singer
   $("outro").hidden = !outro; $("lines").classList.toggle("outro", outro);  // the sung lines make way for it
-  if (!line) { $("dots").replaceChildren(); $("gap").hidden = true; return; }
+  if (!line) { $("dots").replaceChildren(); $("gap").hidden = true; $("lyrics").classList.remove("gapping"); return; }
   const prevEnd = i > 0 ? lines[i - 1].end : 0, wait = line.start - t, gapLen = line.start - prevEnd;
   const dots = look.dots && gapLen > 3 && wait > 0 && wait <= 3 ? Math.ceil(wait) : 0;
   if ($("dots").childElementCount !== dots) $("dots").replaceChildren(...Array.from({ length: dots }, () => document.createElement("i")));
   const inGap = gapLen > 5 && wait > 3 && !showTitle;
-  $("gap").hidden = !inGap;
+  $("gap").hidden = !inGap; $("lyrics").classList.toggle("gapping", inGap);
   if (inGap) $("gapBar").style.width = `${Math.min(100, 100 * (t - prevEnd) / (gapLen - 3))}%`;
-  const left = inGap && gapLen >= 10 ? String(Math.ceil(wait)) : "";  // a long break: the seconds until the words come back
+  const left = inGap && gapLen >= 10 ? `${Math.ceil(wait)} s` : "";  // a long break: the seconds until the words come back
   if ($("gapLeft").textContent !== left) $("gapLeft").textContent = left;
 }
 
@@ -431,7 +431,8 @@ function renderLobby() {
   const w = state.wifi;
   $("wifi").hidden = !w.name;
   if (w.name) { qr($("wifiQr"), wifiCode(w)); $("wifiText").textContent = w.password ? `${w.name}
-${w.password}` : w.name; }
+${both("tvPassword").join(" / ")}:
+${w.password}` : w.name; }  // the label on its own line: the column stays narrow
   const rows = lineup(filler ? 3 : 5);  // music playing: room for its words
   $("lineup").replaceChildren(...rows);
   $("free").hidden = rows.length > 0 || !!state.now_playing || !!filler;  // the music's own line says it
@@ -439,7 +440,7 @@ ${w.password}` : w.name; }
   const head = state.queue[0], none = !state.now_playing && head && state.queue.every(e => e.status === "making" || e.status === "waiting");
   $("prep").hidden = !none;
   if (none) {  // the wait is measured on this PC
-    $("prepText").textContent = both("tvMaking", head.name, head.make_min || state.making_minutes || 6).join(" / ");
+    sayAll($("prepText"), "tvMaking", head.name, head.make_min || state.making_minutes || 6);  // a sentence: a line per language
     $("prepBar").style.width = `${head.status === "making" ? head.pct || 0 : 0}%`;
   }
 }
@@ -454,17 +455,17 @@ function fitName(node) {
 // The next names in the line, each with their song (the lobby and the card between two songs)
 const lineup = n => state.queue.slice(0, n).map(e => {
   const li = document.createElement("li"), title = document.createElement("span");
-  title.textContent = ` – ${e.song.title}`;
-  li.append(e.name, title);
+  title.textContent = `– ${e.song.title}`;
+  li.append(e.name, " ", title);
   if (e.status === "making" || e.status === "waiting") {
-    const later = document.createElement("span"); later.className = "later"; later.textContent = ` · ${both("tvBeingMade").join(" / ")}`; li.append(later);
+    const later = document.createElement("span"); later.className = "later"; later.textContent = `· ${both("tvBeingMade").join(" / ")}`; li.append(" ", later);
   }
   return li;
 });
 function renderBar() {
   if (!current) return;
   $("barSinger").textContent = current.name;
-  $("barSong").textContent = `${current.artist} – ${current.title}`;
+  $("barSong").textContent = [current.title, current.artist].filter(Boolean).join(" – ");  // title first, as on the call-up
   const nxt = state.queue[0];
   sayNext($("barNext"), nxt?.name); sayNext($("vidNext"), nxt?.name);
   qr($("barQr"), state.join_url);
@@ -604,8 +605,8 @@ async function performSong(entry) {
     await finish(entry, alive, loadError);
     if (!alive()) return;
     $("oopsWho").textContent = entry.name;  // the singer at the mic hears why, instead of the next name being called
-    show("oops"); fitName($("oopsWho"));
-    await sleep(5000);
+    show("oops");
+    await sleep(8000);  // two languages to read from the back of the room
     if (!alive()) return;
     current = null; show("lobby"); return next();
   }
@@ -787,7 +788,7 @@ function startDemo(name) {
             line(32, "This line is long on purpose so that it has to wrap onto two lines on a narrow screen"),
             line(42.4, hook), line(45.6, "And round we go again", { again: 1.6 })];
   current = { name: "Anna", artist: "Demo Artist", title: `Theme: ${name}` };
-  $("barSinger").textContent = "Anna"; $("barSong").textContent = `Demo Artist – Theme: ${name}`; sayNext($("barNext"), "Ben");
+  $("barSinger").textContent = "Anna"; $("barSong").textContent = `Theme: ${name} – Demo Artist`; sayNext($("barNext"), "Ben");
   titleUntil = 0; $("reconnecting").hidden = true; sayAll($("outro"), "tvGiveItUp", "Anna");
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
   show("singing");

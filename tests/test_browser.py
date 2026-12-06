@@ -1215,6 +1215,7 @@ def test_the_worst_news_is_the_loudest_and_the_desk_keeps_to_the_night(browser, 
         staff.locator("#themeBanner canvas").wait_for()
         shape = staff.evaluate("(c => [c.width, c.height, c.parentElement.clientWidth / c.parentElement.clientHeight])(document.querySelector('#themeBanner canvas'))")
         assert shape[0] <= 640 and abs(shape[0] / shape[1] - shape[2]) < 0.05, shape  # the strip's own shape, drawn small
+        assert staff.locator("#themeBanner").bounding_box()["height"] <= 0.3 * 768 + 1  # a strip, not half the laptop's screen
         drawn = "banners.get(document.getElementById('themeBanner')).frames"
         staff.wait_for_timeout(300); first = staff.evaluate(drawn); staff.wait_for_timeout(600)
         assert first >= 1 and staff.evaluate(drawn) == first  # drawn once, then still: the TV's PC is busy enough

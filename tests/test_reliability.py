@@ -527,7 +527,8 @@ def test_the_windows_package_carries_the_whole_app(tmp_path):
     package.build(Path(".").resolve(), tmp_path)
     zipped = (tmp_path / "pub-karaoke-windows.zip").read_bytes()
     names = zipfile.ZipFile(tmp_path / "pub-karaoke-windows.zip").namelist()
-    assert {"app.py", "static/look.js", "static/vendor/p5.min.js", "windows/pub-pc.ps1"} <= set(names)
+    assert {"app.py", "static/look.js", "static/backdrop.js", "static/themes.js", "windows/pub-pc.ps1"} <= set(names)
+    assert not any("p5" in n for n in names)  # the scenes draw on the graphics chip: the old sketch library is gone
     assert not any(n.startswith(("tests/", "library/", "backups/")) or n == "settings.json" for n in names)
     marker = (tmp_path / "Setup-Pub-PC.bat").read_text(encoding="ascii").splitlines()[-1].split()
     assert marker[:2] == ["#", "PUBPACKAGE"] and marker[2] == hashlib.sha256(zipped).hexdigest()

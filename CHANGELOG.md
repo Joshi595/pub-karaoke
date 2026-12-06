@@ -53,6 +53,7 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - One phone can hold songs for three people, but can no longer fill the queue alone.
 
 **TV and table cards**
+- Every song's backdrop is redrawn to run on the PC's graphics chip, and stays dark behind the words. Each venue look has scenes of its own: a stage curtain and follow-spots, brass light for a pub, neon tubes, an evening sky.
 - A song that won't play says so to the singer instead of silently calling the next name.
 - The Wi-Fi QR code works for open networks; German possessives read "Hans' Song"; a tidier lobby.
 

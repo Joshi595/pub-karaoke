@@ -288,7 +288,7 @@ Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the
 
 ## Credits
 
-- **Libraries:** [Flask](https://flask.palletsprojects.com), [waitress](https://docs.pylonsproject.org/projects/waitress), [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (UVR / Roformer models), [stable-ts](https://github.com/jianfch/stable-ts) (Whisper), [p5.js](https://p5js.org) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator).
+- **Libraries:** [Flask](https://flask.palletsprojects.com), [waitress](https://docs.pylonsproject.org/projects/waitress), [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (UVR / Roformer models), [stable-ts](https://github.com/jianfch/stable-ts) (Whisper) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator).
 - **Data:** lyrics from [LRCLIB](https://lrclib.net); metadata from the iTunes Search API and [MusicBrainz](https://musicbrainz.org).
 - **Fonts:** Atkinson Hyperlegible, Oswald, IM FELL English, Orbitron and Fredoka, all under the SIL Open Font License. See [static/vendor/LICENSES.md](static/vendor/LICENSES.md).
 

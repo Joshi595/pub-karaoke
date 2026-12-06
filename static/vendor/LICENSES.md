@@ -5,7 +5,6 @@ other people's work, included unchanged under their own licenses.
 
 | File | Work | License |
 |---|---|---|
-| `p5.min.js` | [p5.js](https://github.com/processing/p5.js) 1.11.3, © the Processing Foundation and contributors | LGPL-2.1, text in [`LGPL-2.1.txt`](LGPL-2.1.txt); source at the link |
 | `qrcode.js` | [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator), © 2009 Kazuhiko Arase | MIT (notice in the file's header) |
 | `fonts/atkinsonhyperlegible-*.woff2` | Atkinson Hyperlegible, Copyright 2020 Braille Institute of America, Inc. | SIL OFL 1.1 |
 | `fonts/creepster-400.woff2` | Creepster, Copyright (c) 2011, Font Diner, Inc (diner@fontdiner.com), with Reserved Font Name "Creepster" | SIL OFL 1.1 |

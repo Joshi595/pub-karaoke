@@ -1522,6 +1522,54 @@ def test_each_made_song_records_how_long_each_stage_took(tmp_path, monkeypatch):
     web.config["shutdown"]()
 
 
+def test_staff_have_songs_made_ahead_after_guests_songs(tmp_path, monkeypatch):
+    import subprocess, sys, time as clock
+    import app
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))
+    (tmp_path / "make_songs.py").write_text(TIMED_MAKER.replace("for line in sys.stdin:\n",
+        "for line in sys.stdin:\n    open('made.txt', 'a').write(line)\n"))  # which songs it was given, in order
+    maker = tmp_path / app.MAKER_PY
+    maker.parent.mkdir(parents=True)
+    maker.write_text("")
+    real = subprocess.Popen
+    monkeypatch.setattr(app.subprocess, "Popen", lambda args, **kw: real(
+        [sys.executable, *args[1:]] if str(args[0]) == str(maker) else args, **kw))
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    web = app.create_app(tmp_path)
+    c = web.test_client()
+    make = lambda **kw: c.post("/api/admin/make", json=kw, headers=PIN)
+    songs = lambda: c.get("/api/admin/songs", headers=PIN).json
+    assert c.post("/api/admin/make", json={"text": "Staff - One"}).status_code == 403
+    for bad in ("Staff One", " - Title", "RETIME a-b", 5):
+        assert make(text=bad).json["error"] == "bad_request"
+    assert make(catalog_id="nope").json["error"] == "unknown_song"
+    assert make(text="Staff – One").json["ok"]                    # a long dash, as phones type it
+    def wait(check):
+        deadline = clock.time() + 20
+        while clock.time() < deadline and not check():
+            clock.sleep(0.1)
+        return check()
+    assert wait(lambda: songs()["making"].get("wish") == "Staff - One")
+    make(text="Staff - Two"); make(text="Staff - Two")             # asked twice: on the list once
+    assert songs()["orders"] == ["Staff - One", "Staff - Two"]
+    assert c.post("/api/admin/cancel_make", json={"wish": "Staff - Two"}, headers=PIN).json["ok"]
+    assert c.post("/api/admin/cancel_make", json={"wish": "Staff - Two"}, headers=PIN).json["error"] == "not_found"
+    c.post("/api/wish", json={"text": "Guest - Song", "name": "Anna", "device": "a"})  # a guest goes first
+    assert wait(lambda: {"staff-one", "guest-song"} <= {r["slug"] for r in songs()["songs"]["rows"]})
+    assert (tmp_path / "made.txt").read_text().splitlines() == ["Staff - One", "Guest - Song", "Staff - One"]
+    assert songs()["orders"] == [] and make(text="Staff - One").json["error"] == "ready"
+    web.config["shutdown"]()
+
+
+def test_staff_search_the_library_a_page_at_a_time(client):
+    rows = lambda **q: client.get("/api/admin/songs", query_string=q, headers=PIN).json["songs"]
+    assert rows() == {"total": 1, "page": 1, "pages": 1, "rows": [{"slug": "a-b", "artist": "A", "title": "B", "aligned": None}]}
+    assert rows(q="a - b")["total"] == 1 and rows(q="zombie")["rows"] == []
+    assert rows(page=2)["rows"] == [] and rows(page="x")["page"] == 1
+    assert rows(weak=1)["total"] == 1                              # made before timing was checked: may be off
+    assert client.post("/api/admin/make", json={"text": "X - Y"}, headers=PIN).json["error"] == "no_maker"
+
+
 def test_staff_health_shows_the_last_song_made_and_leaves_out_a_broken_time(tmp_path):
     import app
     (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))

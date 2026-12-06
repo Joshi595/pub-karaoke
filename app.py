@@ -890,6 +890,7 @@ def create_app(root):
     failed = {}  # wish -> failed tries tonight; GIVE_UP or more: not tried again tonight
     worker_status = {"last_error": "", "last_finished": None}
     retimes = []  # songs staff asked to time again
+    orders = []  # songs staff asked to have made ahead ({wish, catalog}): after guests' songs, before idle-time ones
     GIVE_UP = 2
     gave_up = lambda: {w for w, n in failed.items() if n >= GIVE_UP}
 
@@ -952,7 +953,7 @@ def create_app(root):
         """Minutes until each wish is made, by wish: what is left of the guest's song being made now, then one measured
         making time for each song after it, in singing order (the order the maker takes them)."""
         est, by_wish = make_estimate(), {}
-        guest_job = making.get("started") and not making.get("prefetch") and not making.get("retime")  # a prefetch stops for a guest
+        guest_job = making.get("started") and not any(making.get(k) for k in ("prefetch", "retime", "order"))  # those stop for a guest
         left = total = max(60, est - (time.time() - making["started"])) if guest_job else 0
         for e in party.upcoming():
             w = e.get("wish")
@@ -1097,7 +1098,8 @@ def create_app(root):
         return None, "error: song maker timeout" if expired.is_set() else "the song maker stopped"
 
     def next_job():
-        """Guests' songs first (in singing order), then songs staff want re-timed, then this pub's favourites."""
+        """Guests' songs first (in singing order), then songs staff asked for, then songs staff want re-timed, then
+        this pub's favourites."""
         given_up = gave_up()
         e = next_to_make(party, given_up)
         if storage()["blocked"]:  # measured a moment ago, by make_next
@@ -1107,6 +1109,9 @@ def create_app(root):
             return None
         if e:
             return {"wish": e["wish"], "catalog": e.get("catalog")}
+        orders[:] = [o for o in orders if o["wish"] not in given_up]
+        if orders:  # it stays on the list until it is made, so one stopped for a guest is made after theirs
+            return {**orders[0], "order": True}
         if retimes:
             slug = retimes.pop(0)
             return {"wish": f"RETIME {slug}", "catalog": None, "retime": slug}
@@ -1128,9 +1133,9 @@ def create_app(root):
         now instead of up to 3 minutes later. Call it without holding `lock`: ending a process can take seconds."""
         with lock:
             p = proc[0]
-            if not (making.get("prefetch") and p and p.poll() is None):
+            if not ((making.get("prefetch") or making.get("order")) and p and p.poll() is None):
                 return
-            making["interrupted"] = True
+            making["interrupted"] = "a guest's song goes first"
             proc[0] = None  # the guest's song goes to a fresh maker, never to this one while it is being ended
         # the venv's python.exe is a launcher with the real interpreter as its child: end both
         stop_process(p)
@@ -1185,7 +1190,7 @@ def create_app(root):
             stages = making.get("stages", {})
             making.clear()
             if interrupted:
-                return print(f"Paused {wish!r}: a guest's song goes first", flush=True)
+                return print(f"Stopped {wish!r}: {interrupted}", flush=True)
             if job.get("retime"):
                 return print(f"Re-timed: {job['retime']}" if slug else f"Couldn't re-time {job['retime']}: {why}", flush=True)
             if slug in songs:
@@ -1196,6 +1201,7 @@ def create_app(root):
                     night["made"] += 1
                     note_night()
                 print(f"Prepared in {elapsed}s", flush=True)
+                orders[:] = [o for o in orders if o["wish"] != wish]
                 party.made(wish, slug)
                 return print(f"Ready: {slug}", flush=True)
             if slug:  # made, but still unreadable: a passing problem, so it gets another try
@@ -2064,9 +2070,72 @@ def create_app(root):
                          "limit_gb": settings["library_max_gb"], "auto": settings["auto_download"],
                          "suggest_gb": max((s for s in steps if s <= disk["free_gb"] / 10), default=None),
                          "per_hour": int(3600 // make_estimate())}
-        return jsonify(library=library_stats, making={**making, "pct": progress()} if making else {}, next=upcoming + [f"Re-time: {song_name(s)}" for s in retimes],
+        q, page = str(request.args.get("q", ""))[:80].casefold(), request.args.get("page", "1")
+        page = max(1, int(page)) if page.isdigit() else 1
+        found = sorted((s.get("artist", "").casefold(), s.get("title", "").casefold(), slug) for slug, s in songs.items()
+                       if q in song_name(slug).casefold() and (not request.args.get("weak") or (aligned(s) or 0) < 0.5))
+        rows = [{"slug": slug, "artist": songs[slug].get("artist", ""), "title": songs[slug].get("title", ""),
+                 "aligned": aligned(songs[slug])} for _, _, slug in found[(page - 1) * 50:page * 50]]
+        return jsonify(library=library_stats, making={**making, "pct": progress()} if making else {},
+                       next=upcoming + [o["wish"] for o in orders] + [f"Re-time: {song_name(s)}" for s in retimes],
+                       orders=[o["wish"] for o in orders],
+                       songs={"total": len(found), "page": page, "pages": max(1, math.ceil(len(found) / 50)), "rows": rows},
                        weak=[{"slug": slug, "name": song_name(slug), "aligned": aligned(songs[slug])} for _, slug in weak],
                        failed=failed_rows, disk_gb=round(storage()["library_gb"], 1), storage=storage())
+
+    @app.post("/api/admin/make")
+    @admin
+    def admin_make():
+        """Staff have a song made ahead of time, from the song list (catalog_id) or typed as "Artist - Title". It is
+        made after guests' songs and before the ones made while idle."""
+        b = body()
+        if not party.can_make:
+            raise QueueError("no_maker")
+        if b.get("catalog_id"):
+            row = catalog.get(str(b["catalog_id"]))
+            if not row or not allowed_song(cid=row["id"]):
+                raise QueueError("unknown_song")
+            if row["status"] == "ready":
+                raise QueueError("ready")
+            if status.get(row["id"]) in ("no_lyrics", "failed"):
+                raise QueueError(status[row["id"]])
+            job = {"wish": f"{row['artist']} - {row['title']}", "catalog": row["id"]}
+        else:
+            text = visible(re.sub("[–—]", "-", str(b.get("text", ""))))[:120].strip()
+            artist, sep, title = text.partition(" - ")
+            if not (artist.strip() and sep and title.strip()) or text.startswith("RETIME "):
+                raise QueueError("bad_request")
+            from make_songs import slugify
+            slug = slugify(artist, title)
+            if slug in songs:
+                raise QueueError("ready")
+            if slug in catalog.by_slug and not allowed_song(slug=slug):
+                raise QueueError("unknown_song")
+            job = {"wish": text, "catalog": None}
+        if job["wish"] not in (o["wish"] for o in orders):
+            if len(orders) >= 100:
+                raise QueueError("full")
+            orders.append(job)
+        failed.pop(job["wish"], None)  # given up on earlier tonight: staff want another try
+        wake.set()
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/cancel_make")
+    @admin
+    @outside_lock
+    def admin_cancel_make():
+        """A song staff asked for is taken off the maker's list, and stopped if it is being made now."""
+        wish = body().get("wish")
+        with lock:
+            if not any(o["wish"] == wish for o in orders):
+                raise QueueError("not_found")
+            orders[:] = [o for o in orders if o["wish"] != wish]
+            p = proc[0] if making.get("order") and making.get("wish") == wish and proc[0] and proc[0].poll() is None else None
+            if p:
+                making["interrupted"], proc[0] = "staff cancelled it", None
+        if p:
+            stop_process(p)  # outside the lock: ending a process can take seconds
+        return jsonify(ok=True)
 
     @app.post("/api/admin/retime")
     @admin

@@ -55,7 +55,7 @@
         <progress class="meter" id="songProgress" data-tl="progressLabel"></progress><span id="timeLeft"></span>
       </div>
       <div class="buttons">
-        <button type="button" class="btn main" id="skip" data-t="skip"></button>
+        <button type="button" class="btn" id="skip" data-t="skip"></button>
         <button type="button" class="btn" id="restart" data-t="restart"></button>
         <button type="button" class="btn" id="pause"></button>
         <button type="button" class="btn" id="defer" data-t="comeBack"></button>
@@ -111,13 +111,6 @@
         <label class="check"><input type="checkbox" data-key="idle_lyrics" data-top="1"><span data-t="idleLyrics"></span></label>
         <div class="buttons"><button type="button" class="btn" id="idleNext" data-t="idleNext"></button></div>
       </fieldset>
-      <section class="theme" aria-labelledby="themeTitle">
-        <h3 id="themeTitle" data-t="themeTitle"></h3>
-        <div class="banner" id="themeBanner" aria-hidden="true"><img class="logo" alt=""></div>
-        <select id="tonightLook" aria-labelledby="themeTitle"></select>
-        <p class="sub" id="tonightNote"></p>
-        <label class="check"><input type="checkbox" id="everywhere"><span data-t="everywhere"></span></label>
-      </section>
       <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
         <p class="sub" id="nightNote"></p>
         <div class="buttons" id="nightHours">
@@ -173,6 +166,14 @@
     <section class="group" id="firstNight" aria-labelledby="checklistTitle">
       <h2 id="checklistTitle" data-t="checklistTitle"></h2>
       <ul class="checklist" id="checklist" aria-labelledby="checklistTitle"></ul>
+    </section>
+
+    <section class="group theme" aria-labelledby="themeTitle">
+      <h2 id="themeTitle" data-t="themeTitle"></h2>
+      <div class="banner" id="themeBanner" aria-hidden="true"><img class="logo" alt=""></div>
+      <select id="tonightLook" aria-labelledby="themeTitle"></select>
+      <p class="sub" id="tonightNote"></p>
+      <label class="check"><input type="checkbox" id="everywhere"><span data-t="everywhere"></span></label>
     </section>
 
     <section class="group" id="venue" aria-labelledby="venueTitle">

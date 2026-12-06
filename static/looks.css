@@ -1,7 +1,7 @@
 /* The venue's look, shared by every page: staff pick one on the staff page (Venue look), with their own accent and icon.
    Each look is a palette plus a display face; body text is always Atkinson Hyperlegible, made for reading in dim rooms.
    "paper" is the light surface of the song tickets and toasts: it stays light in every look so warnings read on it.
-   Roles (DESIGN.md): text --fg, --muted, --accent-text, --ok, --warn (4.5:1 on --bg and --surface); --edge and --focus
+   Roles (DESIGN.md): text --fg, --muted, --accent-text, --ok, --warn, --bad (4.5:1 on --bg and --surface); --edge and --focus
    (3:1, control borders and the focus ring); --scrim behind words on the TV. Components use roles, never raw colours. */
 /* the roles every look shares; a venue's accent goes in --accent, and --accent-text only when it reads as text (look.js) */
 :root, [data-look] {
@@ -24,7 +24,7 @@
   --fg: #F7EFE6; --muted: #BBA9C6;
   --accent: #FFB13B; --on-accent: #1B1222;
   --paper: #F7EFE6; --on-paper: #1B1222; --danger: #9E2A2B;
-  --edge: #7E6A8C; --ok: #7FD68B; --warn: #FF8A7A;
+  --edge: #7E6A8C; --ok: #7FD68B; --warn: #FF8A7A; --bad: #FF6159;
   --display-font: "Oswald", "Arial Narrow", sans-serif; --headline-font: var(--display-font);
   --body-font: "Atkinson", system-ui, sans-serif;
   --quote-style: normal;  /* taglines and lyric lines: italic only where the face has a real italic */
@@ -36,7 +36,7 @@
   --fg: #EFE3C8; --muted: #8FA897;
   --accent: #C9A045; --on-accent: #0F2A20;
   --paper: #EFE3C8; --on-paper: #0F2A20; --danger: #8C3B2A;
-  --edge: #6E8E7C; --ok: #8FD49A; --warn: #F28B6B;
+  --edge: #6E8E7C; --ok: #8FD49A; --warn: #F28B6B; --bad: #FF6B5E;
   --display-font: "Fell", Georgia, serif; --headline-font: var(--display-font);
   --body-font: "Atkinson", system-ui, sans-serif;
   --quote-style: italic;
@@ -47,7 +47,7 @@
   --fg: #F5F2FF; --muted: #ABA4D4;
   --accent: #FF4FB8; --on-accent: #15102C;
   --paper: #F5F2FF; --on-paper: #15102C; --danger: #A1173F;
-  --edge: #6F65A8; --ok: #6FE3A5; --warn: #FFB35C;
+  --edge: #6F65A8; --ok: #6FE3A5; --warn: #FFB35C; --bad: #FF5577;
   --display-font: "Orbitron", sans-serif; --headline-font: var(--display-font);
   --body-font: "Atkinson", system-ui, sans-serif;
   --quote-style: normal;
@@ -58,7 +58,7 @@
   --fg: #16203A; --muted: #4B5873;
   --accent: #2347D6; --on-accent: #FFFFFF;
   --paper: #FFFFFF; --on-paper: #16203A; --danger: #A32020;
-  --edge: #7A869C; --ok: #1E7A3A; --warn: #A34F00;
+  --edge: #7A869C; --ok: #1E7A3A; --warn: #A34F00; --bad: #B42318;
   --display-font: "Fredoka", system-ui, sans-serif; --headline-font: var(--display-font);
   --body-font: "Atkinson", system-ui, sans-serif;
   --quote-style: normal;
@@ -86,7 +86,7 @@ img.logo { display: none; }
   --fg: #F4EBDD; --muted: #B8A2C6;
   --accent: #FF7A1A; --on-accent: #120A18;
   --paper: #F4EBDD; --on-paper: #120A18; --danger: #B3261E;
-  --edge: #7B6489; --ok: #7FD68B; --warn: #FFD25E;
+  --edge: #7B6489; --ok: #7FD68B; --warn: #FFD25E; --bad: #FF5A4E;
   --display-font: "Oswald", "Arial Narrow", sans-serif;
   --headline-font: "Creepster", "Oswald", sans-serif;  /* the headline face: the venue's name and the TV's big titles */
   --body-font: "Atkinson", system-ui, sans-serif;

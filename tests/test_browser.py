@@ -1154,3 +1154,38 @@ def test_come_back_later_says_what_happened_and_space_pauses_after_a_click(brows
         wait_js(staff, "state.queue[0]?.name === 'Anna' && !state.queue[0].deferred")
         assert names()[0] == "Anna" and not errors                              # next again, with no strike
     finally: staff.close()
+
+
+def test_the_worst_news_is_the_loudest_and_the_desk_keeps_to_the_night(browser, stage):
+    web, _, public = stage
+    web.config["settings"]["auto_download"] = False; web.config["party"].can_make = True  # a quiet warning beside a bad one
+    for name, device in (("Anna", "d1"), ("Ben", "d2")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "document.querySelectorAll('#alerts li').length === 2")
+        kinds = staff.evaluate("[...document.querySelectorAll('#alerts li')].map(li => li.className.trim())")
+        assert kinds == ["alert bad", "alert"], kinds                           # no TV first, on error paper; the warning after
+        paper, plain = staff.evaluate("""[...document.querySelectorAll('#alerts li')].map(li => getComputedStyle(li).backgroundColor)""")
+        assert paper != plain
+        assert staff.locator("#skip").evaluate("b => !b.classList.contains('main')")  # skipping isn't the button the eye goes to
+        assert not staff.locator("#panel-tonight #tonightLook").count()          # a monthly choice lives on Setup now
+        staff.locator("#queue .more").first.click()
+        assert staff.locator("#rowMenuItems hr").count() == 2
+        off = staff.locator("#rowMenuItems .btn.off").all_inner_texts()        # what takes singers off, set apart
+        assert off[0] == "Remove" and off[-1] == "Block this phone tonight", off
+        staff.keyboard.press("Escape")
+        staff.get_by_role("tab", name="Setup").click()
+        staff.locator("#themeBanner canvas").wait_for()
+        first = staff.locator("#themeBanner canvas").evaluate("c => c.toDataURL()"); staff.wait_for_timeout(600)
+        assert staff.locator("#themeBanner canvas").evaluate("c => c.toDataURL()") == first  # still: the TV's PC is busy enough
+        assert not errors
+    finally: staff.close()
+    phone = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        phone.goto(public + "/admin?lang=en"); phone.locator("#pin").fill("999999"); phone.keyboard.press("Enter")
+        wait_js(phone, "state !== null")
+        assert phone.evaluate("getComputedStyle(document.querySelector('.bar')).position") == "static"  # only the mini bar sticks
+    finally: phone.close()

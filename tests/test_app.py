@@ -1088,7 +1088,7 @@ def test_every_look_reads_in_a_dark_room():
         v = {**shared, **dict(re.findall(r"--([\w-]+):\s*([^;]+);", block))}
         assert {"display-font", "body-font", "headline-font", "quote-style"} <= set(v), f"{look} misses a font role"
         hexes = {k: v[x[6:-1]] if (x := v[k]).startswith("var(") else x for k in v}
-        text = [(fg, bg) for fg in ("fg", "muted", "accent-text", "ok", "warn") for bg in ("bg", "surface")]
+        text = [(fg, bg) for fg in ("fg", "muted", "accent-text", "ok", "warn", "bad") for bg in ("bg", "surface")]
         for fg, bg in text + [("on-accent", "accent"), ("on-paper", "paper"), ("danger", "paper"), ("on-paper", "paper-bad"),
                               ("on-danger", "danger")]:
             assert ratio(hexes[fg], hexes[bg]) >= 4.5, f"{look}: --{fg} on --{bg} is {ratio(hexes[fg], hexes[bg]):.2f}:1"

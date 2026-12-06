@@ -65,7 +65,7 @@ const LOOK_THEMES = {
 let themesLoaded = null;
 const banners = new Map();
 const loadScript = src => new Promise((ok, fail) => document.head.append(Object.assign(document.createElement("script"), { src, onload: ok, onerror: fail })));
-function themeBanner(el, look) {
+function themeBanner(el, look, still = false) {  // still: one frame, for a page on the PC that draws the TV
   const name = LOOK_THEMES[look]?.[0] || "";
   if ((el.dataset.theme || "") === name) return;
   el.dataset.theme = name;
@@ -77,7 +77,8 @@ function themeBanner(el, look) {
   themesLoaded.then(() => {
     if (el.dataset.theme !== name || banners.has(el)) return;  // the look changed again while loading
     const pulse = () => 0.15 + 0.25 * Math.max(0, Math.sin(performance.now() / 500 * Math.PI)) ** 3;  // a gentle 60 bpm
-    banners.set(el, THEMES[name].start(el, { beat: pulse, palette: ["rgb(31,107,74)", "rgb(201,160,69)", "rgb(140,59,42)"], seed: "banner", banner: true }));
+    banners.set(el, THEMES[name].start(el, { beat: pulse, palette: ["rgb(31,107,74)", "rgb(201,160,69)", "rgb(140,59,42)"], seed: "banner", banner: true,
+                                             ...(still ? { motion: "still" } : {}) }));
     if (!el.dataset.watched) {  // scrolled away: no drawing, for the phone's battery
       el.dataset.watched = "1";
       new IntersectionObserver(([e]) => banners.get(el)?.pause(!e.isIntersecting)).observe(el);

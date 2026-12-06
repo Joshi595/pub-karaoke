@@ -15,6 +15,7 @@ colors:
   stage-edge: "#7E6A8C"
   stage-ok: "#7FD68B"
   stage-warn: "#FF8A7A"
+  stage-bad: "#FF6159"
   error-paper: "#F2C7BC"
   pub-bg: "#0F2A20"
   pub-accent: "#C9A045"
@@ -228,7 +229,8 @@ default **stage** look in full and the background and accent of the other four.
 the look's background, and is used as text only at 4.5:1; otherwise it fills and never writes.
 
 **The Semantic Token Rule.** Components use role names, never raw colours. Every look sets `--edge` (control
-borders, 3:1 on background and surface), `--ok` and `--warn` (status text, 4.5:1) and all four font roles
+borders, 3:1 on background and surface), `--ok`, `--warn` and `--bad` (status text, 4.5:1; `--bad` is the worst state, a
+bright red that is never quieter than a warning) and all four font roles
 (`--display-font`, `--headline-font`, `--body-font`, `--quote-style`). Shared by all looks: `--accent-text` (the
 accent as text; the text colour when a venue's accent is under 4.5:1), `--focus` (the focus ring), `--scrim`
 (behind words on the TV), `--paper-bad` (the failed-action toast) and `--on-danger`. A test computes every text,

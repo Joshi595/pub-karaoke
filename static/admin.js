@@ -209,7 +209,7 @@ function render() {
   if (idle(sel)) sel.value = shown;
   $("tonightNote").textContent = t().tonightNote(shown === everyday, (t().looks[everyday] || [everyday])[0]);
   if (idle($("everywhere"))) $("everywhere").checked = d.theme === "venue";
-  themeBanner($("themeBanner"), shown);
+  themeBanner($("themeBanner"), shown, true);  // still on the desk: the PC by the TV draws the TV's backdrop already
   renderNights();
   renderLogos();
   document.querySelectorAll("#shelfBoxes input").forEach(i => { if (idle(i)) i.checked = state.shelves.includes(i.value); });
@@ -280,18 +280,20 @@ function renderQueue() {
 let menuFor = null;
 function openMenu(e, i, opener) {
   const last = state.queue.length - 1, close = () => $("rowMenu").hidePopover();
-  const item = (text, act, off) => { const b = el("button", "btn", text); b.type = "button"; b.disabled = !!off; b.onclick = act; return b; };
+  const item = (text, act, off, cls = "") => { const b = el("button", `btn ${cls}`, text); b.type = "button"; b.disabled = !!off; b.onclick = act; return b; };
   const items = [
     item(t().playNext, () => { close(); move(e, 0); }, e.pinned),
     item(t().moveUp, () => { close(); move(e, i - 1); }, i === 0),
     item(t().moveDown, () => { close(); move(e, i + 1); }, i === last),
+    el("hr"),
     item(t().rename, () => renameIn(e)),
-    item(t().remove, () => { close(); takeOff(e, false); }),
+    el("hr"),  // what takes a singer off, set apart
+    item(t().remove, () => { close(); takeOff(e, false); }, false, "off"),
   ];
-  if (e.phone_songs > 1) items.push(item(t().removePhone(e.phone_songs), () => { close(); takeOff(e, true); }));  // a prankster's whole batch
+  if (e.phone_songs > 1) items.push(item(t().removePhone(e.phone_songs), () => { close(); takeOff(e, true); }, false, "off"));  // a prankster's whole batch
   const block = item(t().blockPhone, () => confirmTap(block, t().blockSure, async () => {
     close(); if (await admin("block", { id: e.id })) toast(t().phoneBlocked, true);
-  }));
+  }), false, "off");
   items.push(block);
   menuFor = { id: e.id, opener };
   $("rowMenuTitle").textContent = `${e.name}: ${e.song.title}`;
@@ -424,6 +426,7 @@ $("undo").addEventListener("pointerleave", () => { if (!$("undo").contains(docum
 $("undo").addEventListener("focusout", () => { showUndo.h = setTimeout(hideUndo, UNDO_MS); });
 
 // What needs someone tonight, from the server: what is wrong, what to do, and a button when one fixes it.
+const BAD = new Set(["tv_off", "maker_error", "disk_full", "backup_error", "failed"]);  // the night is going wrong: on error paper
 function renderAlerts() {
   const say = { tv_off: t().tvOff, tv_silent: t().tvSilent, maker_error: t().makerProblem, disk_full: t().storageFull,
                 backup_error: t().backupProblem, auto_off: t().warnAutoOff, library_full: t().warnFull };
@@ -432,11 +435,11 @@ function renderAlerts() {
                 library_full: [t().openSongs, () => { location.hash = "songs"; }] };
   if (state.power?.tv) act.tv_off = [t().openTv, () => window.open(state.power.tv, "karaoke-tv")];  // this page is on the PC by the TV
   act.maker_error = act.library_full;
-  const list = state.alerts || [], key = JSON.stringify([lang, list, !!state.power?.tv]);
+  const list = [...(state.alerts || [])].sort((a, b) => BAD.has(b.kind) - BAD.has(a.kind)), key = JSON.stringify([lang, list, !!state.power?.tv]);  // the worst first
   if ($("alerts").dataset.key === key) return;  // a live region: written only when it changes
   $("alerts").dataset.key = key;
   $("alerts").firstElementChild.replaceChildren(...list.map(a => {
-    const failed = a.kind === "failed", li = el("li", `alert ${failed ? "bad" : ""}`);
+    const failed = a.kind === "failed", li = el("li", `alert ${BAD.has(a.kind) ? "bad" : ""}`);
     li.append(failed ? t().failedSong(a.name, a.title) : `${say[a.kind] || a.kind}${a.text ? `: ${a.text}` : ""}`);
     if (fix[a.kind]) li.append(" ", el("span", "fix", fix[a.kind]));
     const [label, onclick] = failed ? [t().putBack, () => admin("restore", { id: a.id })] : act[a.kind] || [];
@@ -600,6 +603,7 @@ function renderCare() {
   setList($("libraryList"), songs.rows, songs.rows.map(s => {
     const name = `${s.title}, ${s.artist}`;
     const del = careButton(t().del, () => confirmTap(del, t().delSure, () => after(admin("delete_song", { slug: s.slug }))), name);
+    del.classList.add("del");  // quieter than Re-time beside it: it throws away minutes of the PC's work
     return careRow(name, t().timed(s.aligned), [careButton(t().retime, () => after(admin("retime", { slug: s.slug })), name), del]);
   }), t().noneMatch);
   $("libraryPages").textContent = t().pageOf(songs.page, songs.pages, songs.total);

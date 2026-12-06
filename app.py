@@ -156,7 +156,9 @@ class Party:
         e = self._find(entry_id)
         if not staff and e["device"] != device:
             raise QueueError("forbidden")
+        before = self.upcoming()
         self.queue.remove(e)
+        self._shift(before)
         self.save()
 
     @staticmethod
@@ -164,22 +166,48 @@ class Party:
         return a["device"] == b["device"] or bool(a.get("address")) and a.get("address") == b.get("address")
 
     def remove_phone(self, entry_id):
-        e = self._find(entry_id)
+        e, before = self._find(entry_id), self.upcoming()
         self.queue = [x for x in self.queue if not self.same_phone(x, e)]
+        self._shift(before)
         self.save()
 
-    def pin(self, entry_id):
-        self._find(entry_id)["pinned"] = True
+    def pin(self, entry_id):  # "Play next"
+        self.move(entry_id, 0)
+
+    def move(self, entry_id, to):
+        """Staff give a song a place in the line (0 plays next). Songs without one stay in fair order around it."""
+        e = self._find(entry_id)
+        order = [x for x in self.upcoming() if x is not e]
+        order.insert(to, e)
+        for i, x in enumerate(order):
+            if x is e or "place" in x:
+                x["place"], x["pinned"] = i, True  # pinned: what saved files had before places, kept for them
         self.save()
+
+    def _shift(self, before):
+        """Songs left the line: a song with a place moves up past each one that was ahead of it in `before`."""
+        here, gone = {e["id"] for e in self.queue}, 0
+        for i, e in enumerate(before):
+            if e["id"] not in here:
+                gone += 1
+            elif "place" in e:
+                e["place"] = i - gone
 
     def upcoming(self):
-        left, picks, order = list(self.queue), {}, []
+        """Fair order: fewest turns first, then who picked first. A song with a place counts as its singer's pick,
+        then goes in at its place."""
+        placed = sorted((e for e in self.queue if "place" in e), key=lambda e: e["place"])
+        picks, order = {}, []
+        for e in placed:
+            picks[e["name"].lower()] = picks.get(e["name"].lower(), 0) + 1
+        left = [e for e in self.queue if "place" not in e]
         while left:
-            k = lambda e: (not e["pinned"], self.turns.get(e["name"].lower(), 0) + picks.get(e["name"].lower(), 0), e["at"])
-            e = min(left, key=k)
+            e = min(left, key=lambda e: (self.turns.get(e["name"].lower(), 0) + picks.get(e["name"].lower(), 0), e["at"]))
             left.remove(e)
             picks[e["name"].lower()] = picks.get(e["name"].lower(), 0) + 1
             order.append(e)
+        for e in placed:
+            order.insert(e["place"], e)
         return order
 
     def ready(self, e):
@@ -192,10 +220,9 @@ class Party:
         if self.now_playing:
             return self.now_playing
         # a song deleted from the library that nobody is making can never play
-        before = len(self.queue)
+        before, up = len(self.queue), self.upcoming()
         self.queue = [e for e in self.queue if e["song_id"] in self.songs or e.get("wish")]
-        up = self.upcoming()
-        pick = next((e for e in up if self.ready(e)), None)
+        pick = next((e for e in up if self.ready(e)), None)  # a ready song is never one just dropped
         if pick is None and not self.can_make:
             pick = next((e for e in up if e.get("yt") and self.now() - e["at"] >= self.max_wait), None)
         if pick:
@@ -206,6 +233,7 @@ class Party:
             song = self.songs.get(pick["song_id"], {})
             self.help_vocals = song.get("help_vocals", 0.25)
             self.nudge = song.get("sync", {}).get("nudge", 0.0)
+        self._shift(up)
         if pick or len(self.queue) != before:  # the TV asks every second: an idle lobby writes nothing
             self.save()
         return self.now_playing
@@ -219,8 +247,9 @@ class Party:
 
     def unmakeable(self, wish):
         """The maker gave up on a wish: entries for it play the YouTube video now, or leave if there's none."""
-        waiting = lambda e: e.get("wish") == wish and not e["song_id"]
+        waiting, before = lambda e: e.get("wish") == wish and not e["song_id"], self.upcoming()
         self.queue = [e for e in self.queue if not (waiting(e) and not e.get("yt"))]
+        self._shift(before)
         for e in self.queue:
             if waiting(e):
                 e["video"] = True
@@ -266,6 +295,14 @@ class Party:
                 continue
             setattr(p, k, v)
         p.queue = [e for e in p.queue if cls.sound(e)] if isinstance(p.queue, list) else []
+        for e in p.queue:
+            if type(e.get("place")) is not int or e["place"] < 0:
+                e.pop("place", None)
+        for i, e in enumerate(sorted((e for e in p.queue if e["pinned"] and "place" not in e), key=lambda e: e["at"])):
+            e["place"] = i  # "Play next" in a file saved before places
+        for e in p.queue:
+            e["pinned"] = "place" in e
+        p._shift(p.upcoming())  # places as they really fall: no two the same, none past the end
         p.now_playing = p.now_playing if cls.sound(p.now_playing) else None
         turns = p.turns if isinstance(p.turns, dict) else {}
         p.turns = {k: v for k, v in turns.items() if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v >= 0}
@@ -865,7 +902,7 @@ def create_app(root):
 
     def view(e, device=None):
         song, st = info(e), entry_status(e)
-        out = {"id": e["id"], "name": e["name"], "song_id": e["song_id"], "pinned": e["pinned"], "status": st,
+        out = {"id": e["id"], "name": e["name"], "song_id": e["song_id"], "pinned": e.get("place") == 0, "status": st,
                "mine": bool(device) and e["device"] == device,
                "song": {"artist": song.get("artist", ""), "title": song.get("title", "")}}
         if st == "making":
@@ -1791,6 +1828,15 @@ def create_app(root):
     @admin
     def admin_pin():
         party.pin(body().get("id"))
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/move")
+    @admin
+    def admin_move():
+        b = body()
+        if type(b.get("to")) is not int or b["to"] < 0:
+            raise QueueError("bad_request")
+        party.move(b.get("id"), b["to"])
         return jsonify(ok=True)
 
     @app.post("/api/admin/remove")

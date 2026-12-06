@@ -120,6 +120,46 @@ def test_pin_goes_first():
     p = mk(); p.add("Anna", "d1", "s1"); e = p.add("Ben", "d2", "s2")
     p.pin(e["id"]); assert p.upcoming()[0]["id"] == e["id"]
 
+
+def test_staff_give_a_song_a_place_and_everyone_else_stays_fair_around_it():
+    p = mk()
+    anna, ben, cara, dan = (p.add(n, "d" + n, "s1") for n in ("Anna", "Ben", "Cara", "Dan"))
+    names = lambda: [e["name"] for e in p.upcoming()]
+    p.move(dan["id"], 1)
+    assert names() == ["Anna", "Dan", "Ben", "Cara"]
+    eve = p.add("Eve", "dEve", "s2")
+    assert names() == ["Anna", "Dan", "Ben", "Cara", "Eve"]       # a new pick fits in around the place
+    assert p.next()["name"] == "Anna"
+    p.done(anna["id"])
+    assert names() == ["Dan", "Ben", "Cara", "Eve"]              # the place moves up with the line
+    p.move(eve["id"], 0); p.move(cara["id"], 0)                  # "Play next" twice: the last one goes first
+    assert names() == ["Cara", "Eve", "Dan", "Ben"]
+    p.remove(eve["id"], staff=True)
+    assert names() == ["Cara", "Dan", "Ben"]                     # a song leaving ahead moves the places up
+    p.move(cara["id"], 99)                                       # past the end: last
+    assert names() == ["Dan", "Ben", "Cara"]
+    assert all(Party.sound(e) for e in p.queue)                  # pinned is still written, as a true or false
+    with pytest.raises(QueueError, match="not_found"): p.move("nobody", 0)
+
+
+def test_a_song_with_a_place_counts_as_that_singers_pick():
+    p = mk()
+    first = p.add("Anna", "d1", "s1"); p.add("Anna", "d1", "s2"); p.add("Ben", "d2", "s3")
+    p.move(first["id"], 0)
+    assert [e["name"] for e in p.upcoming()] == ["Anna", "Ben", "Anna"]  # not Anna twice in a row
+
+
+def test_a_song_put_first_in_an_older_saved_queue_still_goes_first(tmp_path):
+    f = tmp_path / "state.json"
+    p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); ben = p.add("Ben", "d2", "s2")
+    saved = json.loads(f.read_text(encoding="utf-8"))
+    saved["queue"][1]["pinned"] = True                           # how "Play next" was saved before places
+    saved["queue"][0]["place"] = "soon"                          # a damaged place is ignored
+    f.write_text(json.dumps(saved), encoding="utf-8")
+    q = Party.load(f, dict(SONGS), 2, now=lambda: 1060.0)
+    assert [e["id"] for e in q.upcoming()] == [ben["id"], saved["queue"][0]["id"]]
+    assert all(Party.sound(e) for e in q.queue)
+
 def test_a_damaged_queue_entry_is_dropped_and_the_rest_kept(tmp_path):
     f = tmp_path / "state.json"
     p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s2")
@@ -1080,6 +1120,11 @@ def test_staff_put_a_song_first_and_set_the_volume(client):
     assert client.post("/api/admin/pin", json={"id": ben["id"]}, headers=PIN).status_code == 200
     assert client.get("/api/state").json["queue"][0]["name"] == "Ben"
     assert client.post("/api/admin/pin", json={"id": "nobody"}, headers=PIN).status_code == 404
+    assert client.post("/api/admin/move", json={"id": ben["id"], "to": 1}).status_code == 403
+    assert client.post("/api/admin/move", json={"id": ben["id"], "to": 1}, headers=PIN).status_code == 200
+    assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Anna", "Ben"]
+    for bad in ("1", -1, 1.5, True, None):
+        assert client.post("/api/admin/move", json={"id": ben["id"], "to": bad}, headers=PIN).json["error"] == "bad_request"
     assert client.post("/api/admin/volume", json={"level": 0.4}, headers=PIN).status_code == 200
     assert client.get("/api/state").json["volume"] == 0.4
     assert client.post("/api/admin/volume", json={"level": 7}, headers=PIN).status_code == 200  # held to the range

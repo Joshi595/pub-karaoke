@@ -32,7 +32,7 @@ Nobody has to sit at the laptop.
 - **Your venue's look.** Five looks to choose from (stage, pub, neon, daylight, Halloween), plus your own name, logo, accent colour, icon and the song lists phones show. Special nights switch the look by date, by themselves. Each song also gets its own animated background on the TV.
 - **Works on any Wi-Fi.** Phones connect straight to the laptop, or through a free internet link when the Wi-Fi keeps devices apart.
 - **Offline once made.** Songs already made play without internet.
-- **English and German** on the phones, picked from the phone's language.
+- **English, German, Spanish and French:** the venue picks which; phones offer each one and start in the phone's own language, and the TV and table cards show the first two. The Spanish and French were translated for the app: corrections from native speakers are welcome (`static/words.js`).
 
 ## How it works
 
@@ -130,6 +130,7 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `upnext_seconds` | How long the "get to the mic" countdown runs (15). |
 | `interlude_seconds` | The card between two songs, with the join code and who's next (10; 0 switches it off). |
 | `max_wait_seconds` | Without the song maker: how long a picked song waits before playing as a YouTube karaoke video (90). |
+| `ui_languages` | The pages' languages, main one first: `en`, `de`, `es`, `fr`. The TV and table cards show the first two (`["en", "de"]` after an update, `["en"]` for new installs). Set on the staff page under *Venue look*. |
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |
 | `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play quietly while nobody is on stage, with their words on the TV. On for new installs; after an update, switch it on under *Tonight's event*. |

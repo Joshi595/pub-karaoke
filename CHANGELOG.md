@@ -12,6 +12,9 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - The staff page says how long each stage of the last song took, and warns when the TV is connected but can't play sound until someone clicks it.
 - Setup ends by showing the staff page's address and PIN.
 
+**Languages**
+- Spanish and French, besides English and German. On the staff page under *Venue look*, pick your main language and which others phones offer; the TV and the table cards show the first two. After this update a venue keeps English and German.
+
 **Staff page**
 - Take every song one phone picked off the queue with two taps.
 - "Saved." only shows when the setting was written to disk. A lockout after wrong PINs says how long it lasts, and that the PC itself can still unlock.

@@ -240,6 +240,66 @@ def test_staff_set_the_guest_wifi_and_the_call_up_time(browser, stage):
     finally: staff.close()
 
 
+def test_every_language_has_every_word(browser, stage):
+    _, local, _ = stage
+    p = browser.new_page()
+    try:
+        p.goto(local + "/print")
+        problems = p.evaluate("""() => {
+          const out = [], kind = v => Array.isArray(v) ? "array" : typeof v;
+          const walk = (en, own, at) => {
+            for (const k of Object.keys(en)) {
+              if (!(k in own)) out.push(`missing ${at}.${k}`);
+              else if (kind(en[k]) !== kind(own[k])) out.push(`${at}.${k} is a ${kind(own[k])}, not a ${kind(en[k])}`);
+              else if (kind(en[k]) === "object") walk(en[k], own[k], `${at}.${k}`);
+              else if (typeof en[k] === "function" && en[k].length !== own[k].length) out.push(`${at}.${k} takes other arguments`);
+              else if (own[k] === "") out.push(`blank ${at}.${k}`);
+            }
+            for (const k of Object.keys(own)) if (!(k in en)) out.push(`${at}.${k} is not in English`);
+          };
+          for (const lang of Object.keys(WORDS.names)) {
+            for (const page of ["guest", "staff", "tv"]) walk(WORDS[page].en, WORDS[page][lang] || {}, `${page}.${lang}`);
+            for (const [look, voice] of Object.entries(WORDS.voices)) walk(voice.en, voice[lang] || {}, `voices.${look}.${lang}`);
+          }
+          return out;
+        }""")
+        assert not problems, "\n".join(problems)
+    finally: p.close()
+
+
+def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
+    web, local, public = stage
+    staff_pin = {"X-Pin": "999999"}
+    assert web.test_client().post("/api/admin/settings", json={"ui_languages": ["es", "fr", "en", "de"]}, headers=staff_pin).json["ok"]
+    p = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    blank = """() => [...document.querySelectorAll("[data-t], [data-say]")].filter(n => !n.textContent.trim()).map(n => n.outerHTML.slice(0, 80))
+                 .concat([...document.querySelectorAll("[data-tp]")].filter(n => !n.placeholder).map(n => n.outerHTML.slice(0, 80)))"""
+    try:
+        for lang in ("en", "de", "es", "fr"):
+            p.goto(f"{public}/?lang={lang}")
+            wait_js(p, f"state && document.documentElement.lang === '{lang}'")
+            assert p.locator(".lang button").count() == 4 and not p.evaluate(blank), lang
+        p.goto(public + "/"); wait_js(p, "state && document.documentElement.lang === 'en'")  # the phone's own language is offered
+        p.evaluate("localStorage.clear()")
+        web.test_client().post("/api/admin/settings", json={"ui_languages": ["fr"]}, headers=staff_pin)
+        p.goto(public + "/"); wait_js(p, "state && document.documentElement.lang === 'fr'")  # English isn't offered: French
+        assert p.locator(".lang").is_hidden()  # one language: nothing to switch
+        for lang in ("de", "es", "fr", "en"):  # staff pick from every language
+            p.goto(public + "/admin"); p.locator(f".lang button[data-lang='{lang}']").click()
+            wait_js(p, f"document.documentElement.lang === '{lang}'")
+            assert not [n for n in p.evaluate(blank) if "panel" not in n], lang
+        web.test_client().post("/api/admin/settings", json={"ui_languages": ["es", "fr"]}, headers=staff_pin)
+        p.goto(local + "/tv")
+        wait_js(p, "document.getElementById('free').textContent.includes('escenario')")
+        assert p.locator("#free").inner_text().splitlines() == ["El escenario está libre. ¡Escanea el código y elige una canción!",
+                                                               "La scène est libre. Scanne le code et choisis une chanson\u00a0!"]
+        p.goto(local + "/print"); wait_js(p, "document.getElementById('ruleLimit').textContent.includes('canciones')")
+        assert "Escanea el código del karaoke." in p.locator(".steps").first.inner_text() and not p.evaluate(blank)
+        assert not errors
+    finally: p.close()
+
+
 def test_adding_a_night_changes_nothing_tonight(browser, stage):
     from datetime import date, timedelta
     web, _, public = stage

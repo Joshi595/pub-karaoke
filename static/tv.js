@@ -387,11 +387,8 @@ ${w.password}` : w.name; }
   // nobody's song is ready yet: say so, so the room knows the screen isn't stuck
   const head = state.queue[0], none = !state.now_playing && head && state.queue.every(e => e.status === "making" || e.status === "waiting");
   $("prep").hidden = !none;
-  // German: "Hans' Song", "Annas Song"
-  const deOf = /[sßxz]$/i.test(head?.name || "") ? `${head?.name}'` : `${head?.name}s`;
   if (none) {  // the wait is measured on this PC
-    const n = head.make_min || state.making_minutes || 6, en = n === 1 ? "1 minute" : `${n} minutes`, de = n === 1 ? "1 Minute" : `${n} Minuten`;
-    $("prepText").textContent = `${head.name}'s song is being made: about ${en} / ${deOf} Song wird gemacht: noch etwa ${de}`;
+    $("prepText").textContent = both("tvMaking", head.name, head.make_min || state.making_minutes || 6).join(" / ");
     $("prepBar").style.width = `${head.status === "making" ? head.pct || 0 : 0}%`;
   }
 }
@@ -400,7 +397,7 @@ function renderBar() {
   $("barSinger").textContent = current.name;
   $("barSong").textContent = `${current.artist} – ${current.title}`;
   const nxt = state.queue[0];
-  $("barNext").textContent = nxt ? `${voice?.en.tvBar || "Next"} / ${voice?.de.tvBar || "Als Nächstes"}: ${nxt.name}` : "";
+  $("barNext").textContent = nxt ? `${both("tvBar").join(" / ")}: ${nxt.name}` : "";
   qr($("barQr"), state.join_url);
   qr($("upQr"), state.join_url);
 }
@@ -446,11 +443,9 @@ async function next() {
   try {
     const { entry, error } = await post("/api/next");
     if (error === "forbidden") {  // only the laptop itself may run the queue, so a guest's phone can't
-      $("start").innerText = `Open the TV screen on the karaoke laptop as http://localhost:${location.port || 80}/tv\nDen Fernseh-Bildschirm auf dem Karaoke-Laptop als http://localhost:${location.port || 80}/tv öffnen`;
-      $("start").hidden = false;
+      notice("tvLocal", `http://localhost:${location.port || 80}/tv`);
     } else if (error === "other_player") {  // e.g. this is the PC's browser while the laptop at the TV is playing
-      $("start").innerText = "Another TV screen is playing the karaoke. Close this one.\nEin anderer Fernseh-Bildschirm spielt das Karaoke. Diesen hier schließen.";
-      $("start").hidden = false;
+      notice("tvTaken");
     } else if (unlocked) $("start").hidden = true;  // allowed again (e.g. the server was updated): clear the message
     if (entry) perform(entry); else { current = null; show("lobby"); }
   } catch (e) { show("lobby"); }
@@ -641,10 +636,16 @@ function audioStarted() {
 }
 ctx.addEventListener("statechange", audioStarted);
 
+// The full-screen notice (#start): what the TV needs, or what is wrong, in the venue's languages.
+function notice(key, arg) {
+  const n = $("start");
+  n.dataset.say = key; n.dataset.arg = arg || "";
+  n.hidden = false; speak();
+}
+
 function unlock() {
   if (!CAN_PLAY) {
-    $("start").innerText = "This browser can't play the songs. Open this page in Microsoft Edge or Chrome.\nDieser Browser kann die Songs nicht abspielen. Bitte in Microsoft Edge oder Chrome öffnen.";
-    $("start").hidden = false;
+    notice("tvBrowser");
     return;
   }
   ctx.resume().then(audioStarted, () => {});  // without a click this never settles: the welcome screen carries on
@@ -661,8 +662,7 @@ function renderNight() {
   if (!n) return;
   $("nightBye").hidden = !(warn || n.since < 60);
   $("nightOff").hidden = !warn;
-  if (warn) $("nightOff").innerText = `This PC switches off in ${n.off_in} s. Press any key or click to keep it on.\n`
-    + `Der PC schaltet sich in ${n.off_in} s aus. Taste drücken oder klicken, damit er an bleibt.`;
+  if (warn) { $("nightOff").dataset.arg = n.off_in; speak(); }
 }
 ["click", "keydown"].forEach(ev => addEventListener(ev, () => {
   if (state?.night?.off_in != null) post("/api/goodnight/cancel", {}).then(poll, () => {});
@@ -682,7 +682,7 @@ function startDemo(name) {
             line(32, "This line is long on purpose so that it has to wrap onto two lines on a narrow screen"),
             line(42.4, hook), line(45.6, "And round we go again", { again: 1.6 })];
   current = { name: "Anna", artist: "Demo Artist", title: `Theme: ${name}` };
-  $("barSinger").textContent = "Anna"; $("barSong").textContent = `Demo Artist – Theme: ${name}`; $("barNext").textContent = "Next / Als Nächstes: Ben";
+  $("barSinger").textContent = "Anna"; $("barSong").textContent = `Demo Artist – Theme: ${name}`; $("barNext").textContent = `${both("tvBar").join(" / ")}: Ben`;
   titleUntil = 0;
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
   show("singing");
@@ -692,6 +692,7 @@ function startDemo(name) {
 }
 
 (async function startTv() {
+  speak();  // in English until the first answer says the venue's languages
   if (DEMO) return startDemo(DEMO);
   show("lobby");
   cycleLobbyTheme();

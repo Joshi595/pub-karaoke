@@ -84,65 +84,49 @@ function themeBanner(el, look) {
   }, () => { themesLoaded = null; });
 }
 
-// Tonight's theme in words too, when staff want it everywhere: what the TV (tv…), the table cards (cards), the guests'
-// phones and the staff page say in a look's own voice. A word a voice leaves out keeps the page's usual one.
-const VOICES = {
-  halloween: {
-    en: { tvScan: "Scan if you dare", tvNextUp: "Next to be haunted", tvBar: "Next to haunt", tvCall: "Rise up and grab the mic!",
-          tvFree: "The stage lies empty… Scan the code and raise a song from the dead!", tvApplause: "A ghoulish round of applause for",
-          cards: "Sing tonight… if you dare!", title: "Karaoke crypt keepers",
-          tagline: "Pick a song… if you dare. We'll summon you.", next: "You're next… the stage awaits!",
-          onNow: "It's your turn! Grab the mic before it grabs you.", stageFree: "The stage lies empty… Who dares to go first?",
-          nameTitle: "Your name, for the summoning", addMine: "Summon my song", added: "Added! Watch the screen… we'll summon you.",
-          wishTitle: "Can't find your song? Conjure it up", stageOn: (n, s) => ["Haunting the stage: ", n, `, with ${s}.`] },
-    de: { tvScan: "Scannen, wenn du dich traust", tvNextUp: "Als Nächstes spukt", tvBar: "Als Nächstes spukt", tvCall: "Erheb dich und schnapp dir das Mikro!",
-          tvFree: "Die Bühne liegt verlassen… Code scannen und einen Song zum Leben erwecken!", tvApplause: "Schaurig schönen Applaus für",
-          cards: "Sing heute Abend mit… wenn du dich traust!", title: "Karaoke-Gruftwächter",
-          tagline: "Such dir einen Song aus… wenn du dich traust. Wir rufen dich herbei.", next: "Du bist als Nächstes dran… die Bühne wartet!",
-          onNow: "Du bist dran! Schnapp dir das Mikro, bevor es dich schnappt.", stageFree: "Die Bühne liegt verlassen… Wer traut sich zuerst?",
-          nameTitle: "Dein Name für die Beschwörung", addMine: "Song heraufbeschwören", added: "Eingetragen! Behalte den Bildschirm im Blick… wir rufen dich herbei.",
-          wishTitle: "Song nicht gefunden? Beschwör ihn herauf", stageOn: (n, s) => ["Auf der Bühne spukt: ", n, ` mit ${s}.`] },
-  },
-  pub: {
-    en: { tvScan: "Scan to sing. Sláinte!", tvNextUp: "Next round", tvBar: "Next round", tvCall: "Up you get, the mic is yours!",
-          tvFree: "The stage is free. Scan the code and give us a song!", tvApplause: "Sláinte! A big hand for",
-          cards: "Give us a song tonight! Sláinte!", title: "Behind the bar",
-          tagline: "Pick a song, we'll call you up. Sláinte!", next: "You're up next, get ready!",
-          stageFree: "The stage is free. Who'll give us the first song?", addMine: "Put my song on",
-          added: "On the list! Watch the screen for your name.", stageOn: (n, s) => ["On stage: ", n, `, giving us ${s}.`] },
-    de: { tvScan: "Scannen & singen. Sláinte!", tvNextUp: "Nächste Runde", tvBar: "Nächste Runde", tvCall: "Auf geht's, das Mikro gehört dir!",
-          tvFree: "Die Bühne ist frei. Code scannen und uns was vorsingen!", tvApplause: "Sláinte! Applaus für",
-          cards: "Sing uns heute Abend was vor! Sláinte!", title: "Hinter der Theke",
-          tagline: "Such dir einen Song aus, wir rufen dich auf. Sláinte!", next: "Du bist als Nächstes dran, mach dich bereit!",
-          stageFree: "Die Bühne ist frei. Wer singt uns das erste Lied?", addMine: "Meinen Song eintragen",
-          added: "Steht auf der Liste! Achte auf deinen Namen am Bildschirm.", stageOn: (n, s) => ["Auf der Bühne: ", n, ` mit ${s}.`] },
-  },
-};
-let voice = null;  // tonight's: VOICES[look], or null for the usual words
+// Tonight's theme in words too, when staff want it everywhere: what the TV, the table cards, the guests' phones and
+// the staff page say in a look's own voice (WORDS.voices). A word a voice leaves out keeps the page's usual one.
+let voice = null;  // tonight's: WORDS.voices[look], or null for the usual words
+let venueLangs = ["en"];  // the venue's languages (ui_languages); the TV and the table cards say the first two
 function useVoice(state) {
-  voice = state?.display?.theme === "venue" ? VOICES[state.look.night || state.look.look] || null : null;
+  voice = state?.display?.theme === "venue" ? WORDS.voices[state.look.night || state.look.look] || null : null;
+  if (state?.ui_languages) venueLangs = state.ui_languages;
 }
-// A page's words (T[lang]) with tonight's voice laid over them.
-const voicedWords = new Map();
+// A page's words in one language with tonight's voice laid over them.
+const voicedWords = new WeakMap();
 function voiced(words, lang) {
   const own = voice?.[lang];
   if (!own) return words;
-  if (!voicedWords.has(own)) voicedWords.set(own, { ...words, ...own });
-  return voicedWords.get(own);
+  if (!voicedWords.has(words)) voicedWords.set(words, new Map());
+  const mine = voicedWords.get(words);
+  if (!mine.has(own)) mine.set(own, { ...words, ...own });
+  return mine.get(own);
 }
-// The TV and the table cards say both languages: [data-say] elements get English and German in tonight's voice,
-// on two lines (data-join="br") or with " / " between, else their usual words.
+// One of the TV's and table cards' words (WORDS.tv) in the venue's first two languages, in tonight's voice.
+function both(key, ...args) {
+  return venueLangs.slice(0, 2).map(l => { const w = voiced(WORDS.for("tv", l), l)[key]; return typeof w === "function" ? w(...args) : w; });
+}
+// [data-say] elements say both languages: on two lines (data-join="br") or with " / " between. data-arg goes to a
+// word that needs a number or an address.
 function speak() {
   document.querySelectorAll("[data-say]").forEach(n => {
-    n.dataset.usual ??= n.innerHTML;
-    const en = voice?.en[n.dataset.say], de = voice?.de[n.dataset.say];
-    if (!en || !de) {
-      if (n.innerHTML !== n.dataset.usual) n.innerHTML = n.dataset.usual;  // the page's own markup
-      return;
-    }
-    const br = n.dataset.join === "br";
-    if (n.textContent !== (br ? en + de : `${en} / ${de}`)) n.replaceChildren(...(br ? [en, document.createElement("br"), de] : [`${en} / ${de}`]));
+    const said = both(n.dataset.say, n.dataset.arg), br = n.dataset.join === "br";
+    if (n.textContent === said.join(br ? "" : " / ")) return;
+    n.replaceChildren(...(br ? said.flatMap((s, i) => i ? [document.createElement("br"), s] : [s]) : [said.join(" / ")]));
   });
+}
+
+// The language buttons: one per language offered, none when there is only one; choose(lang) when one is tapped.
+function langButtons(langs, choose) {
+  const box = document.querySelector(".lang");
+  if (box.dataset.langs === String(langs)) return;
+  box.dataset.langs = String(langs);
+  box.hidden = langs.length < 2;
+  box.replaceChildren(...langs.map(l => {
+    const b = Object.assign(document.createElement("button"), { type: "button", lang: l, title: WORDS.names[l], textContent: l.toUpperCase() });
+    b.dataset.lang = l; b.onclick = () => choose(l);
+    return b;
+  }));
 }
 
 // After an update, open pages load the new version by themselves, but only when that interrupts nobody (safe).

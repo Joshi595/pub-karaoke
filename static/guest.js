@@ -1,121 +1,13 @@
 const SHELVES = ["ready", "here", "top", "classics", "irish", "german", "schlager", "80s", "rock", "country", "duets"];
-const T = {
-  en: {
-    tagline: "Pick a song. We'll call your name.",
-    search: "Song, artist or lyrics…",
-    shelves: "Song lists",
-    shelf: { ready: "Ready now", here: "Popular here", top: "Top hits", classics: "Crowd favourites", irish: "Irish", german: "German",
-             schlager: "Schlager", "80s": "80s", rock: "Rock", country: "Country", duets: "Duets" },
-    badge: { ready: "Ready", making: "Getting ready", video: "Video", duet: "Duet", mine: "On your list" },
-    songCount: n => n === 1 ? "1 song" : `${n} songs`,
-    more: "Show more", back: "All lists",
-    shelfEmpty: { ready: "Nothing made yet. Search for a song and we'll get it ready.", here: "Nobody has picked a song here yet. Be the first!" },
-    mine: "Your songs",
-    next: "You're next!", before: n => n === 1 ? "1 song before this one" : `${n} songs before this one`, place: "in line",
-    onNow: "You're on! Grab the mic.", now: "now",
-    whenReady: "You sing as soon as it's ready.", videoTicket: "Plays as a karaoke video.",
-    remove: "Remove",
-    stageOn: (n, s) => [`On stage: `, n, `, singing ${s}.`],
-    waiting: n => n === 1 ? " 1 song waiting." : ` ${n} songs waiting.`,
-    stageFree: "The stage is free. Be the first!",
-    singingAs: n => `Singing as ${n}.`, change: "Change name",
-    nameTitle: "Your name on the screen", nameText: "We'll show it on the TV when it's your turn.",
-    cancel: "Cancel", addMine: "Add my song",
-    added: "Added! Watch the screen for your name.", removed: "Removed.",
-    found: n => n === 1 ? "1 match." : `${n} matches.`,
-    none: "No match. Try the artist's name, or wish for the song below.",
-    wishTitle: "Can't find your song?", wishText: "Tell us and we'll get it ready for your turn.",
-    wishPlaceholder: "Artist – Song…", wishButton: "Wish for it",
-    finding: "Checking we can make your song…", wished: "Added! We're making your song now. Watch the screen for your name.",
-    videoTitle: "Karaoke video only",
-    videoText: "We can't make this one ourselves because there are no timed lyrics for it, but a YouTube karaoke version can play instead.",
-    videoAdd: "Add the video",
-    err: { limit: n => `You already have ${n} songs waiting. Sing one first!`, duplicate: "That song is already on your list.",
-           unknown_song: "That song isn't available any more.", bad_name: "Please type a name.",
-           forbidden: "You can only remove your own songs.", not_found: "That song already left the queue.",
-           empty: "Type the song you'd like.", offline: "No internet right now, so new songs can't be fetched. Pick one marked Ready.",
-           no_video: "There's no karaoke version of this one. Try another song.",
-           full: "The queue is full right now. Try again after a few songs.",
-           network: "Can't reach the karaoke laptop. Are you on the Wi-Fi here?" },
-  },
-  de: {
-    tagline: "Such dir einen Song aus. Wir rufen dich auf.",
-    search: "Song, Interpret oder Text…",
-    shelves: "Songlisten",
-    shelf: { ready: "Sofort singbar", here: "Beliebt hier", top: "Top-Hits", classics: "Publikumslieblinge", irish: "Irisch", german: "Deutsch",
-             schlager: "Schlager", "80s": "80er", rock: "Rock", country: "Country", duets: "Duette" },
-    badge: { ready: "Bereit", making: "Wird vorbereitet", video: "Video", duet: "Duett", mine: "Auf deiner Liste" },
-    songCount: n => n === 1 ? "1 Song" : `${n} Songs`,
-    more: "Mehr zeigen", back: "Alle Listen",
-    shelfEmpty: { ready: "Noch nichts fertig. Such einen Song, wir machen ihn bereit.", here: "Hier hat noch niemand einen Song gewählt. Fang du an!" },
-    mine: "Meine Songs",
-    next: "Du bist als Nächstes dran!", before: n => n === 1 ? "Noch 1 Song davor" : `Noch ${n} Songs davor`, place: "Platz",
-    onNow: "Du bist dran! Schnapp dir das Mikro.", now: "jetzt",
-    whenReady: "Du bist dran, sobald er fertig ist.", videoTicket: "Läuft als Karaoke-Video.",
-    remove: "Entfernen",
-    stageOn: (n, s) => [`Auf der Bühne: `, n, ` mit ${s}.`],
-    waiting: n => n === 1 ? " 1 Song in der Warteschlange." : ` ${n} Songs in der Warteschlange.`,
-    stageFree: "Die Bühne ist frei. Sei die oder der Erste!",
-    singingAs: n => `Du singst als ${n}.`, change: "Namen ändern",
-    nameTitle: "Dein Name auf dem Bildschirm", nameText: "Wir zeigen ihn auf dem Fernseher, wenn du dran bist.",
-    cancel: "Abbrechen", addMine: "Song eintragen",
-    added: "Eingetragen! Achte auf deinen Namen auf dem Bildschirm.", removed: "Entfernt.",
-    found: n => n === 1 ? "1 Treffer." : `${n} Treffer.`,
-    none: "Nichts gefunden. Versuch's mit dem Interpreten oder wünsch dir den Song unten.",
-    wishTitle: "Song nicht gefunden?", wishText: "Sag uns Bescheid, wir machen ihn bis zu deinem Auftritt bereit.",
-    wishPlaceholder: "Interpret – Song…", wishButton: "Wünschen",
-    finding: "Wir prüfen, ob wir deinen Song machen können…", wished: "Eingetragen! Wir machen deinen Song jetzt bereit. Achte auf deinen Namen auf dem Bildschirm.",
-    videoTitle: "Nur als Karaoke-Video",
-    videoText: "Diesen Song können wir nicht selbst machen, weil es keinen getimten Text gibt. Stattdessen kann eine Karaoke-Version von YouTube laufen.",
-    videoAdd: "Video eintragen",
-    err: { limit: n => `Du hast schon ${n} Songs in der Warteschlange. Sing erst einen!`, duplicate: "Der Song steht schon auf deiner Liste.",
-           unknown_song: "Den Song gibt es nicht mehr.", bad_name: "Bitte gib einen Namen ein.",
-           forbidden: "Du kannst nur deine eigenen Songs entfernen.", not_found: "Der Song ist schon aus der Warteschlange.",
-           empty: "Schreib, welchen Song du dir wünschst.", offline: "Gerade kein Internet, neue Songs gehen nicht. Nimm einen mit „Bereit“.",
-           no_video: "Dafür gibt es keine Karaoke-Version. Versuch einen anderen Song.",
-           full: "Die Warteschlange ist gerade voll. Versuch es nach ein paar Songs nochmal.",
-           network: "Keine Verbindung zum Karaoke-Laptop. Bist du hier im WLAN?" },
-  },
-};
-
-Object.assign(T.en, { makingMin: n => `Being prepared: about ${n} min.`, waitingMin: n => `Waiting to be prepared: about ${n} min.`,
-  singReady: "Sing a ready song while you wait", badgeMake: n => `About ${n} min to prepare` });
-Object.assign(T.de, { makingMin: n => `Wird vorbereitet: noch ca. ${n} Min.`, waitingMin: n => `Wartet auf die Vorbereitung: ca. ${n} Min.`,
-  singReady: "Solange einen fertigen Song singen", badgeMake: n => `Ca. ${n} Min. Vorbereitung` });
-Object.assign(T.en, { playingNow: title => `Playing now: ${title}`, singThis: "Sing this next" });
-Object.assign(T.de, { playingNow: title => `Läuft gerade: ${title}`, singThis: "Das als Nächstes singen" });
-Object.assign(T.en, { reconnect: "Connection lost. Retrying… If the address changed, scan the TV again.",
-  recovery: "Keep or recover your songs", recoveryHelp: "Keep this private code. If you rescan a new TV address, paste it below to recover your tickets.",
-  recoveryCode: "Your private recovery code", recoverCode: "Recovery code", recover: "Recover my songs", recovered: "Your songs are restored.",
-  closed: "Requests are closed for now. Staff can reopen them.", checking: "Queued", });
-Object.assign(T.de, { reconnect: "Verbindung unterbrochen. Neuer Versuch… Bei einer neuen Adresse den TV erneut scannen.",
-  recovery: "Songs behalten oder wiederherstellen", recoveryHelp: "Diesen privaten Code aufbewahren. Nach dem Scannen einer neuen TV-Adresse unten eingeben, um deine Tickets wiederherzustellen.",
-  recoveryCode: "Dein privater Wiederherstellungscode", recoverCode: "Wiederherstellungscode", recover: "Meine Songs wiederherstellen", recovered: "Deine Songs wurden wiederhergestellt.",
-  closed: "Songwünsche sind gerade geschlossen. Das Personal kann sie wieder öffnen.", checking: "Wartet", });
-Object.assign(T.en.err, { bad_request: "Please check your entry and try again.", storage_full: "Song storage is full. Pick a Ready song or ask staff.",
-  busy: "A lot of requests right now. Please try again in a few seconds.", guest_required: "Please reload to reconnect your ticket.",
-  bad_recovery: "That recovery code is invalid or expired.", event_closed: "Requests are closed. Please ask staff." });
-Object.assign(T.de.err, { bad_request: "Bitte die Eingabe prüfen und erneut versuchen.", storage_full: "Songspeicher voll. Einen fertigen Song wählen oder das Personal fragen.",
-  busy: "Gerade viele Anfragen. Bitte in ein paar Sekunden erneut versuchen.", guest_required: "Bitte neu laden, um dein Ticket zu verbinden.",
-  bad_recovery: "Dieser Code ist ungültig oder abgelaufen.", event_closed: "Songwünsche sind geschlossen. Bitte das Personal fragen." });
-T.de.place = "in der Reihe";
-Object.assign(T.en, { loading: "Loading songs…", removeSure: "Tap again to remove", copy: "Copy code",
-  copied: "Copied. Keep it somewhere safe.", copyManual: "Selected: copy it with your phone's menu." });
-Object.assign(T.de, { loading: "Songs werden geladen…", removeSure: "Nochmal tippen zum Entfernen", copy: "Code kopieren",
-  copied: "Kopiert. Gut aufbewahren.", copyManual: "Markiert: über das Menü deines Handys kopieren." });
-T.en.err.generic = "Something went wrong. Please try again."; T.de.err.generic = "Da ist etwas schiefgelaufen. Bitte versuch es nochmal.";
-T.en.wishText = "Request a song. You can sing once it is ready.";
-T.de.wishText = "Song wünschen. Du kannst singen, sobald er fertig ist.";
-T.en.wished = "Added! Your song is queued for preparation. Watch the screen for your name.";
-T.de.wished = "Eingetragen! Dein Song wartet auf die Vorbereitung. Achte auf deinen Namen am Bildschirm.";
-
 const $ = id => document.getElementById(id);
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
 const param = new URLSearchParams(location.search).get("lang");
-let lang = ["en", "de"].includes(param) ? param : store.get("lang") || ((navigator.language || "").startsWith("de") ? "de" : "en");
+// The language asked for (?lang=, the last one picked, the phone's own) when the venue offers it, else the venue's first.
+const pickLang = offered => [param, store.get("lang"), (navigator.language || "").slice(0, 2)].find(l => offered.includes(l)) || offered[0];
+let lang = pickLang(Object.keys(WORDS.names));
 let device = store.get("device");
 if (!device) { device = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set("device", device); }
 let name = store.get("name") || "";
@@ -135,7 +27,7 @@ let state = null, pendingSong = null;
 let view = { kind: "shelf", shelf: "ready", page: 0 }, rows = [], artists = [], hasMore = false, seq = 0, loaded = false;
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const t = () => voiced(T[lang], lang);  // in tonight's voice, when staff want the theme everywhere (look.js)
+const t = () => voiced(WORDS.for("guest", lang), lang);  // in tonight's voice, when staff want the theme everywhere (look.js)
 
 function toast(msg, bad) {
   const box = $("toast");
@@ -298,7 +190,9 @@ function renderState() {
   applyVenueLook(state.look);
   const before = voice;
   useVoice(state);
-  if (voice !== before) return applyLang();  // tonight's words changed: every text again (applyLang comes back here)
+  langButtons(state.ui_languages, chooseLang);
+  if (!state.ui_languages.includes(lang)) lang = pickLang(state.ui_languages);  // staff changed the venue's languages
+  if (voice !== before || document.documentElement.lang !== lang) return applyLang();  // every text again (applyLang comes back here)
   themeBanner($("banner"), state.display.theme === "venue" && (state.look.night || state.look.look));  // tonight's theme, as on the TV
   if (String(state.shelves) !== renderState.shelves) { renderState.shelves = String(state.shelves); renderChips(); }
   const stage = $("stage");
@@ -420,7 +314,7 @@ $("nameCancel").onclick = () => { pendingSong = null; $("nameDialog").close(); }
 $("rename").onclick = () => { pendingSong = null; $("nameInput").value = name; $("nameDialog").showModal(); };
 $("videoCancel").onclick = () => { pendingSong = null; $("videoDialog").close(); };
 $("videoAdd").onclick = () => { const s = pendingSong; $("videoDialog").close(); if (s) pick({ ...s, video: true }); };
-document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.lang; store.set("lang", lang); applyLang(); });
+function chooseLang(l) { lang = l; store.set("lang", lang); applyLang(); }
 $("wishForm").addEventListener("submit", async ev => {
   ev.preventDefault();
   const wish = $("wishInput").value.trim();

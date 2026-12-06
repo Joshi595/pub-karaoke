@@ -1,190 +1,9 @@
-const T = {
-  en: { title: "Karaoke staff", pinText: "Enter the staff PIN.", pin: "PIN", unlock: "Unlock", wrongPin: "Wrong PIN.", locked: "Too many wrong PINs. Wait a minute.",
-        pinTooEasy: "From the internet, the staff page needs its own PIN. On the laptop, change \"pin\" in settings.json from 1234 and restart the app.",
-        nobody: "Nobody is singing", idle: "The TV will start the next song by itself.",
-        skip: "Skip", skipSure: "Tap again to skip", restart: "Start again", restartSure: "Tap again to start over", pause: "Pause", resume: "Resume",
-        help: "Help vocals", helpNote: "The original singer, quietly underneath. Saved for this song.", volume: "Volume",
-        upNext: "Up next", empty: "Nobody is waiting.", playNext: "Play next", remove: "Remove", removeSure: "Tap again", removePhone: n => `All ${n} from this phone`,
-        pinnedNote: "Plays next", offline: "Can't reach the karaoke laptop.",
-        lyricsTiming: "Lyrics timing", earlier: "Earlier", later: "Later", inTime: "as made",
-        nudged: s => `${Math.abs(s).toFixed(1)} s ${s > 0 ? "earlier" : "later"}`,
-        nudgeNote: "If the words light up before or after the singing. Saved for this song.",
-        venue: "Venue look", venueName: "Name on the screens", lookPick: "Look", accent: "Accent colour", accentReset: "Use the look's own",
-        icon: "Icon", iconNote: "One emoji, shown in browser tabs.", shelvesPick: "Song lists on guests' phones",
-        logo: "Logos", logoFor: "Add a logo for", everyLook: "Every look", logoFile: "Logo picture",
-        logoNote: "JPG, PNG or WebP, up to 1 MB. Give a look logos of its own (Halloween ones, say): on those nights they show instead, and the TV changes between them with each song.",
-        bad_image: "That file isn't a JPG, PNG or WebP picture.", too_large: "That picture is too big: 1 MB at most.", logoTooBig: "That picture is over 1 MB. Save it smaller and try again.",
-        too_many_logos: "That's 12 logos already. Remove one first.",
-        nights: "Special nights", nightsNote: "On these dates every screen switches to that look by itself, from 6 am until 6 am the next morning.",
-        addNight: "Add a night", yearly: "Every year", nightDate: "Date of the night",
-        themeTitle: "Tonight's theme", everyday: name => `${name} (everyday)`,
-        tonightNote: (same, everyday) => same ? "Your everyday look. Change it for good, or plan nights like Halloween, under Venue look."
-                                              : `For tonight only: from 6 am it's ${everyday} again.`,
-        everywhere: "Use it everywhere: for every song on the TV, on the guests' phones, and in what the screens say",
-        looks: { stage: ["Stage", "Velvet and a spotlight"], pub: ["Pub", "Bottle green and brass"], neon: ["Neon", "A late-night sign"], daylight: ["Daylight", "Bright, for daytime"],
-                 halloween: ["Halloween", "Pumpkins, bats and a full moon"] },
-        shelf: { ready: "Ready now", here: "Popular here", top: "Top hits", classics: "Crowd favourites", irish: "Irish", german: "German",
-                 schlager: "Schlager", "80s": "80s", rock: "Rock", country: "Country", duets: "Duets" },
-        screen: "TV screen", layout: "Lyrics style", highlight: "Highlight", size: "Text size", position: "Position",
-        theme: "Song look", nextLine: "Show the next line", dots: "Countdown dots before each verse", band: "Dark band behind the lyrics",
-        delay: "Screen delay", delayNote: "Set once with the sync test: the TV picture and the speakers each add their own delay.",
-        syncStart: "Start sync test", syncStop: "Stop sync test", preview: "Preview", rules: "Rules", perSinger: "Songs one person may have waiting",
-        bad_setting: "That setting wasn't saved.",
-        hideExplicit: "Hide songs marked explicit",
-        autoDownload: "Make likely songs while the laptop is idle", diskLimit: "Stop making new songs when they use",
-        languages: "Song languages guests can find (none ticked = all)",
-        langNames: { English: "English", German: "German", French: "French", Spanish: "Spanish", Italian: "Italian", Dutch: "Dutch", Portuguese: "Portuguese" },
-        songCare: "Songs", idleMaker: "The song maker has nothing to do.",
-        makingNow: (what, stage, pct) => `Making ${what}: ${stage}, ${pct}%`,
-        stages: { starting: "starting", lyrics: "finding the lyrics", search: "finding the recording", download: "downloading",
-                  separate: "removing the vocals", timing: "timing the words", finish: "finishing" },
-        nextUp: list => `Next: ${list.join(" · ")}`,
-        weakTitle: "Timing may be off", weakNote: "Fewer than half of the lines were timed by ear. Re-time them, or delete the song and pick it again.",
-        failedTitle: "Couldn't be made", why: { no_lyrics: "No timed lyrics anywhere", failed: "No matching recording found" },
-        retime: "Re-time", del: "Delete", delSure: "Tap again", retry: "Try again", none: "None.", timed: p => p == null ? "Made before timing was checked" : `${Math.round(p * 100)}% timed by ear`,
-        opts: { layout: { auto: "From the song's look", classic: "Two lines", scroll: "Scrolling", bigline: "One big line", ball: "Bouncing ball" },
-                library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB", 500: "500 GB", 1000: "1000 GB", 2000: "2000 GB" },
-                upnext_seconds: { 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s", 45: "45 s", 60: "60 s" },
-                interlude_seconds: { 0: "Off", 5: "5 s", 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s" },
-                max_wait_seconds: { 0: "Play it at once", 30: "30 s", 60: "1 min", 90: "1.5 min", 120: "2 min", 180: "3 min", 300: "5 min" },
-                highlight: { auto: "From the song's look", wipe: "Colour wipe", glow: "Glow", pop: "Pop" },
-                size: { S: "Small", M: "Medium", L: "Large", XL: "Extra large" }, position: { middle: "Middle", lower: "Lower third" },
-                theme: { auto: "Matches each song", venue: "Tonight's theme", celtic: "Irish", neon80s: "80s neon", disco: "Disco", rock: "Rock", ballad: "Ballad", pop: "Pop", cover: "Album colours", halloween: "Halloween" } } },
-  de: { title: "Karaoke-Personal", pinText: "Gib die Personal-PIN ein.", pin: "PIN", unlock: "Entsperren", wrongPin: "Falsche PIN.", locked: "Zu viele falsche PINs. Bitte eine Minute warten.",
-        pinTooEasy: "Über das Internet braucht die Personal-Seite eine eigene PIN. Auf dem Laptop in settings.json \"pin\" von 1234 ändern und die App neu starten.",
-        nobody: "Gerade singt niemand", idle: "Der Fernseher startet den nächsten Song von selbst.",
-        skip: "Überspringen", skipSure: "Nochmal tippen zum Überspringen", restart: "Von vorn", restartSure: "Nochmal tippen: von vorn", pause: "Pause", resume: "Weiter",
-        help: "Hilfsgesang", helpNote: "Der Originalgesang, leise im Hintergrund. Wird für diesen Song gespeichert.", volume: "Lautstärke",
-        upNext: "Als Nächstes", empty: "Niemand wartet.", playNext: "Als Nächstes", remove: "Entfernen", removeSure: "Nochmal tippen", removePhone: n => `Alle ${n} von diesem Handy`,
-        pinnedNote: "Kommt als Nächstes", offline: "Keine Verbindung zum Karaoke-Laptop.",
-        lyricsTiming: "Text-Timing", earlier: "Früher", later: "Später", inTime: "wie erstellt",
-        nudged: s => `${Math.abs(s).toFixed(1).replace(".", ",")} s ${s > 0 ? "früher" : "später"}`,
-        nudgeNote: "Wenn die Wörter vor oder nach dem Gesang aufleuchten. Wird für diesen Song gespeichert.",
-        venue: "Aussehen", venueName: "Name auf den Bildschirmen", lookPick: "Stil", accent: "Akzentfarbe", accentReset: "Farbe des Stils",
-        icon: "Symbol", iconNote: "Ein Emoji, erscheint im Browser-Tab.", shelvesPick: "Songlisten auf den Handys der Gäste",
-        logo: "Logos", logoFor: "Logo hinzufügen für", everyLook: "Alle Stile", logoFile: "Logo-Bild",
-        logoNote: "JPG, PNG oder WebP, bis 1 MB. Ein Stil kann eigene Logos haben (z. B. für Halloween): an solchen Abenden erscheinen sie stattdessen, und der Fernseher wechselt bei jedem Song.",
-        bad_image: "Diese Datei ist kein JPG-, PNG- oder WebP-Bild.", too_large: "Das Bild ist zu groß: höchstens 1 MB.", logoTooBig: "Das Bild ist größer als 1 MB. Bitte kleiner speichern und nochmal versuchen.",
-        too_many_logos: "Schon 12 Logos. Bitte erst eins entfernen.",
-        nights: "Besondere Abende", nightsNote: "An diesen Tagen wechseln alle Bildschirme von selbst zu diesem Stil, von 6 Uhr bis 6 Uhr am nächsten Morgen.",
-        addNight: "Abend hinzufügen", yearly: "Jedes Jahr", nightDate: "Datum des Abends",
-        themeTitle: "Thema heute Abend", everyday: name => `${name} (sonst)`,
-        tonightNote: (same, everyday) => same ? "Euer gewohnter Stil. Dauerhaft ändern oder Abende wie Halloween planen: unter Aussehen."
-                                              : `Nur für heute Abend: ab 6 Uhr wieder ${everyday}.`,
-        everywhere: "Überall verwenden: für jeden Song am Fernseher, auf den Handys der Gäste und in den Texten der Bildschirme",
-        looks: { stage: ["Bühne", "Samt und Scheinwerfer"], pub: ["Pub", "Flaschengrün und Messing"], neon: ["Neon", "Leuchtreklame bei Nacht"], daylight: ["Tageslicht", "Hell, für tagsüber"],
-                 halloween: ["Halloween", "Kürbisse, Fledermäuse und Vollmond"] },
-        shelf: { ready: "Sofort singbar", here: "Beliebt hier", top: "Top-Hits", classics: "Publikumslieblinge", irish: "Irisch", german: "Deutsch",
-                 schlager: "Schlager", "80s": "80er", rock: "Rock", country: "Country", duets: "Duette" },
-        screen: "Fernseher", layout: "Textdarstellung", highlight: "Hervorhebung", size: "Schriftgröße", position: "Position",
-        theme: "Song-Stil", nextLine: "Nächste Zeile zeigen", dots: "Countdown-Punkte vor jeder Strophe", band: "Dunkles Band hinter dem Text",
-        delay: "Bildverzögerung", delayNote: "Einmal mit dem Synchrontest einstellen: Fernseher und Boxen haben jeweils eine eigene Verzögerung.",
-        syncStart: "Synchrontest starten", syncStop: "Synchrontest beenden", preview: "Vorschau", rules: "Regeln", perSinger: "Songs, die eine Person gleichzeitig eintragen darf",
-        bad_setting: "Diese Einstellung wurde nicht gespeichert.",
-        hideExplicit: "Songs mit anstößigem Text ausblenden",
-        autoDownload: "Wahrscheinliche Songs vorbereiten, wenn der Laptop nichts zu tun hat", diskLimit: "Keine neuen Songs mehr, wenn sie belegen",
-        languages: "Sprachen, die Gäste finden (nichts angehakt = alle)",
-        langNames: { English: "Englisch", German: "Deutsch", French: "Französisch", Spanish: "Spanisch", Italian: "Italienisch", Dutch: "Niederländisch", Portuguese: "Portugiesisch" },
-        songCare: "Songs", idleMaker: "Der Song-Macher hat gerade nichts zu tun.",
-        makingNow: (what, stage, pct) => `Wird gemacht: ${what}: ${stage}, ${pct} %`,
-        stages: { starting: "startet", lyrics: "sucht den Text", search: "sucht die Aufnahme", download: "lädt herunter",
-                  separate: "entfernt den Gesang", timing: "timt die Wörter", finish: "schließt ab" },
-        nextUp: list => `Danach: ${list.join(" · ")}`,
-        weakTitle: "Timing evtl. ungenau", weakNote: "Weniger als die Hälfte der Zeilen wurde nach Gehör getimt. Neu timen, oder den Song löschen und neu wählen.",
-        failedTitle: "Konnte nicht gemacht werden", why: { no_lyrics: "Nirgends getimter Text", failed: "Keine passende Aufnahme gefunden" },
-        retime: "Neu timen", del: "Löschen", delSure: "Nochmal tippen", retry: "Nochmal versuchen", none: "Keine.", timed: p => p == null ? "Vor der Timing-Prüfung gemacht" : `${Math.round(p * 100)} % nach Gehör getimt`,
-        opts: { layout: { auto: "Passend zum Song", classic: "Zwei Zeilen", scroll: "Laufend", bigline: "Eine große Zeile", ball: "Hüpfender Ball" },
-                library_max_gb: { 5: "5 GB", 10: "10 GB", 20: "20 GB", 50: "50 GB", 100: "100 GB", 200: "200 GB", 500: "500 GB", 1000: "1000 GB", 2000: "2000 GB" },
-                upnext_seconds: { 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s", 45: "45 s", 60: "60 s" },
-                interlude_seconds: { 0: "Aus", 5: "5 s", 10: "10 s", 15: "15 s", 20: "20 s", 30: "30 s" },
-                max_wait_seconds: { 0: "Sofort abspielen", 30: "30 s", 60: "1 Min.", 90: "1,5 Min.", 120: "2 Min.", 180: "3 Min.", 300: "5 Min." },
-                highlight: { auto: "Passend zum Song", wipe: "Farbverlauf", glow: "Leuchten", pop: "Hüpfen" },
-                size: { S: "Klein", M: "Mittel", L: "Groß", XL: "Sehr groß" }, position: { middle: "Mitte", lower: "Unteres Drittel" },
-                theme: { auto: "Passend zu jedem Song", venue: "Thema des Abends", celtic: "Irisch", neon80s: "80er-Neon", disco: "Disco", rock: "Rock", ballad: "Ballade", pop: "Pop", cover: "Albumfarben", halloween: "Halloween" } } },
-};
-Object.assign(T.en, { eventTitle: "Tonight's event", newEvent: "Start a fresh night", newEventSure: "Tap again to clear the queue",
-  closeRequests: "Close requests", openRequests: "Reopen requests", requestOpen: "Requests open", requestClosed: "Requests closed",
-  healthTitle: "System status", failedAction: "The change did not complete. Check the connection and try again.",
-  storageFull: "Storage is full. Free some disk space before preparing more songs.", backupProblem: "Backup needs attention", backupOk: "Last backup",
-  noBackup: "No successful backup yet", online: "Internet link connected", localOnly: "Local access only — internet link unavailable", workerUnavailable: "Song maker is not installed",
-  tvOn: "TV screen connected", tvOnLaptop: "TV laptop connected", tvOff: "TV screen not connected", tvOffLaptop: "TV laptop not connected: is it on, and on the staff network?", tvSince: "last seen",
-  tvLinkStopped: "The TV laptop's link has stopped: close the karaoke window on the PC and start it again",
-  tvSilent: "TV screen connected, but silent: click it once, or press a key on its keyboard, so it can play sound" });
-Object.assign(T.de, { eventTitle: "Heutiger Abend", newEvent: "Neuen Abend starten", newEventSure: "Nochmal tippen: Warteschlange löschen",
-  closeRequests: "Songwünsche schließen", openRequests: "Songwünsche wieder öffnen", requestOpen: "Songwünsche offen", requestClosed: "Songwünsche geschlossen",
-  healthTitle: "Systemstatus", failedAction: "Die Änderung wurde nicht abgeschlossen. Verbindung prüfen und erneut versuchen.",
-  storageFull: "Speicher voll. Vor weiteren Songs bitte Speicherplatz freigeben.", backupProblem: "Sicherung benötigt Aufmerksamkeit", backupOk: "Letzte Sicherung",
-  noBackup: "Noch keine erfolgreiche Sicherung", online: "Internetverbindung aktiv", localOnly: "Nur lokaler Zugriff — Internetlink nicht verfügbar", workerUnavailable: "Song-Macher ist nicht installiert",
-  tvOn: "Fernseh-Bildschirm verbunden", tvOnLaptop: "TV-Laptop verbunden", tvOff: "Fernseh-Bildschirm nicht verbunden", tvOffLaptop: "TV-Laptop nicht verbunden: ist er an und im Personal-Netz?", tvSince: "zuletzt gesehen",
-  tvLinkStopped: "Die Verbindung zum TV-Laptop ist ausgefallen: das Karaoke-Fenster am PC schließen und neu starten",
-  tvSilent: "Fernseh-Bildschirm verbunden, aber stumm: einmal darauf klicken oder eine Taste drücken, damit er Ton abspielen kann" });
-
 const $ = id => document.getElementById(id);
-const minutes = secs => Math.max(1, Math.ceil(secs / 60));
-Object.assign(T.en, { saved: "Saved.", gbFree: (used, free) => `${used} GB used, ${free} GB free`,
-  notSaved: "Changed for tonight, but the PC couldn't save it, so it is lost when the app restarts. Is the disk full?",
-  lockedFor: (secs, scope) => `Too many wrong PINs. Try again in ${minutes(secs)} min.${scope === "phone" ? "" : " The karaoke PC itself can still unlock."}`,
-  accentHard: "That colour is hard to see on this look, so the look's own colour stays. Pick a lighter or brighter one.",
-  in_use: "Another program has that song's files open, so it wasn't deleted. Close it, or restart the PC, and try again.",
-  music: "Music between singers", idleMusicOn: "Play made songs while nobody is on stage", idleVolume: "Music volume",
-  idleLyrics: "Show its words on the TV", idleNext: "Next track", idlePlaying: (title, artist) => `Playing: ${title}, ${artist}`,
-  library: (ready, made, top) => `${ready === 1 ? "1 song" : `${ready} songs`} ready. Of the ${top} most popular songs guests can pick, ${made} are ready.`,
-  libraryDisk: (used, limit, free) => `Songs use ${used} of ${limit} GB. ${free} GB free on the disk.`,
-  libraryAuto: (on, perHour) => on ? `New songs are made while nobody sings, about ${perHour} an hour, whenever the app is open.`
-                                   : "Songs are not made ahead: switch it on under Rules.",
-  raiseTo: gb => `Raise the limit to ${gb} GB`, lastSong: (total, parts) => `Last song ${total}: ${parts}`,
-  warnAutoOff: "Songs are not made ahead while nobody sings, so guests will wait for most songs. Switch it on under Rules.",
-  warnFull: "The songs have reached their disk limit, so guests will wait for most new songs. Raise it under Songs.",
-  goodNight: "Good night", nightNote: off => off
-    ? "At closing time: closes requests, stops the music and makes popular songs with all of this PC's power, then switches the PC off. You can stop that in its last minute."
-    : "At closing time: closes requests, stops the music and makes popular songs with all of this PC's power.",
-  nightHours: h => h === 1 ? "1 hour" : `${h} hours`, nightSure: "Tap again to start",
-  nightMaking: (made, until) => `Making songs until ${until}: ${made} made so far.`,
-  nightOff: secs => `This PC switches off in ${secs} s.`, keepOn: "Stop: keep the PC on",
-  queue_busy: "Someone is singing or waiting: finish the queue first.",
-  local_only: "Only on the venue's network or at the PC itself, not over the internet link.",
-  lastNight: made => `After closing last night, ${made === 1 ? "1 song was" : `${made} songs were`} made.`,
-  callUp: "Seconds to get to the mic", interlude: "Card between two songs (join code, who's next)",
-  videoWait: "Without the song maker: wait before a karaoke video plays",
-  network: "Guest Wi-Fi", wifiName: "Wi-Fi name", wifiPass: "New Wi-Fi password",
-  wifiSet: "A password is set. Type a new one to change it.", wifiNone: "No password: an open network.", wifiOpen: "Remove the password",
-  wifiNote: "Shown as a QR code on the TV and the table cards. Never sent over the internet link.",
-  wifiShort: "Most Wi-Fi passwords have 8 characters or more: check it on the router." });
-Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB belegt, ${free} GB frei`,
-  notSaved: "Für heute Abend geändert, aber der PC konnte es nicht speichern. Nach einem Neustart ist es weg. Ist die Festplatte voll?",
-  lockedFor: (secs, scope) => `Zu viele falsche PINs. In ${minutes(secs)} Min. nochmal versuchen.${scope === "phone" ? "" : " Am Karaoke-PC selbst geht es weiterhin."}`,
-  accentHard: "Diese Farbe ist auf diesem Look schwer zu sehen, daher bleibt die Farbe des Looks. Wähl eine hellere oder kräftigere.",
-  in_use: "Ein anderes Programm hat Dateien dieses Songs offen, darum wurde er nicht gelöscht. Programm schließen oder den PC neu starten und nochmal versuchen.",
-  music: "Musik zwischen den Auftritten", idleMusicOn: "Fertige Songs spielen, solange niemand auf der Bühne ist", idleVolume: "Lautstärke der Musik",
-  idleLyrics: "Text dazu am Fernseher zeigen", idleNext: "Nächster Titel", idlePlaying: (title, artist) => `Läuft: ${title}, ${artist}`,
-  library: (ready, made, top) => `${ready === 1 ? "1 Song" : `${ready} Songs`} fertig. Von den ${top} beliebtesten Songs, die Gäste wählen können, sind ${made} fertig.`,
-  libraryDisk: (used, limit, free) => `Die Songs belegen ${String(used).replace(".", ",")} von ${limit} GB. ${String(free).replace(".", ",")} GB frei auf der Festplatte.`,
-  libraryAuto: (on, perHour) => on ? `Neue Songs entstehen, solange niemand singt und die App offen ist: etwa ${perHour} pro Stunde.`
-                                   : "Es werden keine Songs vorbereitet: unter Regeln einschalten.",
-  raiseTo: gb => `Grenze auf ${gb} GB erhöhen`, lastSong: (total, parts) => `Letzter Song ${total}: ${parts}`,
-  warnAutoOff: "Es werden keine Songs vorbereitet, solange niemand singt, darum warten Gäste bei den meisten Songs. Unter Regeln einschalten.",
-  warnFull: "Die Songs haben ihre Speichergrenze erreicht, darum warten Gäste bei den meisten neuen Songs. Unter Songs erhöhen.",
-  goodNight: "Gute Nacht", nightNote: off => off
-    ? "Zum Feierabend: schließt die Songwünsche, stoppt die Musik und macht beliebte Songs mit der ganzen Kraft dieses PCs, danach schaltet er sich aus. In der letzten Minute lässt sich das noch abbrechen."
-    : "Zum Feierabend: schließt die Songwünsche, stoppt die Musik und macht beliebte Songs mit der ganzen Kraft dieses PCs.",
-  nightHours: h => h === 1 ? "1 Stunde" : `${h} Stunden`, nightSure: "Nochmal tippen zum Starten",
-  nightMaking: (made, until) => `Songs werden bis ${until} Uhr gemacht: ${made} bisher.`,
-  nightOff: secs => `Dieser PC schaltet sich in ${secs} s aus.`, keepOn: "Stopp: PC anlassen",
-  queue_busy: "Jemand singt oder wartet noch: erst die Warteschlange beenden.",
-  local_only: "Nur im Netz des Lokals oder am PC selbst, nicht über die Internetverbindung.",
-  lastNight: made => `Nach Feierabend letzte Nacht ${made === 1 ? "wurde 1 Song" : `wurden ${made} Songs`} gemacht.`,
-  callUp: "Sekunden bis zum Mikro", interlude: "Karte zwischen zwei Songs (Beitritts-Code, wer als Nächstes dran ist)",
-  videoWait: "Ohne Song-Macher: Wartezeit, bevor ein Karaoke-Video läuft",
-  network: "Gäste-WLAN", wifiName: "WLAN-Name", wifiPass: "Neues WLAN-Passwort",
-  wifiSet: "Ein Passwort ist gesetzt. Zum Ändern ein neues eingeben.", wifiNone: "Kein Passwort: ein offenes Netz.", wifiOpen: "Passwort entfernen",
-  wifiNote: "Erscheint als QR-Code am Fernseher und auf den Tischkarten. Nie über die Internetverbindung.",
-  wifiShort: "Die meisten WLAN-Passwörter haben 8 Zeichen oder mehr: bitte am Router prüfen." });
-
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 const local = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
-let lang = local("lang") || ((navigator.language || "").startsWith("de") ? "de" : "en");
+let lang = [local("lang"), (navigator.language || "").slice(0, 2)].find(l => l in WORDS.names) || "en";  // staff pick from every language
 let staff = store("staff") || "", state = null, dragging = { help: false, vol: false, delay: false, idle: false };
-const t = () => voiced(T[lang], lang);  // the title in tonight's voice, when the theme is everywhere (look.js)
+const t = () => voiced(WORDS.for("staff", lang), lang);  // the title in tonight's voice, when the theme is everywhere (look.js)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 function toast(msg, ok) {
@@ -232,6 +51,13 @@ function applyLang() {
     input.type = "checkbox"; input.value = value;
     input.onchange = () => saveSetting("languages", [...document.querySelectorAll("#langs input:checked")].map(i => i.value), true);
     box.append(input, el("span", null, label));
+    return box;
+  }));
+  $("uiMain").replaceChildren(...Object.entries(WORDS.names).map(([value, name]) => new Option(name, value)));
+  $("uiAlso").replaceChildren(...Object.entries(WORDS.names).map(([value, name]) => {
+    const box = el("label", "check"), input = el("input");
+    input.type = "checkbox"; input.value = value; input.onchange = saveLanguages;
+    box.append(input, el("span", null, name));
     return box;
   }));
   $("looks").replaceChildren(...Object.entries(t().looks).map(([value, [name, note]]) => {
@@ -317,6 +143,9 @@ function render() {
   renderNights();
   renderLogos();
   document.querySelectorAll("#shelfBoxes input").forEach(i => { if (idle(i)) i.checked = state.shelves.includes(i.value); });
+  const ui = state.ui_languages;  // the main language first; it is ticked and can't be unticked below
+  if (idle($("uiMain"))) $("uiMain").value = ui[0];
+  document.querySelectorAll("#uiAlso input").forEach(i => { if (idle(i)) { i.checked = ui.includes(i.value); i.disabled = i.value === ui[0]; } });
   if (!dragging.delay) $("delay").value = d.screen_delay_ms;
   $("delayOut").textContent = `${$("delay").value} ms`;
   $("syncTest").textContent = state.synctest ? t().syncStop : t().syncStart;
@@ -548,7 +377,13 @@ $("eventToggle").onclick = () => admin("event", { action: state.event?.open === 
 $("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure, async () => {
   await admin("event", { action: "start" }); $("newEvent").textContent = t().newEvent;
 });
-document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.lang; local("lang", lang); applyLang(); });
+langButtons(Object.keys(WORDS.names), l => { lang = l; local("lang", lang); applyLang(); });
+// The venue's languages: the main one, then the others ticked (the TV and the table cards show the first two)
+function saveLanguages() {
+  const main = $("uiMain").value;
+  return saveSetting("ui_languages", [main, ...[...document.querySelectorAll("#uiAlso input:checked")].map(i => i.value).filter(l => l !== main)], true);
+}
+$("uiMain").onchange = saveLanguages;
 
 applyLang();
 if (staff) unlock();

@@ -1222,6 +1222,19 @@ def test_music_between_singers_is_off_after_an_update_and_on_for_new_installs(cl
         assert client.post("/api/admin/settings", json=bad, headers=PIN).status_code == 400
 
 
+def test_the_venue_picks_its_languages(client, tmp_path):
+    assert client.get("/api/state").json["ui_languages"] == ["en", "de"]  # settings.json from before: as it was
+    new = tmp_path / "new"
+    new.mkdir()
+    web = create_app(new)
+    assert web.config["settings"]["ui_languages"] == ["en"]  # a new venue starts in English and adds its own
+    web.config["shutdown"]()
+    assert client.post("/api/admin/settings", json={"ui_languages": ["es", "en", "fr"]}, headers=PIN).json["ok"]
+    assert client.get("/api/state").json["ui_languages"] == ["es", "en", "fr"]  # the first two are on the TV and cards
+    for bad in ([], ["xx"], ["en", "en"], ["en", "de", "es", "fr", "en"], "en", [1]):
+        assert client.post("/api/admin/settings", json={"ui_languages": bad}, headers=PIN).status_code == 400
+
+
 def test_staff_see_when_the_tv_cannot_make_a_sound_yet(client):
     tv = {"X-Player": "tv-1"}
     client.get("/api/state", headers={**tv, "X-Sound": "off"})         # the TV page is open, but nobody has clicked it

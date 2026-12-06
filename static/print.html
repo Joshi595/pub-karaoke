@@ -6,6 +6,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%A4%3C/text%3E%3C/svg%3E">
 <title>Karaoke printables</title>
 <link rel="stylesheet" href="/static/looks.css">
+<script src="/static/words.js"></script>
 <script src="/static/look.js"></script>
 <link rel="stylesheet" href="/static/print.css">
 <script src="/static/vendor/qrcode.js"></script>
@@ -17,19 +18,19 @@
 <div class="card" id="card">
   <img class="logo" alt="">
   <h1 class="pub">Karaoke</h1>
-  <p class="sub" data-say="cards">Sing tonight! / Sing heute Abend mit!</p>
+  <p class="sub" data-say="cards">Sing tonight!</p>
   <div class="qrs">
-    <figure id="wifiFig"><div id="wifiQr"></div><figcaption>1. Wi-Fi / WLAN<br><span id="wifiCap"></span></figcaption></figure>
+    <figure id="wifiFig"><div id="wifiQr"></div><figcaption>1. <span data-say="tvWifi">Wi-Fi</span><br><span id="wifiCap"></span></figcaption></figure>
     <figure><div id="joinQr"></div><figcaption>2. Karaoke<br><span id="joinCap"></span></figcaption></figure>
   </div>
   <ol class="steps">
-    <li>Join the Wi-Fi here. <span class="de">Verbinde dich hier mit dem WLAN.</span></li>
-    <li>Scan the karaoke code. <span class="de">Scanne den Karaoke-Code.</span></li>
-    <li>Type your name and pick a song, then watch the TV for your name. <span class="de">Namen eingeben, Song aussuchen und auf den Fernseher achten.</span></li>
+    <li data-say="cardWifi" data-join="br">Join the Wi-Fi here.</li>
+    <li data-say="cardScan" data-join="br">Scan the karaoke code.</li>
+    <li data-say="cardPick" data-join="br">Type your name and pick a song, then watch the TV for your name.</li>
   </ol>
   <div class="rules">
-    <p id="ruleLimit"></p>
-    <p id="ruleReady"></p>
+    <p id="ruleLimit" data-say="cardLimit"></p>
+    <p id="ruleReady" data-say="cardCallUp"></p>
   </div>
 </div>
 </section>

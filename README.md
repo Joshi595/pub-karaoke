@@ -176,6 +176,8 @@ It stops at the disk limit. Staff can switch this off on the staff page under *R
 
 **Start the app when the venue opens, not when karaoke starts.** Songs are made ahead only while the app is open and nobody is singing. A PC without an NVIDIA graphics card makes about 10 songs an hour (4 to 7 minutes each); with one, about 20 to 30. The staff page's *Songs* section shows the rate measured on your PC, how many of the 500 most popular songs are ready, and offers to raise the disk limit to a tenth of the free disk. Every made song guests can pick is one they never wait for.
 
+**Good night.** At closing time, *Good night* on the staff page makes popular songs for 1, 2 or 4 hours with all of the PC's power, then switches the PC off (on Windows; elsewhere the PC stays on). Requests close and the music stops; the TV says good night and then goes black. In the last minute, any key or click on the TV, or *Stop* on the staff page, keeps the PC on, and so does reopening requests. It works only from the venue's network or the PC itself, never over the internet link. The next evening the staff page says how many songs were made.
+
 **Lyrics in time with the singing.** For every song, the maker listens to the separated vocals, finds where each line is sung, and times each word in it.
 - Of several uploads of a song's lyrics, it keeps the one whose lines are heard where they're written.
 - A recording that doesn't match the lyrics (a live version, another language) is swapped for another one.

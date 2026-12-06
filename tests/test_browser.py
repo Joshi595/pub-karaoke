@@ -199,6 +199,27 @@ def test_staff_switch_on_the_music_and_see_how_many_songs_are_ready(browser, sta
     finally: staff.close()
 
 
+def test_good_night_shows_on_the_tv_and_a_key_there_keeps_the_pc_on(browser, stage, monkeypatch):
+    web, local, public = stage  # no song maker here: nothing to make, so the 60 s warning comes at once
+    switched = []
+    monkeypatch.setattr(app, "switch_off", lambda cancel=False: switched.append("cancel" if cancel else "off") or True)
+    tv = browser.new_page(reduced_motion="reduce")
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    for page in (tv, staff): page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        tv.goto(local + "/tv"); wait_js(tv, "state !== null")
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        button = staff.get_by_role("button", name="4 hours").element_handle()
+        button.click(); button.click()  # the second tap starts it
+        wait_js(tv, "!document.getElementById('night').hidden && !document.getElementById('nightOff').hidden")
+        assert "switches off in" in tv.locator("#nightOff").inner_text() and switched == ["off"]
+        wait_js(staff, "/switches off in/.test(document.getElementById('nightStatus').textContent)")
+        tv.keyboard.press("Space")
+        wait_js(tv, "document.getElementById('night').hidden")
+        assert switched == ["off", "cancel"] and not errors
+    finally: tv.close(); staff.close()
+
+
 def test_adding_a_night_changes_nothing_tonight(browser, stage):
     from datetime import date, timedelta
     web, _, public = stage

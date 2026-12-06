@@ -479,6 +479,18 @@ def load_songs(library):
     return songs
 
 
+CAN_SWITCH_OFF = os.name == "nt"
+
+
+def switch_off(cancel=False):
+    """Shut this PC down in 60 s, or call that off. False where it can't (only Windows, for now). Tests replace it."""
+    if not CAN_SWITCH_OFF:
+        return False
+    subprocess.run(["shutdown", "/a"] if cancel else ["shutdown", "/s", "/t", "60"], check=False,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return True
+
+
 def karaoke_videos(text):
     """YouTube ids of karaoke versions of a song: the TV's fallback while (or if) the maker can't make it.
     None: YouTube couldn't be asked (no internet, YouTube changed), which is not the same as none found."""
@@ -728,6 +740,33 @@ def create_app(root):
     make_times = read_json(times_file, [])
     make_times = [t for t in make_times if isinstance(t, dict) and number(0, 86400)(t.get("seconds")) is not None]         if isinstance(make_times, list) else []
 
+    # "Good night": after closing, popular songs are made with every thread, then the PC switches off (it is switched
+    # off every night anyway, so it would never fill the library by itself). The count is kept for the next evening.
+    night = {}  # until, started, made, and off_at once the 60 s warning runs
+    night_file = root / "work" / "good-night.json"
+    last_night = read_json(night_file, None)
+    last_night = last_night if isinstance(last_night, dict) and number(0, 10**6, int)(last_night.get("made")) is not None \
+        and number(0, 10**11, int)(last_night.get("at")) is not None else None
+    last_night = [last_night]
+
+    def note_night():
+        last_night[0] = {"made": night["made"], "at": int(time.time())}
+        night_file.parent.mkdir(exist_ok=True)
+        write_json(night_file, last_night[0])
+
+    def night_over():
+        """Time is up, the disk is full or nothing is left to make (holding `lock`): the 60 s warning, or just stop."""
+        if switch_off():
+            night["off_at"] = time.time() + 60
+        else:
+            night.clear()
+
+    def keep_on():
+        """Staff, the TV or reopened requests call the night off (holding `lock`)."""
+        if night.get("off_at"):
+            switch_off(cancel=True)
+        night.clear()
+
     def last_song():
         """How long the last song took, by stage, for staff health. Only checked numbers reach the page."""
         if not make_times:
@@ -822,6 +861,10 @@ def create_app(root):
     def run_job(text):
         """Hand one song to the song maker, started once so its AI models stay loaded. Returns (folder, why not)."""
         p = proc[0]
+        threads = (os.cpu_count() or 2) if night and not night.get("off_at") else None  # None: the maker's default, half
+        if p is not None and p.poll() is None and getattr(p, "threads", None) != threads:
+            stop_process(p)  # between songs: a fresh maker with every thread for the night, or half again after it
+            p = proc[0] = None
         if p is None or p.poll() is not None:
             (root / "work").mkdir(exist_ok=True)
             log_file = root / "work" / "maker.log"
@@ -830,9 +873,11 @@ def create_app(root):
             log = open(log_file, "a", encoding="utf-8")
             # overlap 4: ~2.5 min per song on an RTX 3060 instead of ~3.5 at the overnight default of 8, slightly more vocal bleed
             try:
-                p = proc[0] = subprocess.Popen([str(maker_py), "-X", "utf8", "-u", "make_songs.py", "--serve", "--overlap=4"], cwd=root,
+                p = proc[0] = subprocess.Popen([str(maker_py), "-X", "utf8", "-u", "make_songs.py", "--serve", "--overlap=4",
+                                                *([f"--threads={threads}"] if threads else [])], cwd=root,
                                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True,
                                                encoding="utf-8", errors="replace", **process_options())
+                p.threads = threads
             finally:
                 log.close()
         expired = threading.Event()
@@ -878,7 +923,7 @@ def create_app(root):
         if retimes:
             slug = retimes.pop(0)
             return {"wish": f"RETIME {slug}", "catalog": None, "retime": slug}
-        if not settings["auto_download"]:
+        if not (settings["auto_download"] or night) or night.get("off_at"):
             return None
         # idle: this pub's favourites, made before anyone asks
         skip = set(status) | {cid for cid, w in prefetched.items() if w in given_up}
@@ -923,7 +968,10 @@ def create_app(root):
     def make_next():
         storage(fresh=True)  # measured before taking the lock: walking a big library takes a while
         with lock:
-            job = next_job()
+            ending = night and not night.get("off_at") and (time.time() >= night["until"] or storage()["blocked"])
+            job = None if ending else next_job()
+            if night and not night.get("off_at") and not job:  # the song in progress was finished first
+                night_over()
             if job:
                 making.clear()
                 making.update(job, stage="starting", pct=0, started=time.time())
@@ -957,6 +1005,9 @@ def create_app(root):
                 worker_status.update(last_error="", last_finished=time.time())
                 if not job.get("retime"):
                     record_time(elapsed, stages)
+                if night:
+                    night["made"] += 1
+                    note_night()
                 print(f"Prepared in {elapsed}s", flush=True)
                 party.made(wish, slug)
                 return print(f"Ready: {slug}", flush=True)
@@ -1132,7 +1183,7 @@ def create_app(root):
     def ingress_policy():
         if not public_request() and not local_host(request.host):  # the PC-only listener: localhost or an address
             return jsonify(error="forbidden"), 403
-        if public_request() and (request.path in ("/tv", "/print", "/api/next", "/api/done")
+        if public_request() and (request.path in ("/tv", "/print", "/api/next", "/api/done", "/api/filler", "/api/goodnight/cancel")
                                  or request.path.startswith("/library/")):
             return jsonify(error="forbidden"), 403
         if request.path.startswith("/api/"):
@@ -1200,7 +1251,8 @@ def create_app(root):
     def idle_allowed():
         """Music between singers: switched on, nobody singing, no sync test, and the night is on (requests open, or
         singers still waiting). Closed with nobody waiting is before or after the night: the PC may be left on."""
-        return settings["idle_music"] and not party.now_playing and not party.synctest and (party.event_open or bool(party.queue))
+        return (settings["idle_music"] and not party.now_playing and not party.synctest and not night
+                and (party.event_open or bool(party.queue)))
 
     def filler_order():
         """Made songs that may play between singers, most popular first: this pub's picks, then the song list's order.
@@ -1408,6 +1460,12 @@ def create_app(root):
         with lock:
             if party.synctest and time.monotonic() > synctest_until[0]:
                 party.synctest = False
+            if night.get("off_at") and time.time() > night["off_at"] + 120:  # it didn't go off (called off outside the app)
+                night.clear()
+            now = time.time()
+            night_view = night and {"made": night["made"], "until_in": max(0, round(night["until"] - now)),
+                                    "since": round(now - night["started"]),
+                                    "off_in": max(0, round(night["off_at"] - now)) if night.get("off_at") else None}
             waits, upcoming = make_waits(), party.upcoming()
             queue = [view(e, device) for e in upcoming]
             for v, e in zip(queue, upcoming):
@@ -1429,6 +1487,7 @@ def create_app(root):
                            making_minutes=math.ceil(make_estimate() / 60),
                            idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
+                           night=night_view or None, power={"here": not via_internet(), "off": CAN_SWITCH_OFF},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
                                                     "idle_music", "idle_volume", "idle_lyrics")})
 
@@ -1576,9 +1635,46 @@ def create_app(root):
         elif action in ("close", "open"):
             party.event_open = action == "open"
             party.save()
+            if action == "open":
+                keep_on()
         else:
             raise QueueError("bad_request")
         wake.set()
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/goodnight")
+    @admin
+    def admin_goodnight():
+        """After closing: make songs for 1, 2 or 4 hours, then switch this PC off. From the venue's network or the PC
+        only: never through the internet link, where nobody is beside the PC to see it go off."""
+        b = body()
+        if via_internet():
+            raise QueueError("local_only")
+        if b.get("action") == "cancel":
+            keep_on()
+            return jsonify(ok=True)
+        if b.get("action") != "start" or type(b.get("hours")) is not int or b["hours"] not in (1, 2, 4):
+            raise QueueError("bad_request")
+        if party.now_playing or party.queue:
+            raise QueueError("queue_busy")
+        party.event_open = False
+        party.save()
+        idle["song"] = None
+        night.clear()
+        night.update(until=time.time() + b["hours"] * 3600, started=time.time(), made=0)
+        note_night()
+        if not party.can_make:  # no song maker on this PC: nothing to make
+            night_over()
+        wake.set()
+        return jsonify(ok=True)
+
+    @app.post("/api/goodnight/cancel")
+    @tv_only
+    def tv_keep_on():
+        """A key or a click on the TV during the 60 s warning keeps the PC on."""
+        with lock:
+            if night.get("off_at"):
+                keep_on()
         return jsonify(ok=True)
 
     @app.get("/api/admin/health")
@@ -1587,6 +1683,7 @@ def create_app(root):
         return jsonify(ok=True, storage=storage(), worker={"available": party.can_make,
                        "running": bool(proc[0] and proc[0].poll() is None), "job": dict(making),
                        "timeout_seconds": settings["maker_timeout_seconds"], **worker_status, "last_song": last_song()},
+                       last_night=last_night[0] if last_night[0] and time.time() - last_night[0]["at"] < 86400 else None,
                        connection={"internet": bool(tunnel[0] or settings["public_url"]), "join_url": join_url(),
                                    "lan_url": f"http://{lan_ip()}:{settings['guest_port']}/"},
                        tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15,

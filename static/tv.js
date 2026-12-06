@@ -420,7 +420,7 @@ async function poll() {
     player.setVolume(Math.round(state.volume * 100));
     if (state.paused !== videoPaused) { videoPaused = state.paused; videoPaused ? player.pauseVideo() : player.playVideo(); }
   }
-  renderLobby(); renderBar();
+  renderLobby(); renderBar(); renderNight();
   reloadIfUpdated(state.version, scene === "lobby" && !busy && !current);  // updated: the new files, between songs
   if (scene === "singing") applyLook();  // staff changed the look mid-song
   // only a state fetched after this song started can say it was skipped (an older response predates /api/next)
@@ -648,6 +648,21 @@ function unlock() {
   setTimeout(() => { if (!unlocked) $("start").hidden = false; }, 1500);  // still no sound: ask for a click
 }
 ["click", "keydown"].forEach(ev => addEventListener(ev, () => { if (!unlocked) unlock(); }));
+
+// "Good night" after closing: a thank-you for a minute, then black while songs are made, then a 60 s warning before
+// the PC switches off. Any key or click on the TV during the warning keeps it on.
+function renderNight() {
+  const n = state?.night, warn = n?.off_in != null;
+  $("night").hidden = !n;
+  if (!n) return;
+  $("nightBye").hidden = !(warn || n.since < 60);
+  $("nightOff").hidden = !warn;
+  if (warn) $("nightOff").innerText = `This PC switches off in ${n.off_in} s. Press any key or click to keep it on.\n`
+    + `Der PC schaltet sich in ${n.off_in} s aus. Taste drücken oder klicken, damit er an bleibt.`;
+}
+["click", "keydown"].forEach(ev => addEventListener(ev, () => {
+  if (state?.night?.off_in != null) post("/api/goodnight/cancel", {}).then(poll, () => {});
+}));
 
 function startDemo(name) {
   // each word: when it's sung and for how long; "Nacht" and "again" are held notes. The song has what real ones have:

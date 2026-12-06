@@ -128,7 +128,16 @@ Object.assign(T.en, { saved: "Saved.", gbFree: (used, free) => `${used} GB used,
                                    : "Songs are not made ahead: switch it on under Rules.",
   raiseTo: gb => `Raise the limit to ${gb} GB`, lastSong: (total, parts) => `Last song ${total}: ${parts}`,
   warnAutoOff: "Songs are not made ahead while nobody sings, so guests will wait for most songs. Switch it on under Rules.",
-  warnFull: "The songs have reached their disk limit, so guests will wait for most new songs. Raise it under Songs." });
+  warnFull: "The songs have reached their disk limit, so guests will wait for most new songs. Raise it under Songs.",
+  goodNight: "Good night", nightNote: off => off
+    ? "At closing time: closes requests, stops the music and makes popular songs with all of this PC's power, then switches the PC off. You can stop that in its last minute."
+    : "At closing time: closes requests, stops the music and makes popular songs with all of this PC's power.",
+  nightHours: h => h === 1 ? "1 hour" : `${h} hours`, nightSure: "Tap again to start",
+  nightMaking: (made, until) => `Making songs until ${until}: ${made} made so far.`,
+  nightOff: secs => `This PC switches off in ${secs} s.`, keepOn: "Stop: keep the PC on",
+  queue_busy: "Someone is singing or waiting: finish the queue first.",
+  local_only: "Only on the venue's network or at the PC itself, not over the internet link.",
+  lastNight: made => `After closing last night, ${made === 1 ? "1 song was" : `${made} songs were`} made.` });
 Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB belegt, ${free} GB frei`,
   notSaved: "Für heute Abend geändert, aber der PC konnte es nicht speichern. Nach einem Neustart ist es weg. Ist die Festplatte voll?",
   lockedFor: (secs, scope) => `Zu viele falsche PINs. In ${minutes(secs)} Min. nochmal versuchen.${scope === "phone" ? "" : " Am Karaoke-PC selbst geht es weiterhin."}`,
@@ -142,7 +151,16 @@ Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB
                                    : "Es werden keine Songs vorbereitet: unter Regeln einschalten.",
   raiseTo: gb => `Grenze auf ${gb} GB erhöhen`, lastSong: (total, parts) => `Letzter Song ${total}: ${parts}`,
   warnAutoOff: "Es werden keine Songs vorbereitet, solange niemand singt, darum warten Gäste bei den meisten Songs. Unter Regeln einschalten.",
-  warnFull: "Die Songs haben ihre Speichergrenze erreicht, darum warten Gäste bei den meisten neuen Songs. Unter Songs erhöhen." });
+  warnFull: "Die Songs haben ihre Speichergrenze erreicht, darum warten Gäste bei den meisten neuen Songs. Unter Songs erhöhen.",
+  goodNight: "Gute Nacht", nightNote: off => off
+    ? "Zum Feierabend: schließt die Songwünsche, stoppt die Musik und macht beliebte Songs mit der ganzen Kraft dieses PCs, danach schaltet er sich aus. In der letzten Minute lässt sich das noch abbrechen."
+    : "Zum Feierabend: schließt die Songwünsche, stoppt die Musik und macht beliebte Songs mit der ganzen Kraft dieses PCs.",
+  nightHours: h => h === 1 ? "1 Stunde" : `${h} Stunden`, nightSure: "Nochmal tippen zum Starten",
+  nightMaking: (made, until) => `Songs werden bis ${until} Uhr gemacht: ${made} bisher.`,
+  nightOff: secs => `Dieser PC schaltet sich in ${secs} s aus.`, keepOn: "Stopp: PC anlassen",
+  queue_busy: "Jemand singt oder wartet noch: erst die Warteschlange beenden.",
+  local_only: "Nur im Netz des Lokals oder am PC selbst, nicht über die Internetverbindung.",
+  lastNight: made => `Nach Feierabend letzte Nacht ${made === 1 ? "wurde 1 Song" : `wurden ${made} Songs`} gemacht.` });
 
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 const local = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -243,6 +261,13 @@ function render() {
   $("idleVolOut").textContent = `${$("idleVol").value}%`;
   $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";
   $("idleNext").disabled = !state.idle.song;
+  const night = state.night, power = state.power || {};
+  $("nightBox").hidden = !power.here;  // never over the internet link: nobody there sees the PC go off
+  $("nightNote").textContent = t().nightNote(power.off);
+  $("nightHours").hidden = !!night; $("nightCancel").hidden = !night;
+  document.querySelectorAll("#nightHours button").forEach(b => { if (!b.dataset.armed) b.textContent = t().nightHours(+b.dataset.hours); });
+  const until = night && new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(new Date(Date.now() + night.until_in * 1000));
+  $("nightStatus").textContent = !night ? "" : night.off_in != null ? t().nightOff(night.off_in) : t().nightMaking(night.made, until);
   document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-key]").forEach(el => {
     if (el === document.activeElement) return;  // don't fight the staff member mid-change
     const v = el.dataset.top ? (state.rules || {})[el.dataset.key] ?? state[el.dataset.key] : d[el.dataset.key];
@@ -377,6 +402,7 @@ async function loadHealth() {
     $("workerStatus").textContent = !h.worker.available ? t().workerUnavailable : h.worker.job.wish
       ? t().makingNow(h.worker.job.wish, t().stages[h.worker.job.stage] || h.worker.job.stage, h.worker.job.pct || 0) : t().idleMaker;
     if (h.worker.last_error) $("workerStatus").textContent += ` · ${h.worker.last_error}`;
+    if (h.last_night) $("workerStatus").textContent += ` · ${t().lastNight(h.last_night.made)}`;
     const last = h.worker.last_song, clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
     if (last) $("workerStatus").textContent += ` · ${t().lastSong(clock(last.seconds),
       Object.entries(last.stages).filter(([, v]) => v >= 1).map(([s, v]) => `${t().stages[s] || s} ${clock(v)}`).join(", "))}`;
@@ -464,6 +490,9 @@ document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-k
 const sendIdleVol = debounce(v => saveSetting("idle_volume", v / 100, true).finally(() => dragging.idle = false), 300);
 $("idleVol").oninput = e => { dragging.idle = true; $("idleVolOut").textContent = `${e.target.value}%`; sendIdleVol(+e.target.value); };
 $("idleNext").onclick = () => admin("filler", { action: "next" });
+document.querySelectorAll("#nightHours button").forEach(b => b.onclick = () =>
+  confirmTap(b, t().nightSure, () => admin("goodnight", { action: "start", hours: +b.dataset.hours })));
+$("nightCancel").onclick = () => admin("goodnight", { action: "cancel" });
 const sendDelay = debounce(v => saveSetting("screen_delay_ms", v).finally(() => dragging.delay = false), 300);
 $("delay").oninput = e => { dragging.delay = true; $("delayOut").textContent = `${e.target.value} ms`; sendDelay(+e.target.value); };
 $("venueName").onchange = e => e.target.value.trim() && saveSetting("pub_name", e.target.value.trim(), true);

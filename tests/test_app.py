@@ -1335,3 +1335,75 @@ def test_staff_are_warned_when_guests_will_wait_for_most_songs(client, monkeypat
     monkeypatch.setattr(app, "library_gb", lambda library: 25.0)
     client.application.config["storage"](fresh=True)
     assert health()["limit_reached"] is True                                    # 25 GB of 20
+
+
+def night_venue(tmp_path, monkeypatch, rows=2):
+    """The fake song maker, a song list of `rows` songs it can make, and this PC's off switch replaced."""
+    import subprocess, sys
+    import app
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))
+    (tmp_path / "library").mkdir()
+    (tmp_path / "library" / "karafuncatalog.csv").write_text("Id;Title;Artist;Year;Duo;Explicit;Date Added;Styles;Languages\n" + "".join(
+        f"{n};Song {n};Good;2000;0;0;x;Pop;English\n" for n in range(1, rows + 1)), encoding="utf-8")
+    (tmp_path / "make_songs.py").write_text(FAKE_MAKER)
+    maker = tmp_path / app.MAKER_PY
+    maker.parent.mkdir(parents=True)
+    maker.write_text("")
+    real, launched, switched = subprocess.Popen, [], []
+    def popen(args, **kw):
+        if str(args[0]) == str(maker):
+            launched.append(args)
+            args = [sys.executable, *args[1:]]
+        return real(args, **kw)
+    monkeypatch.setattr(app.subprocess, "Popen", popen)
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    monkeypatch.setattr(app, "switch_off", lambda cancel=False: switched.append("cancel" if cancel else "off") or True)
+    return app.create_app(tmp_path), launched, switched
+
+
+def test_good_night_makes_songs_with_every_thread_then_switches_the_pc_off(tmp_path, monkeypatch):
+    import os, time as clock
+    import app
+    web, launched, switched = night_venue(tmp_path, monkeypatch)
+    c = web.test_client()
+    assert c.get("/api/state").json["night"] is None
+    assert c.post("/api/admin/goodnight", json={"action": "start", "hours": 2}, headers=PIN).json["ok"]
+    s = c.get("/api/state").json
+    assert s["event"]["open"] is False and s["night"]["made"] == 0 and 7100 < s["night"]["until_in"] <= 7200
+    deadline = clock.time() + 20
+    while clock.time() < deadline and not switched:
+        clock.sleep(0.2)
+    assert switched == ["off"]                                         # both songs made, nothing left: off in 60 s
+    night = c.get("/api/state").json["night"]
+    assert night["made"] == 2 and 50 <= night["off_in"] <= 60
+    assert f"--threads={os.cpu_count()}" in launched[0]                 # made with every processor thread
+    web.config["shutdown"]()
+    web = app.create_app(tmp_path)                                      # the next evening, after the PC was off
+    assert web.test_client().get("/api/admin/health", headers=PIN).json["last_night"]["made"] == 2
+    web.config["shutdown"]()
+
+
+def test_good_night_is_for_the_venue_after_the_last_singer(client, monkeypatch):
+    import app
+    switched = []
+    monkeypatch.setattr(app, "switch_off", lambda cancel=False: switched.append("cancel" if cancel else "off") or True)
+    night = lambda hours=1, **headers: client.post("/api/admin/goodnight", json={"action": "start", "hours": hours}, headers={**PIN, **headers})
+    assert night(**{"Cf-Ray": "x", "Cf-Connecting-Ip": "203.0.113.9"}).json["error"] == "local_only"  # never over the internet link
+    assert night(hours=3).status_code == 400 and night(hours=True).status_code == 400
+    client.post("/api/queue", json={"name": "Anna", "song_id": "a-b"})
+    assert night().json["error"] == "queue_busy" and client.get("/api/state").json["event"]["open"]  # the last singer first
+    client.application.config["party"].queue.clear()
+    assert night().json["ok"] and switched == ["off"]   # no song maker on this PC: nothing to make, so the warning at once
+    assert client.get("/api/state").json["night"]["off_in"] > 0
+    assert client.post("/api/admin/event", json={"action": "open"}, headers=PIN).json["ok"]
+    assert switched == ["off", "cancel"] and client.get("/api/state").json["night"] is None  # requests open again: PC stays on
+    assert night().json["ok"] and client.post("/api/admin/goodnight", json={"action": "cancel"}, headers=PIN).json["ok"]
+    assert switched == ["off", "cancel", "off", "cancel"]
+
+
+def test_good_night_makes_songs_and_leaves_the_pc_on_where_it_cannot_switch_it_off(client, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "switch_off", lambda cancel=False: False)
+    assert client.post("/api/admin/goodnight", json={"action": "start", "hours": 4}, headers=PIN).json["ok"]
+    s = client.get("/api/state").json
+    assert s["night"] is None and s["event"]["open"] is False

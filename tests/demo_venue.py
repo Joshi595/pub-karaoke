@@ -25,6 +25,9 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 import app  # noqa: E402
 
+# "Good night" in the demo never shuts this PC down: it says what the venue's PC would do instead
+app.switch_off = lambda cancel=False: print("Demo: the PC would " + ("stay on." if cancel else "switch off in 60 s."), flush=True) or True
+
 PIN = "999999"
 PRESETS = ("empty", "busy", "closed", "paused", "failed-song", "long-names", "making")
 SONGS = [  # slug, artist, title, theme, seconds

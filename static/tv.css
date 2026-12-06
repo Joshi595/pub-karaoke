@@ -136,6 +136,13 @@ body { font-family: var(--body-font); }
 #synctest p { margin: 0 auto; max-width: 70vw; font-size: 3.4vh; }
 #synctest .delay { font: 700 7vh var(--lyric-font); color: var(--accent); }
 
+/* "Good night": black over every scene while the PC makes songs after closing */
+#night { position: fixed; inset: 0; z-index: 10;  /* over "click to start": at night the warning matters, not sound */
+   display: grid; place-content: center; gap: 4vh; padding: 0 8vw; background: #000; text-align: center; }
+#night[hidden], #night p[hidden] { display: none; }
+#night .bye { margin: 0; font: 400 9.6vh/1.15 var(--title-font); color: var(--accent); }
+#night .off { margin: 0; font-size: 4.5vh; line-height: 1.35; white-space: pre-line; }
+
 #start { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; text-align: center; background: #000d; font-size: 4vh; cursor: pointer; }
 #start[hidden] { display: none; }
 /* Connection feedback stays outside the song canvas. Prepared audio continues locally. */

@@ -49,6 +49,16 @@
         <label class="check"><input type="checkbox" data-key="idle_lyrics" data-top="1"><span data-t="idleLyrics"></span></label>
         <div class="buttons"><button type="button" class="btn" id="idleNext" data-t="idleNext"></button></div>
       </fieldset>
+      <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
+        <p class="sub" id="nightNote"></p>
+        <div class="buttons" id="nightHours">
+          <button type="button" class="btn" data-hours="1"></button>
+          <button type="button" class="btn" data-hours="2"></button>
+          <button type="button" class="btn" data-hours="4"></button>
+        </div>
+        <p id="nightStatus"></p>
+        <div class="buttons"><button type="button" class="btn main" id="nightCancel" data-t="keepOn" hidden></button></div>
+      </fieldset>
     </section>
     <details class="settings">
       <summary data-t="healthTitle"></summary>

@@ -57,7 +57,7 @@ def test_public_listener_cannot_become_local(venue, headers):
     _, local, public = venue
     for route in ("/tv", "/print", "/library/test-ready/instrumental.m4a", "/library/test-ready/song.json"):
         assert public.get(route, headers=headers).status_code == 403
-    for route in ("/api/next", "/api/done"):
+    for route in ("/api/next", "/api/done", "/api/filler", "/api/goodnight/cancel"):
         assert public.post(route, json={}, headers=headers).status_code == 403
     assert public.get("/api/state", headers=headers).json["wifi"]["password"] == ""
     assert local.get("/api/state").json["wifi"]["password"] == "private-wifi"

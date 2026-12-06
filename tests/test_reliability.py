@@ -621,3 +621,16 @@ def test_the_demo_venue_builds_every_preset(tmp_path, monkeypatch, preset):
         assert web.test_client().get("/api/admin/health", headers={"X-Pin": demo_venue.PIN}).status_code == 200
     finally:
         web.config["shutdown"]()
+
+
+def test_setup_ends_by_showing_the_staff_page_and_its_pin(tmp_path, monkeypatch):
+    import app
+    app.ensure_settings(tmp_path)
+    monkeypatch.setattr(app, "lan_ip", lambda: "192.168.1.20")
+    pin = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))["pin"]
+    text = app.setup_summary(tmp_path)
+    assert f"Staff PIN: {pin}" in text and "http://localhost:5001/admin" in text and "http://192.168.1.20:5001/admin" in text
+    root = Path(__file__).resolve().parents[1]
+    scripts = {name: (root / name).read_text(encoding="utf-8") for name in ("setup.bat", "setup.sh")}
+    assert all("app.setup_summary('.')" in text for text in scripts.values())
+    assert "Python 3.12 is installed." not in scripts["setup.bat"]  # said even when installing it had failed

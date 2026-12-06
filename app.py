@@ -550,6 +550,14 @@ def bind_exclusive(port, host="127.0.0.1"):
     return s
 
 
+def setup_summary(root):
+    """The last lines of setup: where the staff page is, and its PIN, so nobody has to open settings.json."""
+    s = {**DEFAULT_SETTINGS, **json.loads((Path(root) / "settings.json").read_text(encoding="utf-8-sig"))}
+    port = s["guest_port"]
+    return (f"Staff page: http://localhost:{port}/admin on this PC, or http://{lan_ip()}:{port}/admin from a phone on its Wi-Fi.\n"
+            f"Staff PIN: {s['pin']}")
+
+
 def ensure_settings(root):
     """settings.json, written on first start (or by setup) with a random staff PIN, never one everybody knows."""
     f = Path(root) / "settings.json"

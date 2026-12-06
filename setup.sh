@@ -59,4 +59,5 @@ if [[ $answer =~ ^[Yy] ]]; then
 fi
 
 echo
-echo "Done. Start with ./start.sh. The staff PIN is in settings.json."
+.venv/bin/python -c "import app; print(app.setup_summary('.'))"
+echo "Done. Start with ./start.sh."

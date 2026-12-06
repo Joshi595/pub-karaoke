@@ -18,7 +18,7 @@ if not defined PY (
   winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements
   call :findpy
 )
-if not defined PY (echo Python 3.12 is installed. Close this window and run setup.bat again. & goto :fail)
+if not defined PY (echo Python 3.12 can't be found yet. If it was just installed, close this window and run setup.bat again; if not, install Python 3.12 from python.org first. & goto :fail)
 echo Python: %PY%
 
 where cloudflared >nul 2>&1 || if not exist tools\cloudflared.exe (
@@ -74,7 +74,8 @@ powershell -NoProfile -Command "$a = '-NoProfile','-ExecutionPolicy','Bypass','-
 
 :done
 echo.
-echo Done. Double-click "Pub Karaoke" on the desktop to start. The staff PIN is in settings.json.
+.venv\Scripts\python -c "import app; print(app.setup_summary('.'))"
+echo Done. Double-click "Pub Karaoke" on the desktop to start.
 pause
 exit /b 0
 

@@ -139,7 +139,7 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `guest_port` | Public/LAN guest and staff interface (5001). The tunnel and reverse proxies must target this port. *File only.* |
 | `maker_timeout_seconds`, `min_free_gb` | Maximum preparation time per attempt (3600 seconds) and free disk reserve (5 GB). Requests and background jobs respect the library limit. |
 | `public_url` | A fixed address for the QR code, if you run your own reverse proxy. Leave empty otherwise. *File only.* |
-| `display` | TV options: lyrics style, highlight, size, position, screen delay, and the song look (`"theme": "venue"` is tonight's theme everywhere). Set on the staff page under *TV screen*. |
+| `display` | TV options: lyrics style, highlight, size, position, screen delay, the song look (`"theme": "venue"` is tonight's theme everywhere), and how the backdrop moves (`"motion"`: `full` with the music, `calm`, or `still`; the PC's own "reduce motion" setting does not change the TV). Set on the staff page under *TV screen*. |
 
 ## Networks
 

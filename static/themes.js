@@ -1,5 +1,6 @@
-// Song themes for the TV. Each theme: { cls, start(el, ctl) -> { stop() } }.
-// ctl.beat() is the music level 0..1, ctl.palette three CSS colours from the cover, ctl.seed the song slug.
+// Song themes for the TV. Each theme: { cls, start(el, ctl) -> { stop(), pause(on) } }.
+// ctl.beat() is the music level 0..1, ctl.palette three CSS colours from the cover, ctl.seed the song slug; on the TV
+// also ctl.motion, ctl.bands(), ctl.box() and ctl.time() for the GPU scenes (backdrop.js).
 window.THEMES = {};
 
 const seedOf = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
@@ -20,13 +21,14 @@ function vivid(palette, lightness = 64) {
 
 // Runs a p5 sketch in instance mode on a small canvas; CSS scales it to the screen, which softens it for free.
 // ctl.banner: a strip on a phone (look.js), slower, and leaving the page's own colours alone.
+// ctl.motion (the TV): the staff's full, calm (no beat) or still; without it (phones) the device's reduce-motion setting.
 function sketchTheme(cls, width, height, build, colours) {
   return {
     cls,
     start(el, ctl) {
       if (colours && !ctl.banner) Object.entries(colours(ctl)).forEach(([k, v]) => document.body.style.setProperty(k, v));
       const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-      const still = () => reduced.matches || new URLSearchParams(location.search).has("lite");  // /tv?lite=1: a slow laptop draws one frame
+      const still = () => (ctl.motion ? ctl.motion === "still" : reduced.matches) || new URLSearchParams(location.search).has("lite");  // /tv?lite=1: a slow laptop draws one frame
       const inst = new p5(p => {
         const seed = seedOf(ctl.seed);
         const draw = build(p, ctl);
@@ -38,7 +40,7 @@ function sketchTheme(cls, width, height, build, colours) {
           if (draw.setup) draw.setup();
           if (still()) p.noLoop();
         };
-        p.draw = () => draw.frame(ctl.beat());
+        p.draw = () => draw.frame(ctl.motion === "calm" ? 0 : ctl.beat());
       }, el);
       const change = () => { if (still()) { inst.redraw(); inst.noLoop(); } else inst.loop(); };
       reduced.addEventListener("change", change);
@@ -47,28 +49,57 @@ function sketchTheme(cls, width, height, build, colours) {
   };
 }
 
-// cover: the album's own colours drifting like lava-lamp light.
-THEMES.cover = sketchTheme("theme-cover", 320, 180, (p, ctl) => {
-  const blobs = [];
+// cover: an aurora in the album's own colours over a dark ridge. Three curtains, far to near, hang from slow wavy
+// edges in fine rays; the bass lets them down a little, the mids shift their colour, the highs stir the rays.
+// Drawn by backdrop.js: the curtains at quarter size (they are soft anyway), sky, stars and hills at full size.
+THEMES.cover = (() => {
+  const strong = `
+vec3 vivid(vec3 c) {  // the colour at full strength, a little softened, about as bright whatever its hue; grey glows silver
+  vec3 w = vec3(0.2126, 0.7152, 0.0722), h = (c + 0.004) / (max(max(c.r, c.g), c.b) + 0.004);
+  h = mix(vec3(dot(h, w)), h, 0.85);
+  return h * 0.6 / (0.3 + dot(h, w));
+}`;
   return {
-    setup() {
-      for (let i = 0; i < 7; i++) blobs.push({ c: p.color(ctl.palette[i % 3]), o: p.random(1000), r: p.random(70, 150) });
-      blobs.forEach(b => b.c.setAlpha(170));
-    },
-    frame(beat) {
-      p.background(10, 14, 12);
-      p.drawingContext.filter = "blur(14px)";
-      p.noStroke();
-      const t = p.frameCount * 0.003;
-      for (const b of blobs) {
-        p.fill(b.c);
-        p.circle(p.width * p.noise(b.o, t), p.height * p.noise(b.o + 40, t), b.r * (1 + beat * 0.5));
-      }
-      p.drawingContext.filter = "none";
-      p.background(0, 0, 0, 70);  // keep the lyrics the brightest thing on screen
+    cls: "theme-cover",
+    glow: strong + `
+vec3 curtain(vec2 p, float k, float base, float reach, vec3 low, vec3 high) {
+  float t = u_time * (0.012 + 0.004 * k), z = 9.0 * k;
+  float x = p.x + 0.6 * noise(vec2(p.x * 0.35 + t, z));  // the curtain folds
+  float edge = base + 0.3 * (noise(vec2(x * 0.7 - t * 1.5, z + 5.0)) - 0.5) + 0.08 * (noise(vec2(x * 2.6 + t * 2.0, z + 6.0)) - 0.5)
+    - 0.025 * u_music.x;
+  float above = p.y - edge;
+  float rays = 0.55 * noise(vec2(x * 9.0 + 1.6 * noise(vec2(x * 2.3, z + 2.0)) + t * 3.0, above * 1.5 + z + 3.0))  // rays bunch up
+    + 0.45 * noise(vec2(x * 40.0 - t * 4.0 + 0.3 * u_music.z, above * 3.0 + z + 7.0));
+  float patchy = smoothstep(0.3, 0.72, noise(vec2(x * 0.9 - t * 0.9, z + 1.0)));  // bright and faint stretches
+  float body = smoothstep(-0.02, 0.01, above) * exp(-max(above, 0.0) / reach), hem = exp(-abs(above - 0.006) / 0.016);
+  return mix(low, high, smoothstep(0.0, reach * 1.6, above + 0.1 * u_music.y)) * patchy * (body * (0.15 + 1.4 * rays * rays) + 0.6 * hem * rays);
+}
+vec3 glow(vec2 uv) {
+  vec2 p = vec2(uv.x * u_aspect, uv.y);
+  vec3 a = vivid(u_c0), b = vivid(u_c1), c = vivid(u_c2);
+  vec3 light = 0.5 * curtain(p, 1.0, 0.84, 0.10, b, c) + 0.8 * curtain(p, 2.0, 0.75, 0.16, a, b) + 1.05 * curtain(p, 3.0, 0.66, 0.24, c, a);
+  return 1.0 - exp(-light);  // bright edges roll off instead of clipping
+}`,
+    main: strong + `
+vec3 scene(vec2 uv) {
+  vec2 p = vec2(uv.x * u_aspect, uv.y);
+  vec3 a = vivid(u_c0), c = vivid(u_c2), light = glowAt(uv);
+  vec3 col = mix(vec3(0.0004, 0.0005, 0.0009), vec3(0.0012, 0.0016, 0.0035) + 0.003 * a, uv.y) + light;
+  float s = texture2D(u_noise, p * 0.3 + 0.31).b;  // stars, fading where the aurora is bright
+  col += 0.4 * smoothstep(0.982, 1.0, s) * smoothstep(0.3, 0.75, uv.y) * (1.0 - smoothstep(0.01, 0.08, dot(light, vec3(0.33))))
+    * (0.7 + 0.3 * sin(u_time * 1.3 + s * 900.0));
+  float ridge = 0.15 + 0.05 * noise(vec2(p.x * 2.2, 40.0)) + 0.015 * noise(vec2(p.x * 9.0, 41.0));
+  col += (a + c) * 0.03 * exp(-max(uv.y - ridge, 0.0) * 9.0);  // the aurora's light low over the hills
+  col = mix(col, vec3(0.0003, 0.0003, 0.0004), smoothstep(ridge + 0.002, ridge - 0.002, uv.y));
+  vec2 v = uv - 0.5;
+  return col * (1.0 - 0.5 * dot(v, v));
+}`,
+    start(el, ctl) {
+      if (!ctl.banner) Object.entries({ "--sung": vivid(ctl.palette), "--accent": vivid(ctl.palette, 70) }).forEach(([k, v]) => document.body.style.setProperty(k, v));
+      return BACKDROP.start(el, ctl, THEMES.cover);
     },
   };
-}, ctl => ({ "--sung": vivid(ctl.palette), "--accent": vivid(ctl.palette, 70) }));
+})();
 
 // celtic: gold motes ride a three-armed (triskele) swirl while shamrocks drift up out of the dark green.
 THEMES.celtic = sketchTheme("theme-celtic", 640, 360, p => {

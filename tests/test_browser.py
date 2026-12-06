@@ -1,4 +1,5 @@
 """Real-browser fault tests. Install requirements-test.txt and `playwright install chromium`."""
+import base64
 import json
 import logging
 import math
@@ -38,7 +39,7 @@ def browser():
 def stage(tmp_path):
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     (tmp_path / "settings.json").write_text(json.dumps({"pin": "999999", "internet_link": False,
-        "auto_download": False, "upnext_seconds": 0, "display": {"theme": "venue"}}))
+        "auto_download": False, "upnext_seconds": 0, "display": {"theme": "venue", "motion": "still"}}))  # still: light on the test PC
     (tmp_path / "static").mkdir()
     for html in Path("static").glob("*.html"): shutil.copy2(html, tmp_path / "static" / html.name)
     folder = tmp_path / "library" / "test-track"; folder.mkdir(parents=True)
@@ -361,19 +362,140 @@ def test_the_backdrops_hear_the_music_at_any_volume(browser, stage):
         p.goto(local + "/tv")
         wait_js(p, "scene === 'singing' && state.volume === 0.05")
         wait_js(p, "level > 0.3", timeout=3000)  # the room's volume must not flatten the backdrops' beat
+        wait_js(p, "music.mid > 0.1 && music.mid > 10 * music.high", timeout=3000)  # the 440 Hz tone, heard in the mid band
     finally: p.close()
 
 
-def test_reduced_motion_stops_background_animation(browser, stage):
-    _, local, _ = stage
-    p = browser.new_page(reduced_motion="reduce")
+def set_display(web, **values):
+    assert web.test_client().post("/api/admin/settings", json={"display": values}, headers={"X-Pin": "999999"}).status_code == 200
+
+
+def test_staff_not_the_pc_decide_how_the_tv_backdrop_moves(browser, stage):
+    web, local, _ = stage
+    set_display(web, motion="full")
+    p = browser.new_page(reduced_motion="reduce")  # a Windows setting must not freeze the TV without anyone knowing
+    picture = lambda: p.locator("#bg canvas").evaluate("c => c.toDataURL()")
     try:
-        p.goto(local + "/tv")
-        p.locator("#bg canvas").wait_for(state="visible")
-        p.wait_for_timeout(300)
-        image = p.locator("#bg canvas").evaluate("c => c.toDataURL()")
-        p.wait_for_timeout(500)
-        assert image == p.locator("#bg canvas").evaluate("c => c.toDataURL()")
+        p.goto(local + "/tv?demo=rock")
+        wait_js(p, "themeMotion === 'full' && document.querySelector('#bg canvas')")
+        first = picture(); p.wait_for_timeout(300)
+        assert picture() != first
+        set_display(web, motion="still")
+        wait_js(p, "themeMotion === 'still'", timeout=5000)
+        p.wait_for_timeout(300); first = picture(); p.wait_for_timeout(500)
+        assert picture() == first
+    finally: p.close()
+
+
+def mean_luminance(browser, png):
+    """A screenshot's mean relative luminance, 0 (black) to 1 (white), decoded by the browser: no image library needed."""
+    page = browser.new_page()
+    try:
+        return page.evaluate("""async png => {
+            const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+            const g = new OffscreenCanvas(img.width, img.height).getContext('2d'); g.drawImage(img, 0, 0);
+            const d = g.getImageData(0, 0, img.width, img.height).data, lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+            let sum = 0;
+            for (let i = 0; i < d.length; i += 4) sum += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+            return sum / (d.length / 4); }""", base64.b64encode(png).decode())
+    finally: page.close()
+
+
+def backdrop_only(p):
+    """Hide the words and panels but keep their places, so a screenshot shows the backdrop alone."""
+    p.evaluate("document.querySelectorAll('.scene').forEach(s => { s.style.opacity = 0; })")
+    p.wait_for_timeout(200)
+
+
+LYRIC_BOX = "(r => ({x: r.x, y: r.y, width: r.width, height: r.height}))(document.getElementById('lyrics').getBoundingClientRect())"
+
+
+@pytest.mark.parametrize("moment", [5, 20])
+def test_the_album_aurora_draws_and_stays_dark_behind_the_lyrics(browser, stage, moment):
+    web, local, _ = stage
+    set_display(web, motion="full")
+    p = browser.new_page(viewport={"width": 1280, "height": 720}); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(local + f"/tv?demo=cover&t={moment}")
+        wait_js(p, "look && state && themeMotion === 'full' && theme.frames > 3")
+        box = p.evaluate(LYRIC_BOX)
+        backdrop_only(p)
+        sky = mean_luminance(browser, p.screenshot(clip={"x": 0, "y": 0, "width": 1280, "height": 160}))
+        words = mean_luminance(browser, p.screenshot(clip=box))
+        assert sky > 0.02 and sky > 4 * words, (sky, words)  # the aurora is there, above the words
+        assert words < 0.008, words  # even unsung words dimmed to a quarter keep 4.5:1 on it
+        assert not errors
+    finally: p.close()
+
+
+def test_a_kick_lifts_the_backdrop_12_percent_at_most_3_times_a_second(browser, stage):
+    web, local, _ = stage
+    set_display(web, motion="full")
+    p = browser.new_page(viewport={"width": 640, "height": 360})
+    try:
+        p.goto(local + "/tv?demo=cover&t=5")
+        wait_js(p, "state && themeMotion === 'full' && theme.frames > 1")
+        flashes = p.evaluate("""[i => i % 2, () => Math.random(), () => 1].map(kick => {
+            const limit = BACKDROP.limiter(), at = [];
+            let before = 0;
+            for (let i = 0; i < 300; i++) { const v = limit(kick(i), i / 60); if (v > before + 1e-9) at.push(i / 60); if (v > 1) return null; before = v; }
+            return at; })""")
+        for at in flashes:  # a kick on every other frame, random ones, one held kick: five seconds of them
+            assert at and all(b - a > 1 / 3 for a, b in zip(at, at[1:])), at  # so no second holds more than three
+        p.evaluate("""() => { theme.stop(); document.getElementById('bg').replaceChildren(); window.fakeMusic = { bass: 0, mid: 0, high: 0, kick: 0 };
+            window.probe = THEMES.cover.start(document.getElementById('bg'),
+                { palette: DEFAULT_PALETTE, seed: 'kick', motion: 'full', time: () => 5, bands: () => fakeMusic, box: () => null }); }""")
+        backdrop_only(p)
+        wait_js(p, "probe.frames > 2")
+        calm = mean_luminance(browser, p.screenshot())
+        p.evaluate("fakeMusic.kick = 1")
+        frames = p.evaluate("probe.frames"); wait_js(p, f"probe.frames > {frames + 2}")
+        lifted = mean_luminance(browser, p.screenshot())
+        assert 1.05 < lifted / calm <= 1.125, (calm, lifted)
+    finally: p.close()
+
+
+def test_lite_mode_draws_at_half_size_and_30_frames_a_second(browser, stage):
+    web, local, _ = stage
+    set_display(web, motion="full")
+    p = browser.new_page(viewport={"width": 2560, "height": 1440})
+    try:
+        p.goto(local + "/tv?demo=cover&t=5&lite=1")
+        wait_js(p, "state && themeMotion === 'full' && theme.frames > 3")
+        assert p.evaluate("[document.querySelector('#bg canvas').width, document.querySelector('#bg canvas').height]") == [960, 540]  # 1920x1080 at most, halved
+        before = p.evaluate("theme.frames"); p.wait_for_timeout(1000)
+        assert 15 <= p.evaluate("theme.frames") - before <= 32  # moving, not frozen
+    finally: p.close()
+
+
+def test_a_still_backdrop_is_drawn_once_and_keeps_the_words(browser, stage):
+    _, local, _ = stage  # the test stage's TV is set to still
+    p = browser.new_page(viewport={"width": 1280, "height": 720})
+    try:
+        p.goto(local + "/tv?demo=cover&t=5")
+        wait_js(p, "look && state && themeMotion === 'still' && theme.frames >= 1")
+        p.wait_for_timeout(700)  # drawn again only when the lyric block moves
+        before = p.evaluate("theme.frames"); p.wait_for_timeout(1000)
+        assert p.evaluate("theme.frames") == before <= 3
+        assert p.evaluate("document.querySelectorAll('#lines .w').length") > 3
+        backdrop_only(p)
+        assert mean_luminance(browser, p.screenshot(clip={"x": 0, "y": 0, "width": 1280, "height": 160})) > 0.02
+    finally: p.close()
+
+
+def test_without_webgl_the_backdrop_is_a_still_gradient_in_the_album_colours(browser, stage):
+    _, local, _ = stage
+    p = browser.new_page(); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.add_init_script("""HTMLCanvasElement.prototype.getContext = (get => function (kind, ...rest) {
+        return /webgl/.test(kind) ? null : get.call(this, kind, ...rest); })(HTMLCanvasElement.prototype.getContext)""")
+    try:
+        p.goto(local + "/tv?demo=cover&t=5")
+        wait_js(p, "theme && look")
+        background = p.evaluate("getComputedStyle(document.getElementById('bg')).backgroundImage")
+        assert "gradient" in background and "31, 107, 74" in background, background
+        assert not p.locator("#bg canvas").count() and not errors
     finally: p.close()
 
 

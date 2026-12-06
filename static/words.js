@@ -468,6 +468,7 @@ const WORDS = {
       size: "Text size",
       position: "Position",
       theme: "Song look",
+      motion: "Backdrop movement",
       nextLine: "Show the next line",
       dots: "Countdown dots before each verse",
       band: "Dark band behind the lyrics",
@@ -516,6 +517,7 @@ const WORDS = {
         highlight: { auto: "From the song's look", wipe: "Colour wipe", glow: "Glow", pop: "Pop" },
         size: { S: "Small", M: "Medium", L: "Large", XL: "Extra large" },
         position: { middle: "Middle", lower: "Lower third" },
+        motion: { full: "Moves with the music", calm: "Calm, slow", still: "Still picture" },
         theme: {
           auto: "Matches each song",
           venue: "Tonight's theme",
@@ -686,6 +688,7 @@ const WORDS = {
       size: "Schriftgröße",
       position: "Position",
       theme: "Song-Stil",
+      motion: "Bewegung im Hintergrund",
       nextLine: "Nächste Zeile zeigen",
       dots: "Countdown-Punkte vor jeder Strophe",
       band: "Dunkles Band hinter dem Text",
@@ -742,6 +745,7 @@ const WORDS = {
         highlight: { auto: "Passend zum Song", wipe: "Farbverlauf", glow: "Leuchten", pop: "Hüpfen" },
         size: { S: "Klein", M: "Mittel", L: "Groß", XL: "Sehr groß" },
         position: { middle: "Mitte", lower: "Unteres Drittel" },
+        motion: { full: "Bewegt sich zur Musik", calm: "Ruhig, langsam", still: "Stehendes Bild" },
         theme: {
           auto: "Passend zu jedem Song",
           venue: "Thema des Abends",
@@ -912,6 +916,7 @@ const WORDS = {
       size: "Tamaño del texto",
       position: "Posición",
       theme: "Estilo de la canción",
+      motion: "Movimiento del fondo",
       nextLine: "Mostrar la línea siguiente",
       dots: "Puntos de cuenta atrás antes de cada estrofa",
       band: "Franja oscura detrás de la letra",
@@ -974,6 +979,7 @@ const WORDS = {
         highlight: { auto: "Según el estilo de la canción", wipe: "Barrido de color", glow: "Brillo", pop: "Salto" },
         size: { S: "Pequeño", M: "Mediano", L: "Grande", XL: "Muy grande" },
         position: { middle: "Centro", lower: "Tercio inferior" },
+        motion: { full: "Se mueve con la música", calm: "Tranquilo, lento", still: "Imagen fija" },
         theme: {
           auto: "Según cada canción",
           venue: "Tema de esta noche",
@@ -1144,6 +1150,7 @@ const WORDS = {
       size: "Taille du texte",
       position: "Position",
       theme: "Style de la chanson",
+      motion: "Mouvement du fond",
       nextLine: "Afficher la ligne suivante",
       dots: "Points de compte à rebours avant chaque couplet",
       band: "Bande sombre derrière les paroles",
@@ -1206,6 +1213,7 @@ const WORDS = {
         highlight: { auto: "Selon le style de la chanson", wipe: "Balayage de couleur", glow: "Lueur", pop: "Saut" },
         size: { S: "Petit", M: "Moyen", L: "Grand", XL: "Très grand" },
         position: { middle: "Milieu", lower: "Tiers inférieur" },
+        motion: { full: "Bouge avec la musique", calm: "Calme, lent", still: "Image fixe" },
         theme: {
           auto: "Selon chaque chanson",
           venue: "Thème de ce soir",

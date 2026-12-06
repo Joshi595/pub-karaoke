@@ -25,6 +25,7 @@ const ctx = new (window.AudioContext || window.webkitAudioContext)();
 // does not flatten the backdrops.
 const master = ctx.createGain(), vocGain = ctx.createGain(), pre = ctx.createGain(), analyser = ctx.createAnalyser();
 analyser.fftSize = 1024;
+analyser.smoothingTimeConstant = 0.4;  // the spectrum for bands(): quick enough to catch a kick
 vocGain.connect(pre);
 pre.connect(master);
 pre.connect(analyser);
@@ -74,6 +75,30 @@ function measureBeat() {
 }
 const beat = () => level;
 
+// The music as four numbers for the backdrops (backdrop.js): bass, mid and high (0..1, smoothed) and a short kick
+// pulse. Like the beat, heard before the room's volume.
+const spectrum = new Uint8Array(analyser.frequencyBinCount), music = { bass: 0, mid: 0, high: 0, kick: 0 };
+let bassAvg = 0, kickAt = -1e9;
+function measureBands() {
+  if (DEMO) {  // the demo's fake 120 bpm pulse
+    const t = songTime();
+    return Object.assign(music, { bass: 0.3 + 0.5 * level, mid: 0.5 + 0.2 * Math.sin(t * 0.9), high: 0.35 + 0.15 * Math.sin(t * 2.3), kick: level ** 4 });
+  }
+  analyser.getByteFrequencyData(spectrum);
+  const hz = ctx.sampleRate / analyser.fftSize, now = performance.now() / 1000;
+  const band = (lo, hi) => {
+    let sum = 0, n = 0;
+    for (let i = Math.max(1, Math.round(lo / hz)); i <= Math.round(hi / hz); i++, n++) sum += spectrum[i];
+    return sum / n / 255;
+  };
+  const raw = { bass: band(30, 150), mid: band(150, 2000), high: band(2000, 8000) };
+  for (const k in raw) music[k] += (raw[k] - music[k]) * (raw[k] > music[k] ? 0.15 : 0.03);  // quick up, slow down
+  if (raw.bass > bassAvg + 0.08 && now - kickAt > 0.25) kickAt = now;  // the bass jumps over its recent level: a kick
+  bassAvg += (raw.bass - bassAvg) * 0.05;
+  music.kick = Math.exp(-(now - kickAt) / 0.1);
+}
+const bands = () => music;
+
 // ---------------------------------------------------------------- themes and colours
 
 let theme = null, themeName = null;
@@ -113,17 +138,29 @@ function mainColours(img) {
   return centres.map(c => `rgb(${c.map(Math.round).join(",")})`);
 }
 
+// How the backdrop moves is the staff's choice (full, calm, still), not the PC's "reduce motion": a Windows setting
+// must not freeze the TV without anyone knowing.
+const motionNow = () => state?.display?.motion || "full";
+// Where the words are, so the backdrop stays dark behind them: the lyrics, or the lobby's "Scan to sing" and codes.
+const lyricBox = () => { const r = (scene === "lobby" ? document.querySelector("#lobby .join") : $("lyrics")).getBoundingClientRect(); return r.width ? r : null; };
+const clock = () => FROZEN ?? performance.now() / 1000;  // the demo's t= stops the backdrop too
+let themeMotion = null, restartTheme = null;
 async function setTheme(name, coverUrl, seed) {
   if (state?.look?.logos?.length) logoPick = another(state.look.logos, logoPick);
   const pal = coverUrl ? await palette(coverUrl) : DEFAULT_PALETTE;
   const t = Object.hasOwn(THEMES, name) ? THEMES[name] : THEMES.cover;
-  if (theme) theme.stop();
-  document.body.removeAttribute("style");
-  $("bg").replaceChildren();
-  document.body.className = t.cls;
   themeName = name;
-  theme = t.start($("bg"), { beat, palette: pal, seed: String(seed) });
+  (restartTheme = () => {
+    if (theme) theme.stop();
+    document.body.removeAttribute("style");
+    $("bg").replaceChildren();
+    document.body.className = t.cls;
+    themeMotion = motionNow();
+    theme = t.start($("bg"), { beat, bands, box: lyricBox, time: clock, palette: pal, seed: String(seed), motion: themeMotion });
+  })();
 }
+// Staff changed the movement: the same backdrop again, moving their way.
+const followMotion = () => { if (theme && themeMotion !== motionNow()) restartTheme(); };
 
 // ---------------------------------------------------------------- QR codes
 
@@ -421,7 +458,7 @@ async function poll() {
     player.setVolume(Math.round(state.volume * 100));
     if (state.paused !== videoPaused) { videoPaused = state.paused; videoPaused ? player.pauseVideo() : player.playVideo(); }
   }
-  renderLobby(); renderBar(); renderNight();
+  renderLobby(); renderBar(); renderNight(); followMotion();
   reloadIfUpdated(state.version, scene === "lobby" && !busy && !current);  // updated: the new files, between songs
   if (scene === "singing") applyLook();  // staff changed the look mid-song
   // only a state fetched after this song started can say it was skipped (an older response predates /api/next)
@@ -612,7 +649,7 @@ function cycleLobbyTheme() {
 
 function frame() {
   requestAnimationFrame(frame);  // scheduled first: one bad lyrics file must not freeze the screen for the night
-  measureBeat();
+  measureBeat(); measureBands();
   if (scene === "singing" && lyrics && look) {
     try { updateLyrics(lyricTime()); } catch (e) { console.error(e); }
     if (song) $("barProgress").style.width = `${Math.min(100, 100 * songTime() / song.inst.duration)}%`;
@@ -687,7 +724,7 @@ function startDemo(name) {
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
   show("singing");
   requestAnimationFrame(frame);
-  const follow = async () => { try { state = await (await fetch("/api/state")).json(); applyLook(); } catch (e) {} };  // the staff's settings
+  const follow = async () => { try { state = await (await fetch("/api/state")).json(); applyLook(); followMotion(); } catch (e) {} };  // the staff's settings
   follow(); setInterval(follow, 2000);
 }
 

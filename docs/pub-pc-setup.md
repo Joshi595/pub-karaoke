@@ -104,8 +104,9 @@ How it works and what it needs:
   refuses any other machine) and a one-time ticket valid for 24 hours. The laptop makes its own key, which the
   ticket pairs; from then on that key may only reach the PC's local TV port. Pairing another laptop replaces it.
   Run `Setup-Pub-PC.bat` again for a new ticket; songs, settings and the pairing stay.
-- The laptop runs Edge with `?lite=1`: still backgrounds instead of animations. A launcher with no window keeps the
-  link up, reconnects within seconds, and reopens Edge if it is closed. A second copy doesn't start.
+- The laptop runs Edge with `?lite=1`: the album-colour backdrop moves at half size and 30 frames a second; the other
+  backdrops stand still. A launcher with no window keeps the link up, reconnects within seconds, and reopens Edge if
+  it is closed. A second copy doesn't start.
 - Only one TV screen runs the queue: another one (the PC's own browser, a second window) says so and waits. If the
   laptop is gone for 15 seconds (rebooted), the singer on stage starts again from the top when it is back. A drop
   while a song is loading keeps that singer on stage; a song already playing finishes from memory.

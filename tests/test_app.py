@@ -506,6 +506,16 @@ def test_staff_screen_settings_are_checked_saved_and_shown(client, tmp_path):
     assert client.get("/api/state").json["display"]["layout"] == "scroll"       # a refused change leaves everything as it was
 
 
+def test_the_tv_movement_is_full_calm_or_still(client):
+    assert client.get("/api/state").json["display"]["motion"] == "full"
+    for value in ("calm", "still", "full"):
+        assert client.post("/api/admin/settings", json={"display": {"motion": value}}, headers=PIN).status_code == 200
+        assert client.get("/api/state").json["display"]["motion"] == value
+    for bad in ("fast", "", None, 1, True):
+        assert client.post("/api/admin/settings", json={"display": {"motion": bad}}, headers=PIN).json["error"] == "bad_setting"
+    assert client.get("/api/state").json["display"]["motion"] == "full"
+
+
 def test_lyrics_nudge_is_kept_for_the_song(client, tmp_path):
     assert client.post("/api/admin/nudge", json={"delta": 0.1}, headers=PIN).status_code == 400  # nothing playing
     client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})

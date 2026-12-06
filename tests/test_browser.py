@@ -320,6 +320,63 @@ def test_staff_see_a_song_the_tv_could_not_play_and_put_it_back(browser, stage):
     finally: staff.close()
 
 
+def test_staff_see_the_tv_maker_and_disk_and_what_to_do(browser, stage):
+    web, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "document.querySelectorAll('#chips li').length === 3")
+        chips = staff.locator("#chips").inner_text()
+        assert "No TV" in chips and "GB free" in chips, chips  # no TV page open in this test
+        assert staff.locator("#chips li").first.get_attribute("data-state") == "bad"
+        alerts = staff.locator("#alerts").inner_text()
+        assert "Open the TV page on the karaoke PC." in alerts, alerts
+        staff.get_by_role("button", name="Switch it on").click()  # songs made while nobody sings, in one tap
+        wait_js(staff, "!state.alerts.some(a => a.kind === 'auto_off')")
+        assert web.config["settings"]["auto_download"] is True and not errors
+    finally: staff.close()
+
+
+def test_staff_see_when_the_pc_stopped_answering_and_cannot_tap_meanwhile(browser, stage):
+    _, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "state !== null")
+        staff.route("**/api/state*", lambda r: r.abort())
+        staff.locator("#connection").wait_for(state="visible")
+        assert "Can't reach the karaoke PC since" in staff.locator("#connection").inner_text()
+        assert staff.evaluate("getComputedStyle(document.getElementById('pause')).pointerEvents") == "none"
+        staff.unroute("**/api/state*")
+        staff.locator("#connection").wait_for(state="hidden")
+        assert staff.evaluate("getComputedStyle(document.getElementById('pause')).pointerEvents") != "none"
+    finally: staff.close()
+
+
+def test_a_waiting_button_spins_and_a_sign_out_keeps_the_change(browser, stage):
+    web, _, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "state !== null")
+        held = []
+        staff.route("**/api/admin/pause", lambda r: held.append(r))  # the answer is slow to come
+        staff.locator("#pause").click()
+        wait_js(staff, "document.getElementById('pause').getAttribute('aria-busy') === 'true'")
+        held[0].continue_(); staff.unroute("**/api/admin/pause")
+        wait_js(staff, "state.paused === true && !document.getElementById('pause').hasAttribute('aria-busy')")
+        web.config["party"].paused = False; wait_js(staff, "state.paused === false")
+        staff.evaluate("staff = 'gone'")  # tonight's token no longer works
+        staff.locator("#pause").click()
+        staff.locator("#lock").wait_for(state="visible")
+        assert "Enter the PIN again and your last change goes through" in staff.locator("#lockMsg").inner_text()
+        staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        wait_js(staff, "state?.paused === true")  # the pause staff tried went through after the PIN
+        assert web.config["party"].paused is True
+    finally: staff.close()
+
+
 def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
     web, local, public = stage
     staff_pin = {"X-Pin": "999999"}

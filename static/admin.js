@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const store = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 const local = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 let lang = [local("lang"), (navigator.language || "").slice(0, 2)].find(l => l in WORDS.names) || "en";  // staff pick from every language
+let offlineSince = 0, health = null;  // offlineSince: when the PC last answered, while it doesn't
 let staff = store("staff") || "", state = null, dragging = { help: false, vol: false, delay: false, idle: false };
 const t = () => voiced(WORDS.for("staff", lang), lang);  // the title in tonight's voice, when the theme is everywhere (look.js)
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -10,23 +11,38 @@ function toast(msg, ok) {
   const b = $("toast"); b.textContent = msg; b.classList.toggle("ok", !!ok); b.classList.add("show");
   clearTimeout(toast.h); toast.h = setTimeout(() => b.classList.remove("show"), ok ? 2500 : 6000);
 }
+// The button just pressed: it shows a spinner while its change is on the way.
+let pressed = null;
+document.addEventListener("click", e => { pressed = e.target.closest?.("button"); }, true);
 async function admin(path, body, method = "POST") {
+  if (offlineSince) { toast(t().offlineSince(clock(offlineSince))); return false; }
+  const button = pressed; pressed = null;
+  const busy = setTimeout(() => button?.setAttribute("aria-busy", "true"), 250);  // a quick answer shows no spinner
   try {
-  const file = body instanceof Blob;  // the logo goes as it is; everything else as JSON
-  const r = await fetch(`/api/admin/${path}`, { method, headers: { "Content-Type": file ? body.type : "application/json", "X-Staff": staff },
-                                                 signal: timeout(15000), body: file ? body : JSON.stringify(body || {}) });
-  if (r.status === 403) { lockUp(); throw "pin"; }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw data.error === "locked" ? data : data.error || "error";
-  poll();
-  if (data.saved === false) { toast(t().notSaved); return false; }  // done for tonight, but not written to the PC's disk
-  return true;
+    const file = body instanceof Blob;  // the logo goes as it is; everything else as JSON
+    const r = await fetch(`/api/admin/${path}`, { method, headers: { "Content-Type": file ? body.type : "application/json", "X-Staff": staff },
+                                                   signal: timeout(15000), body: file ? body : JSON.stringify(body || {}) });
+    if (r.status === 403) { lockUp([path, body, method]); throw "pin"; }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw data.error === "locked" ? data : data.error || "error";
+    poll();
+    if (data.saved === false) { toast(t().notSaved); return false; }  // done for tonight, but not written to the PC's disk
+    return data;
   } catch (code) {
     if (code !== "pin") toast(code.error === "locked" ? t().lockedFor(code.retry_after, code.scope) : t()[code] || t().failedAction);
     return false;
+  } finally {
+    clearTimeout(busy); button?.removeAttribute("aria-busy");
   }
 }
-function lockUp() { staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = $("tabs").hidden = true; }
+// Signed out (tonight's token is gone): the PIN again, then the change staff tried goes through.
+let retry = null;
+function lockUp(tried) {
+  staff = ""; store("staff", ""); $("lock").hidden = false; $("panel").hidden = $("tabs").hidden = $("chips").hidden = true;
+  if (tried) { retry = tried; $("lockMsg").textContent = t().signedOut; }
+  showMini(); $("pin").focus();
+}
+const clock = ms => new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(new Date(ms));
 
 // Tabs: Tonight, Songs, Setup, switched by the address (#songs), so the back button and a bookmark work.
 const TABS = ["tonight", "songs", "setup"];
@@ -187,7 +203,7 @@ function render() {
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
   $("preview").href = `/tv?${q}`;
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
-  renderAlerts();
+  renderAlerts(); renderChips();
   if (document.querySelector(".queue [data-armed]")) return; // don't redraw under a pending second tap
   const key = JSON.stringify([lang, t().remove, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs])]);
   if ($("queue").dataset.key === key) return;
@@ -213,21 +229,42 @@ function render() {
   }) : [el("li", "empty", t().empty)]));
 }
 
-// What needs someone tonight, from the server, in words. A song the TV couldn't play can be put back.
+// What needs someone tonight, from the server: what is wrong, what to do, and a button when one fixes it.
 function renderAlerts() {
   const say = { tv_off: t().tvOff, tv_silent: t().tvSilent, maker_error: t().makerProblem, disk_full: t().storageFull,
                 backup_error: t().backupProblem, auto_off: t().warnAutoOff, library_full: t().warnFull };
+  const fix = { tv_off: t().tvOffFix, maker_error: t().makerFix, backup_error: t().backupFix };
+  const act = { auto_off: [t().switchOn, () => saveSetting("auto_download", true, true)],
+                library_full: [t().openSongs, () => { location.hash = "songs"; }] };
+  act.maker_error = act.library_full;
   const list = state.alerts || [], key = JSON.stringify([lang, list]);
   if ($("alerts").dataset.key === key) return;  // a live region: written only when it changes
   $("alerts").dataset.key = key;
   $("alerts").firstElementChild.replaceChildren(...list.map(a => {
-    if (a.kind !== "failed") return el("li", null, a.text ? `${say[a.kind]}: ${a.text}` : say[a.kind] || a.kind);
-    const li = el("li", null, t().failedSong(a.name, a.title) + " "), back = el("button", "btn", t().putBack);
-    back.type = "button"; back.onclick = () => admin("restore", { id: a.id });
-    li.append(back);
+    const failed = a.kind === "failed", li = el("li", `alert ${failed ? "bad" : ""}`);
+    li.append(failed ? t().failedSong(a.name, a.title) : `${say[a.kind] || a.kind}${a.text ? `: ${a.text}` : ""}`);
+    if (fix[a.kind]) li.append(" ", el("span", "fix", fix[a.kind]));
+    const [label, onclick] = failed ? [t().putBack, () => admin("restore", { id: a.id })] : act[a.kind] || [];
+    if (label) { const b = el("button", "btn", label); b.type = "button"; b.onclick = onclick; li.append(b); }
     return li;
   }));
   $("alerts").hidden = !list.length;
+}
+
+// The bar's status chips: the TV, the song maker and the disk, each in words and colour.
+function renderChips() {
+  if (!state) return;
+  const kinds = new Set((state.alerts || []).map(a => a.kind)), m = state.maker || {}, h = health || {};
+  const chips = [
+    kinds.has("tv_off") ? ["bad", t().chipTvOff] : kinds.has("tv_silent") ? ["warn", t().chipTvSilent] : ["ok", t().chipTvOn],
+    h.worker && !h.worker.available ? ["warn", t().chipNoMaker] : kinds.has("maker_error") ? ["bad", t().makerProblem]
+      : m.wish ? ["ok", t().chipMaking(m.pct || 0)] : ["ok", t().chipMakerIdle],
+    kinds.has("disk_full") ? ["bad", t().chipDiskFull] : h.storage ? ["ok", t().chipDisk(Math.round(h.storage.free_gb))] : null,
+  ].filter(Boolean);
+  const key = JSON.stringify(chips);
+  if ($("chips").dataset.key === key) return;
+  $("chips").dataset.key = key;
+  $("chips").replaceChildren(...chips.map(([level, text]) => { const li = el("li", null, text); li.dataset.state = level; return li; }));
 }
 
 // Logos: a row each, with the look it is for.
@@ -278,11 +315,16 @@ async function poll() {
   try {
     const response = await fetch("/api/state", { headers: { "X-Staff": staff }, signal: timeout(5000) });  // staff also see songs per phone
     if (!response.ok) throw new Error("state");
-    state = await response.json(); render();
-    $("connection").hidden = true;
+    poll.lastOk = Date.now();
+    state = await response.json(); offlineSince = 0; render();
+    $("connection").hidden = true; document.body.classList.remove("offline");
     reloadIfUpdated(state.version, !document.activeElement?.matches("input, select") && !document.querySelector("[data-armed]"));
   }
-  catch { $("connection").hidden = false; }
+  catch {
+    offlineSince = offlineSince || poll.lastOk || Date.now();
+    $("connection").textContent = t().offlineSince(clock(offlineSince));
+    $("connection").hidden = false; document.body.classList.add("offline");
+  }
   finally { poll.active = false; }
   if (staff && Date.now() - (poll.healthAt || 0) > 10000) {
     poll.healthAt = Date.now(); loadHealth();
@@ -293,9 +335,10 @@ async function poll() {
 async function loadHealth() {
   try {
     const r = await fetch("/api/admin/health", { headers: { "X-Staff": staff }, signal: timeout(5000) });
-    if (r.status === 403) return lockUp();
+    if (r.status === 403) return lockUp([]);
     if (!r.ok) throw new Error("health");
-    const h = await r.json();
+    const h = health = await r.json();
+    renderChips();
     const laptopTv = h.tv.mode === "laptop", when = s => new Intl.DateTimeFormat(lang, { timeStyle: "short" }).format(new Date(s * 1000));
     $("tvStatus").textContent = h.tv.link === false ? t().tvLinkStopped : h.tv.connected ? (h.tv.sound === false ? t().tvSilent : laptopTv ? t().tvOnLaptop : t().tvOn)
       : `${laptopTv ? t().tvOffLaptop : t().tvOff}${h.tv.seen ? ` (${t().tvSince} ${when(h.tv.seen)})` : ""}`;
@@ -360,9 +403,11 @@ $("pinForm").addEventListener("submit", async ev => {
   if (r.status === 429) { const d = await r.json().catch(() => ({})); return toast(t().lockedFor(d.retry_after || 60, d.scope)); }
   if (!r.ok) return toast(r.status === 409 ? t().pinTooEasy : t().wrongPin);
   staff = (await r.json()).token; store("staff", staff); unlock();  // tonight's token: the PIN isn't kept on the phone
+  $("lockMsg").textContent = "";
+  if (retry) { const [path, body, method] = retry; retry = null; return admin(path, body, method); }
   $("eventTitle").tabIndex = -1; $("eventTitle").focus();
 });
-function unlock() { $("lock").hidden = true; $("panel").hidden = $("tabs").hidden = false; showTab(location.hash.slice(1)); poll(); }
+function unlock() { $("lock").hidden = true; $("panel").hidden = $("tabs").hidden = $("chips").hidden = false; showTab(location.hash.slice(1)); poll(); }
 // the song is chosen at the first tap: if it changes before the second tap, that tap must not skip the new singer
 let skipId = null, restartId = null;
 $("skip").onclick = () => {

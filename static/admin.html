@@ -21,11 +21,13 @@
     <button type="button" role="tab" id="tab-songs" aria-controls="panel-songs" data-tab="songs" data-t="tabSongs"></button>
     <button type="button" role="tab" id="tab-setup" aria-controls="panel-setup" data-tab="setup" data-t="tabSetup"></button>
   </nav>
+  <ul class="chips" id="chips" data-tl="statusLabel" hidden></ul>
   <div class="lang" role="group" aria-label="Language / Sprache" hidden></div>
 </header>
 
 <section class="lock" id="lock">
   <p data-t="pinText"></p>
+  <p class="lockmsg" id="lockMsg" role="alert"></p>
   <form id="pinForm">
     <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" data-tp="pin">
     <button class="btn main" data-t="unlock"></button>
@@ -33,7 +35,7 @@
 </section>
 
 <main id="panel" hidden>
-  <p id="connection" role="status" data-t="offline" hidden></p>
+  <p id="connection" role="status" hidden></p>
 
   <!-- Tonight: the night's work, in three columns on a laptop -->
   <div class="tonight" id="panel-tonight" role="tabpanel" aria-labelledby="tab-tonight">

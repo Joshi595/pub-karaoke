@@ -435,13 +435,21 @@ ${w.password}` : w.name; }
     $("prepBar").style.width = `${head.status === "making" ? head.pct || 0 : 0}%`;
   }
 }
+// A name as big as the screen allows: from 16vh down to 9vh on one line, then wrapped between its words, and smaller
+// still only for one word too long to fit. Never broken inside a word. Measured, so the scene must be showing.
+function fitName(node) {
+  node.style.whiteSpace = "nowrap";
+  for (let vh = 16; vh >= 9; vh--) { node.style.fontSize = `${vh}vh`; if (node.scrollWidth <= node.clientWidth) return; }
+  node.style.whiteSpace = "normal";
+  for (let vh = 9; vh > 4 && node.scrollWidth > node.clientWidth; vh--) node.style.fontSize = `${vh}vh`;
+}
 // The next names in the line, each with their song (the lobby and the card between two songs)
 const lineup = n => state.queue.slice(0, n).map(e => {
   const li = document.createElement("li"), title = document.createElement("span");
   title.textContent = ` – ${e.song.title}`;
   li.append(e.name, title);
   if (e.status === "making" || e.status === "waiting") {
-    const later = document.createElement("span"); later.className = "later"; later.textContent = " ⏳"; li.append(later);
+    const later = document.createElement("span"); later.className = "later"; later.textContent = ` · ${both("tvBeingMade").join(" / ")}`; li.append(later);
   }
   return li;
 });
@@ -560,7 +568,7 @@ async function performSong(entry) {
   $("upSong").textContent = [entry.title, entry.artist].filter(Boolean).join(" – ");
   $("upCount").style.setProperty("--f", 1);  // a full ring, before the scene shows
   renderBar();
-  show("upnext");
+  show("upnext"); fitName($("upWho"));
   let loadError = "", offline = false;
   // no song_id: a guest's wish that isn't made yet, played as a YouTube karaoke video instead
   // A song that answers 404 or won't decode is broken; one that couldn't be fetched at all is the link to the PC.
@@ -587,7 +595,7 @@ async function performSong(entry) {
     await finish(entry, alive, loadError);
     if (!alive()) return;
     $("oopsWho").textContent = entry.name;  // the singer at the mic hears why, instead of the next name being called
-    show("oops");
+    show("oops"); fitName($("oopsWho"));
     await sleep(5000);
     if (!alive()) return;
     current = null; show("lobby"); return next();
@@ -598,7 +606,7 @@ async function performSong(entry) {
   if (!alive()) return;
   $("clapWho").textContent = entry.name;
   renderBar();  // who is next, from the newest state
-  show("applause");
+  show("applause"); fitName($("clapWho"));
   cycleLobbyTheme();  // the venue's backdrop is back for the applause
   await sleep(4000);
   if (!alive()) return;

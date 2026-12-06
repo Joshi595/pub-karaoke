@@ -1733,3 +1733,34 @@ def test_the_desk_takes_a_double_click_as_one_press_and_keeps_its_errors(browser
         assert staff.locator("#alerts").is_hidden()                                # what the PC said before no longer stands
         assert not errors
     finally: staff.close()
+
+
+def test_long_names_and_words_fit_the_tv(browser, stage):
+    web, local, _ = stage
+    web.config["settings"].update(upnext_seconds=8, interlude_seconds=0)
+    long = "Bartholomew-Maximilianus"                                               # 24 characters, the longest name
+    for name, device in ((long, "d1"), ("Anna", "d2")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    lines = "n => { const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects().length; }"
+    size = "n => Math.round(parseFloat(getComputedStyle(n).fontSize) / innerHeight * 100)"
+    tv = browser.new_page(viewport={"width": 1024, "height": 768}, reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        tv.goto(local + "/tv")
+        wait_js(tv, f"scene === 'upnext' && document.getElementById('upWho').textContent === '{long}'")
+        who = tv.locator("#upWho"); tv.wait_for_timeout(300)
+        assert 9 <= who.evaluate(size) < 16 and who.evaluate(lines) == 1           # smaller, on one line, never split
+        assert who.evaluate("n => n.scrollWidth <= n.clientWidth")
+        made = tv.evaluate("state.queue[0].status = 'making'; lineup(1)[0].textContent")
+        assert "being made" in made and "⏳" not in made                           # in words, not a sign to decode
+        assert not errors
+    finally: tv.close()
+    song = browser.new_page(viewport={"width": 1024, "height": 768}, reduced_motion="reduce")
+    try:
+        song.goto(local + "/tv?demo=cover&t=5"); wait_js(song, "document.querySelector('#lines .line .w') !== null")
+        assert "balance" in song.evaluate("(s => s.textWrapStyle || s.textWrap)(getComputedStyle(document.querySelector('#lines .line')))")
+        song.evaluate(f"document.getElementById('barSinger').textContent = '{long}'; document.getElementById('barNext').textContent = 'Next: {long}'")
+        bar = song.locator(".bottom")
+        assert bar.evaluate("b => b.scrollWidth <= b.clientWidth")                 # the bar keeps its shape
+        assert song.locator("#barSinger").evaluate("n => getComputedStyle(n).textOverflow") == "ellipsis"
+    finally: song.close()

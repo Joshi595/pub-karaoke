@@ -634,3 +634,20 @@ def test_setup_ends_by_showing_the_staff_page_and_its_pin(tmp_path, monkeypatch)
     scripts = {name: (root / name).read_text(encoding="utf-8") for name in ("setup.bat", "setup.sh")}
     assert all("app.setup_summary('.')" in text for text in scripts.values())
     assert "Python 3.12 is installed." not in scripts["setup.bat"]  # said even when installing it had failed
+
+
+def test_one_version_number_everywhere(venue):
+    import importlib.util, re
+    import app
+    _, local, _ = venue
+    root = Path(__file__).resolve().parents[1]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", app.VERSION)
+    assert local.get("/api/health").json["version"] == app.VERSION == local.get("/api/state").json["app_version"]
+    assert f"## {app.VERSION} " in (root / "CHANGELOG.md").read_text(encoding="utf-8")  # what changed, for venues
+    release = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "VERSION = " in release and "GITHUB_REF_NAME#v" in release  # a tag that differs from app.VERSION is refused
+    spec = importlib.util.spec_from_file_location("package", root / "windows" / "package.py")
+    package = importlib.util.module_from_spec(spec); spec.loader.exec_module(package)
+    assert "CHANGELOG.md" in package.FILES
+    for page, script in (("admin.html", "admin.js"), ("print.html", "print.js")):
+        assert "app_version" in (root / "static" / script).read_text(encoding="utf-8"), page

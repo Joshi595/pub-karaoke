@@ -257,6 +257,7 @@ function render() {
   $("earlier").disabled = $("later").disabled = !timed;
   $("nudgeOut").textContent = !timed ? "" : state.nudge ? t().nudged(state.nudge) : t().inTime;
   const d = state.display;
+  $("versionStatus").textContent = `Pub Karaoke ${state.app_version}`;
   if (!dragging.idle) $("idleVol").value = Math.round(state.idle.volume * 100);
   $("idleVolOut").textContent = `${$("idleVol").value}%`;
   $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";

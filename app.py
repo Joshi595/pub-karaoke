@@ -30,6 +30,7 @@ from operations import SONG_FILES, backup, backup_library, completed_song, from_
 NEW_NIGHT_AFTER = 12 * 3600
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 RATE_TABLE = 4096  # addresses and phones the rate limits remember at once
+VERSION = "1.3.0"  # the release: a tag that says otherwise is refused (.github/workflows/release.yml)
 MAKER_PY = Path(".venv-maker", "Scripts", "python.exe") if os.name == "nt" else Path(".venv-maker", "bin", "python")
 
 
@@ -1249,7 +1250,7 @@ def create_app(root):
 
     @app.get("/api/health")
     def health():
-        return jsonify(ok=True, player_mode=player_mode())
+        return jsonify(ok=True, player_mode=player_mode(), version=VERSION)
 
     player = {"id": None, "seen": 0.0}  # the one TV screen that runs the queue
     synctest_until = [0.0]
@@ -1488,7 +1489,7 @@ def create_app(root):
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
                            wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"]},
                            event={"date": party.event_date, "open": party.event_open},
-                           pub_name=settings["pub_name"], look=venue_look(), nights=settings["nights"], logos=settings["logos"], version=version(),
+                           pub_name=settings["pub_name"], look=venue_look(), nights=settings["nights"], logos=settings["logos"], version=version(), app_version=VERSION,
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],
                            songs_per_singer=settings["songs_per_singer"], nudge=party.nudge, synctest=party.synctest,
                            display={**DEFAULT_DISPLAY, **settings.get("display", {})}, maker={**making, "pct": progress()} if making else {},

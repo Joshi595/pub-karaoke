@@ -16,6 +16,8 @@ fetch("/api/state").then(r => { if (!r.ok) throw new Error(r.status); return r.j
   document.getElementById("adminUrlDe").textContent = admin;
   document.getElementById("ruleLimit").textContent = `Up to ${s.songs_per_singer} songs waiting per person. / Bis zu ${s.songs_per_singer} Songs pro Person in der Warteschlange.`;
   document.getElementById("ruleReady").textContent = `When your name is on the TV, you have ${s.upnext_seconds} seconds to get to the mic. / Wenn dein Name erscheint, hast du ${s.upnext_seconds} Sekunden bis zum Mikro.`;
+  document.getElementById("sheetVersion").textContent = `Pub Karaoke ${s.app_version}`;
+  document.querySelectorAll(".makeMin").forEach(n => n.textContent = `${s.making_minutes}`);  // measured on this PC
   const card = document.getElementById("card");
   for (let i = 0; i < 3; i++) { const copy = card.cloneNode(true); copy.removeAttribute("id"); copy.querySelectorAll("[id]").forEach(n => n.removeAttribute("id")); card.parentNode.append(copy); }
 }).catch(() => {  // half-blank cards would be printed as they are: say what to do instead

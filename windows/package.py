@@ -6,7 +6,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = (
-    "LICENSE", "README.md", "SECURITY.md", "app.py", "catalog.py", "make_songs.py",
+    "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md", "app.py", "catalog.py", "make_songs.py",
     "operations.py", "tv_link.py", "run_karaoke.py", "requirements.txt", "requirements-maker.txt",
     "starter-songs.txt", "setup.bat", "start-karaoke.bat", "install-autostart.ps1", "Setup-Pub-PC.bat",
     "windows/pub-pc.ps1", "windows/laptop-bootstrap.bat", "windows/laptop.ps1", "docs/pub-pc-setup.md",

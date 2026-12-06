@@ -2,6 +2,33 @@
 
 What changed for venues in each release. Updating keeps your `settings.json`, songs, logos and backups.
 
+## 1.3.0 (not released yet)
+
+**No more silence between singers**
+- Music between singers: while nobody is on stage, songs that are already made play quietly, with their words on the TV so the room can sing along. A guest can take the song that is playing with one tap. New installs have it on; after this update, switch it on on the staff page under *Tonight's event*.
+- Waits for a song that is being made are measured on your PC: the TV, the guest's ticket and the song list say "about 5 minutes", and a guest who is waiting can sing a ready song meanwhile.
+- The staff page's *Songs* section says how many songs are ready, how many of the 500 most popular are, and how many songs an hour your PC makes. It offers to raise the disk limit in one tap. A warning says when guests will wait for most songs.
+- *Good night*: at closing time, make songs for 1, 2 or 4 hours, then switch the PC off (Windows). A key on the TV or *Stop* on the staff page keeps it on.
+- The staff page says how long each stage of the last song took, and warns when the TV is connected but can't play sound until someone clicks it.
+- Setup ends by showing the staff page's address and PIN.
+
+**Staff page**
+- Take every song one phone picked off the queue with two taps.
+- "Saved." only shows when the setting was written to disk. A lockout after wrong PINs says how long it lasts, and that the PC itself can still unlock.
+- A forgotten sync test switches itself off after five minutes. "Add a night" no longer changes tonight's look.
+
+**Safer nights**
+- The TV and phones no longer wait behind a slow search, a library reload or a disk measurement.
+- A damaged entry in the saved queue, one bad screen setting, or a song list in another shape no longer stops the app: the rest is kept.
+- A finished song the antivirus holds for a moment is looked at again instead of being marked failed. When the internet is down, guests are told so instead of "no karaoke version".
+- The backup job survives any error and says what went wrong; old song backups are pruned. `wishes.txt` drops its oldest line instead of filling up.
+- Without the song maker, a pick is checked for a karaoke video before it is accepted. Names need a letter or a digit.
+- The backdrops follow the music at any volume.
+
+**Security**
+- Wrong PINs: 60 from the Wi-Fi in 10 minutes close PIN entry for phones; IPv6 addresses count by network. A staff token works only the way it was issued.
+- The PC-only listener answers only to localhost or an address. Smaller request size limit; YouTube is allowed on the TV page only; every staff action is logged. The TV link's key is readable by its owner only.
+
 ## 1.2.0 (2026-11-27)
 
 **Safer nights**

@@ -335,6 +335,34 @@ def test_staff_make_songs_ahead_and_look_through_the_library(browser, stage):
     finally: staff.close()
 
 
+def test_staff_run_the_night_from_the_keyboard(browser, stage):
+    web, _, public = stage
+    tv, head = web.test_client(), {"X-Player": "tv-1"}
+    tv.get("/api/state", headers=head)
+    tv.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"}); tv.post("/api/next", json={}, headers=head)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    key = staff.keyboard.press
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); key("Enter")
+        wait_js(staff, "state?.now_playing?.name === 'Anna'")
+        key(" "); wait_js(staff, "state.paused === true")                  # Space: pause
+        key("]"); key("["); key("["); wait_js(staff, "state.nudge === 0.1")  # lyrics later, earlier, earlier
+        key("s")
+        assert staff.locator("#askText").inner_text() == "Skip Anna?"       # S asks first, like the button
+        key("Escape"); staff.locator("#ask").wait_for(state="hidden")
+        key("n"); staff.locator("#addDialog").wait_for()
+        assert staff.evaluate("document.activeElement.id") == "addName"
+        key("s")                                                          # typing in a field is typing, not a shortcut
+        assert staff.locator("#addName").input_value() == "s" and staff.locator("#ask").is_hidden()
+        key("Escape"); staff.locator("#addDialog").wait_for(state="hidden")
+        key("?"); staff.get_by_role("dialog", name="Keyboard shortcuts").get_by_text("Pause or carry on").wait_for()
+        key("Escape")
+        key("/"); staff.locator("#panel-songs").wait_for()
+        assert staff.evaluate("document.activeElement.id") == "libraryFind" and not errors
+    finally: staff.close()
+
+
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
     for name in ("Prank", "Prank Two", "Prank Three"):

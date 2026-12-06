@@ -355,6 +355,29 @@ $("addForm").onsubmit = async ev => {
   $("addDialog").close(); toast(t().added(name), true);
 };
 
+// Keyboard, for the laptop by the TV: only while no text field has the focus, and never over a dialog.
+const KEYS = [[" ", "space", "pause"], ["s", "S", "skip"], ["r", "R", "restart"], ["n", "N", "add"], ["/", "/", "find"],
+              ["[", "[", "earlier"], ["]", "]", "later"], ["?", "?", "help"]];
+function showKeys() {
+  $("keysList").replaceChildren(...KEYS.flatMap(([, shown, what]) => [el("dt", null, t().keys[shown] || shown), el("dd", null, t().keys[what])]));
+  $("keysDialog").showModal();
+}
+$("keysOpen").onclick = showKeys;
+$("keysClose").onclick = () => $("keysDialog").close();
+document.addEventListener("keydown", e => {
+  const on = document.activeElement, typing = on?.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, [contenteditable]");
+  if (e.ctrlKey || e.metaKey || e.altKey || typing || !staff || $("panel").hidden || document.querySelector("dialog[open], :popover-open")) return;
+  const what = KEYS.find(([k]) => k === e.key.toLowerCase())?.[2];
+  if (!what || (what === "pause" && on?.matches("button, a, input, summary"))) return;  // Space on a button presses that button
+  e.preventDefault();
+  if (what === "skip" || what === "restart") { showTab("tonight"); $(what).click(); }
+  else if (what === "pause") { if (!$("pause").disabled) admin("pause", { paused: !state.paused }); }
+  else if (what === "add") $("addOpen").click();
+  else if (what === "find") { showTab("songs"); $("libraryFind").focus(); }
+  else if (what === "earlier" || what === "later") { if (!$(what).disabled) admin("nudge", { delta: what === "earlier" ? 0.1 : -0.1 }); }
+  else showKeys();
+});
+
 // Undo: 8 s after a change to the line, held while the pointer or the focus is on it.
 function showUndo(text, undo) {
   $("undoText").textContent = text; $("undoBtn").hidden = false; $("undo").classList.add("show");

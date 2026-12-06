@@ -39,7 +39,7 @@ def shoot(out, presets, looks, pages):
                 local, public = demo_venue.serve(web)
                 tv_url, guests = f"http://127.0.0.1:{local.server_port}", f"http://127.0.0.1:{public.server_port}"
                 staff = web.test_client()
-                set_look = lambda look: staff.post("/api/admin/settings", json={"look": look}, headers={"X-Pin": demo_venue.PIN})
+                set_look = lambda look, staff=staff: staff.post("/api/admin/settings", json={"look": look}, headers={"X-Pin": demo_venue.PIN})
                 try:
                     for look in looks:
                         set_look(look)

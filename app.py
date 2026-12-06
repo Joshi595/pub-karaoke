@@ -19,7 +19,6 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from pathlib import Path
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
@@ -94,7 +93,7 @@ class Party:
         self.event_open = True
 
     def day(self):
-        return tonight(datetime.fromtimestamp(self.now(), ZoneInfo("Europe/Berlin"))).isoformat()
+        return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
 
     def new_event(self, opened=True):
         self.queue, self.turns, self.now_playing = [], {}, None
@@ -270,7 +269,7 @@ class Party:
         turns = p.turns if isinstance(p.turns, dict) else {}
         p.turns = {k: v for k, v in turns.items() if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v >= 0}
         if "event_date" not in state:
-            p.event_date = tonight(datetime.fromtimestamp(state.get("saved_at", now()), ZoneInfo("Europe/Berlin"))).isoformat()
+            p.event_date = tonight(datetime.fromtimestamp(state.get("saved_at", now()))).isoformat()
         p.rollover()
         return p
 

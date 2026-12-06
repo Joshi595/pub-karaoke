@@ -222,7 +222,7 @@ While the app runs, it makes songs by itself. For days it isn't running, schedul
 
 After an update, open pages (the TV, phones, the staff page) load the new version by themselves; the TV waits until no song is playing.
 4. Print table cards and a staff sheet from `http://localhost:5000/print`.
-5. Staff can close requests or start a fresh night on the staff page. Sessions roll over at 6 am Europe/Berlin,
+5. Staff can close requests or start a fresh night on the staff page. Sessions roll over at 6 am by the PC's clock,
    after any playing song finishes. A restart during the same night keeps the queue. The dedicated kiosk reopens
    its browser if closed; stop its task/supervisor when intentionally shutting down.
 

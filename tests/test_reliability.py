@@ -6,7 +6,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 from werkzeug.test import Client
@@ -135,11 +134,11 @@ def test_event_close_reopen_and_reset(venue):
     assert web.config["party"].turns == {} and web.config["party"].queue == []
 
 
-def test_berlin_rollover_defers_until_song_ends(venue):
-    web, local, _ = venue
+def test_the_night_changes_over_at_6_am_by_the_pcs_clock_once_the_song_ends(venue):
+    web, local, _ = venue  # the PC's own clock and time zone: a venue anywhere, no time zone list to install
     party = web.config["party"]
-    tz = ZoneInfo("Europe/Berlin")
-    before = datetime(2026, 11, 5, 5, 59, tzinfo=tz).timestamp()
+    before = datetime(2026, 11, 5, 5, 59).timestamp()
+    assert not any(line.startswith("tzdata") for line in Path("requirements.txt").read_text(encoding="utf-8").splitlines())
     party.now = lambda: before; party.new_event()
     local.post("/api/queue", json={"name": "A", "song_id": "test-ready"})
     entry = local.post("/api/next", json={}).json["entry"]

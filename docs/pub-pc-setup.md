@@ -21,8 +21,7 @@ See [Cloudflare's limitations](https://developers.cloudflare.com/tunnel/get-star
 4. Copy the application, `library/`, `settings.json`, `history.json`, `catalog-status.json`, `starter-songs.txt`,
    `wishes.txt`, `needs-attention.txt`, `logo-*` and `backups/` to the new machine. Copy `guests.json` and `state.json`
    together if keeping current ticket credentials. Do not copy virtual environments; run setup again.
-5. Run `setup.bat` (Windows) or `./setup.sh` (Linux). Install the song maker when asked. The app now needs the
-   additional `tzdata` dependency on Windows; rerunning setup installs it. Startup replaces a default staff PIN
+5. Run `setup.bat` (Windows) or `./setup.sh` (Linux). Install the song maker when asked. Startup replaces a default staff PIN
    automatically after backing up the previous settings. Read the PIN locally in `settings.json`.
 6. Start with `start-karaoke.bat` or `./start.sh`. Wait for the local TV and internet QR code. The TV/browser and
    server each have a supervisor. Repeated Windows launches reuse healthy processes and the dedicated TV profile.
@@ -126,7 +125,7 @@ give its `.pub` file to `setup.bat`'s autostart question (or to `-TvLaptopKey`),
 
 - Staff can close/reopen requests without interrupting the current queue. **Start a fresh night** clears queued
   singers and fairness counts, and requires a second tap. It is disabled while someone is singing.
-- At **6 am Europe/Berlin**, session state rolls over automatically on the next API request. If a song is playing,
+- At **6 am by the PC's clock**, session state rolls over automatically on the next API request. If a song is playing,
   rollover waits until it finishes. Venue settings, the library and popularity history remain.
 - **System status** shows whether the TV is connected, the internet/local addresses, free disk space, song-maker availability, last worker
   failure and last successful backup. The server restarts after a crash or repeated failed health checks.

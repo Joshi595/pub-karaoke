@@ -10,10 +10,15 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 
 // A live region is read out on every write, the same words or not: write only a change.
 const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+// A done-message goes by itself; a problem stays until it is closed, Esc, or the next change that goes through.
 function toast(msg, ok) {
-  const b = $("toast"); b.textContent = msg; b.classList.toggle("ok", !!ok); b.classList.add("show");
-  clearTimeout(toast.h); toast.h = setTimeout(() => b.classList.remove("show"), ok ? 2500 : 6000);
+  const b = $("toast"), close = el("button", null, "×");
+  close.type = "button"; close.setAttribute("aria-label", t().close); close.onclick = hideToast;
+  b.replaceChildren(el("span", null, msg), ...(ok ? [] : [close])); b.classList.toggle("ok", !!ok); b.classList.add("show");
+  clearTimeout(toast.h); if (ok) toast.h = setTimeout(hideToast, 2500);
 }
+function hideToast() { $("toast").classList.remove("show"); }
+addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) hideToast(); });
 // The button just pressed: it shows a spinner while its change is on the way.
 let pressed = null;
 document.addEventListener("click", e => { pressed = e.target.closest?.("button"); setTimeout(() => { pressed = null; }); }, true);
@@ -30,6 +35,7 @@ async function admin(path, body, method = "POST", say = null) {
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw data.error === "locked" ? data : data.error || "error";
     poll();
+    if (!$("toast").classList.contains("ok")) hideToast();  // went through: an older problem no longer stands
     if (data.saved === false) { toast(t().notSaved); return false; }  // done for tonight, but not written to the PC's disk
     return data;
   } catch (code) {
@@ -144,7 +150,7 @@ function render() {
   const np = state.now_playing;
   setText($("eventStatus"), state.event?.open === false ? t().requestClosed : t().requestOpen);
   $("eventToggle").textContent = state.event?.open === false ? t().openRequests : t().closeRequests;
-  $("newEvent").disabled = !!np;
+  $("newEvent").hidden = !!np;  // not while someone sings: gone, not greyed out with no reason
   setText($("showCode"), state.show_code > 0 ? t().showCodeOn(state.show_code) : t().showCode);  // the TV shows it big for 30 s
   const tvOff = (state.alerts || []).some(a => a.kind === "tv_off");  // no TV plays it: nothing on stage is heard
   const idleSong = state.idle?.song, line = (...parts) => parts.filter(Boolean).join(", ");
@@ -314,7 +320,7 @@ function openMenu(e, i, opener) {
   const last = state.queue.length - 1, close = () => $("rowMenu").hidePopover();
   const item = (text, act, off, cls = "") => { const b = el("button", `btn ${cls}`, text); b.type = "button"; b.disabled = !!off; b.onclick = act; return b; };
   const items = [
-    item(t().playNext, () => { close(); move(e, 0); }, e.pinned),
+    item(t().playNext, () => { close(); move(e, 0); }, e.pinned || i === 0),  // the first is next already
     item(t().moveUp, () => { close(); move(e, i - 1); }, i === 0),
     item(t().moveDown, () => { close(); move(e, i + 1); }, i === last),
     el("hr"),
@@ -349,10 +355,11 @@ $("rowMenu").addEventListener("toggle", ev => {
   if (inside) (document.querySelector(`#queue .more[data-id="${CSS.escape(id)}"]`) || opener).focus();  // back to the row it was opened from
 });
 function renameIn(e) {
-  const form = el("form", "renamer"), input = el("input"), save = el("button", "btn main", t().save);
+  const form = el("form", "renamer"), input = el("input"), save = el("button", "btn main", t().save), cancel = el("button", "btn quiet", t().cancel);
+  cancel.type = "button"; cancel.onclick = () => $("rowMenu").hidePopover();
   input.value = e.name; input.maxLength = 24; input.setAttribute("aria-label", t().newName); input.autocomplete = "off";
   form.onsubmit = async ev => { ev.preventDefault(); if (await admin("rename", { id: e.id, name: input.value })) $("rowMenu").hidePopover(); };
-  form.append(input, save);
+  form.append(input, save, cancel);
   $("rowMenuItems").replaceChildren(form); input.select();
 }
 async function move(e, to) {
@@ -434,10 +441,13 @@ function showKeys() {
   $("keysDialog").showModal();
 }
 $("keysOpen").onclick = showKeys;
+$("keysOn").checked = local("keys") !== "off";
+$("keysOn").onchange = e => local("keys", e.target.checked ? "on" : "off");
 $("keysClose").onclick = () => $("keysDialog").close();
 document.addEventListener("keydown", e => {
   const on = document.activeElement, typing = on?.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea, [contenteditable]");
   const altGr = e.getModifierState?.("AltGraph");  // [ and ] on German, Spanish and French keyboards
+  if (local("keys") === "off") return;  // single keys switched off on this computer (they would act on a stray press)
   if ((e.ctrlKey || e.altKey) && !altGr || e.metaKey || typing || !staff || $("panel").hidden || document.querySelector("dialog[open]") || menuOpen()) return;
   const what = KEYS.find(([k]) => k === e.key.toLowerCase())?.[2];
   // Space on a button reached by keyboard presses that button; after a mouse click it pauses, as the list says
@@ -749,6 +759,7 @@ function ask(opener, text, yes, route) {
   if (!np) return;
   asking = { id: np.id, opener, route };
   $("askText").textContent = text(np.name, np.deferred); $("askYes").textContent = yes;  // deferred: this is their second time
+  $("askYes").classList.toggle("main", route !== "skip");  // a skip is never the loud button: "come back later" is kinder
   $("ask").hidden = false; $("askYes").focus({ preventScroll: true }); $("ask").scrollIntoView({ block: "nearest" });
 }
 function unask(back) {

@@ -41,8 +41,11 @@ function contrast(a, b) {
 const timeout = ms => AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
 // Two taps for anything that can't be undone: the first arms the button and says what the second one does.
 function confirmTap(button, sureText, action) {
-  if (button.dataset.armed) { delete button.dataset.armed; button.classList.remove("armed"); return action(); }
-  button.dataset.armed = "1"; button.classList.add("armed"); const label = button.textContent; button.textContent = sureText;
+  if (button.dataset.armed) {
+    if (Date.now() - button.dataset.armed < 600) return;  // the second click of a double-click is not a second thought
+    delete button.dataset.armed; button.classList.remove("armed"); return action();
+  }
+  button.dataset.armed = Date.now(); button.classList.add("armed"); const label = button.textContent; button.textContent = sureText;
   setTimeout(() => { if (button.dataset.armed) { delete button.dataset.armed; button.classList.remove("armed"); button.textContent = label; } }, 3000);
 }
 // The guest Wi-Fi as a QR code that phones join by scanning (TV and table cards). An open network has no password type.

@@ -222,7 +222,7 @@ def test_staff_run_the_stage_with_a_phase_time_left_and_questions_in_line(browse
         staff.get_by_role("button", name="As made").click()
         wait_js(staff, "state.nudge === 0")
         staff.get_by_role("button", name="Skip").click()
-        assert staff.locator("#askText").inner_text() == "Skip Anna?"    # a question in line, not a second tap
+        assert staff.locator("#askText").inner_text().startswith("Skip Anna?")    # a question in line, not a second tap
         staff.get_by_role("button", name="Cancel").click()
         assert staff.locator("#ask").is_hidden() and web.config["party"].now_playing["name"] == "Anna"
         staff.get_by_role("button", name="Come back later").click()
@@ -353,7 +353,7 @@ def test_staff_run_the_night_from_the_keyboard(browser, stage):
         key(" "); wait_js(staff, "state.paused === true")                  # Space: pause
         key("]"); key("["); key("["); wait_js(staff, "state.nudge === 0.1")  # lyrics later, earlier, earlier
         key("s")
-        assert staff.locator("#askText").inner_text() == "Skip Anna?"       # S asks first, like the button
+        assert staff.locator("#askText").inner_text().startswith("Skip Anna?")       # S asks first, like the button
         key("Escape"); staff.locator("#ask").wait_for(state="hidden")
         key("n"); staff.locator("#addDialog").wait_for()
         assert staff.evaluate("document.activeElement.id") == "addName"
@@ -433,7 +433,7 @@ def test_staff_run_the_line_from_a_menu_on_each_row_and_undo(browser, stage):
         staff.get_by_label("New name").fill("Benny"); staff.keyboard.press("Enter")
         wait_js(staff, "state.queue[1].name === 'Benny'")
         menu("Cara Two"); block = staff.get_by_role("button", name="Block this phone tonight").element_handle()
-        block.click(); block.click()                                     # nothing to undo here: a second tap
+        block.click(); staff.wait_for_timeout(700); block.click()         # nothing to undo here: a second tap
         staff.get_by_text("That phone can't pick songs tonight.").wait_for()
         assert web.config["party"].blocked and not errors
     finally: staff.close()
@@ -475,7 +475,7 @@ def test_good_night_shows_on_the_tv_and_a_key_there_keeps_the_pc_on(browser, sta
         wait_js(staff, "document.querySelectorAll('#nightHours button:not([hidden])').length === 1")
         button = staff.locator("#nightHours button:not([hidden])").element_handle()
         assert button.inner_text() == "Switch this PC off"  # no song maker here: nothing to make first
-        button.click(); button.click()  # the second tap starts it
+        button.click(); staff.wait_for_timeout(700); button.click()  # the second tap starts it (not a double-click)
         wait_js(tv, "!document.getElementById('night').hidden && !document.getElementById('nightOff').hidden")
         assert "switches off in" in tv.locator("#nightOff").inner_text() and switched == ["off"]
         wait_js(staff, "/switches off in/.test(document.getElementById('nightStatus').textContent)")
@@ -1692,3 +1692,44 @@ def test_the_tv_says_what_happens_around_the_song(browser, stage):
         assert "Give it up for Anna!" in song.locator("#outro").inner_text()
         assert song.evaluate("document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#outro') !== null")  # not under the scrim
     finally: song.close()
+
+
+def test_the_desk_takes_a_double_click_as_one_press_and_keeps_its_errors(browser, stage):
+    web, _, public = stage
+    party = web.config["party"]
+    for name, device in (("Anna", "d1"), ("Ben", "d2")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    shown = "document.getElementById('toast').classList.contains('show')"
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null && state.queue.length === 2")
+        fresh = staff.locator("#newEvent")
+        assert fresh.inner_text() == "Clear the line: new night"                   # what it does, before it is armed
+        fresh.dblclick(); staff.wait_for_timeout(800)
+        assert len(party.queue) == 2 and fresh.get_attribute("data-armed")         # a double-click is one press, not two
+        staff.route("**/api/admin/showcode", lambda r: r.fulfill(status=400, content_type="application/json", body='{"error": "odd"}'))
+        staff.locator("#showCode").click(); wait_js(staff, shown)
+        staff.wait_for_timeout(6500); assert staff.evaluate(shown)                 # an error stays until it is closed
+        staff.locator("#toast button").click(); assert not staff.evaluate(shown)
+        staff.get_by_role("button", name="Actions for Anna").click()
+        assert staff.get_by_role("button", name="Play next").is_disabled()         # she is next already
+        staff.get_by_role("button", name="Rename").click()
+        staff.locator("#rowMenuItems").get_by_role("button", name="Cancel").click()  # out of renaming without Esc
+        wait_js(staff, "!document.getElementById('rowMenu').matches(':popover-open')")
+        with web.config["lock"]: party.next(); party.save()
+        wait_js(staff, "state.now_playing?.name === 'Anna'")
+        assert fresh.is_hidden()                                                   # not while someone sings: gone, not greyed
+        staff.locator("#skip").click()
+        assert "They lose this turn" in staff.locator("#askText").inner_text()     # what a skip costs, and the kinder way
+        assert "main" not in staff.locator("#askYes").get_attribute("class")
+        staff.locator("#askNo").click()
+        staff.locator("#keysHint").click(); staff.locator("#keysOn").uncheck(); staff.locator("#keysClose").click()
+        staff.locator("body").click(position={"x": 5, "y": 5}); staff.keyboard.press("n")
+        assert staff.locator("#addDialog").evaluate("d => !d.open")                # single keys switched off on this computer
+        staff.route("**/api/state", lambda r: r.abort())
+        wait_js(staff, "document.body.classList.contains('offline')")
+        assert staff.locator("#alerts").is_hidden()                                # what the PC said before no longer stands
+        assert not errors
+    finally: staff.close()

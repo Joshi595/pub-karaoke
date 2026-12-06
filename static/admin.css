@@ -262,6 +262,10 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 700; font
   box-shadow: var(--shadow-overlay); visibility: hidden; opacity: 0; transition: opacity var(--medium) var(--ease), visibility 0s var(--medium); }
 .toast.show { visibility: visible; opacity: 1; transition: opacity var(--medium) var(--ease); }
 .toast.ok { background: var(--paper); }
+.toast:has(button) { display: flex; align-items: center; gap: var(--space-sm); padding-block: var(--space-xs); }
+.toast span { flex: 1; }
+.toast button { flex: none; min-width: var(--control-min); min-height: var(--control-min); border: 0; border-radius: var(--radius-pill); background: none; color: inherit; font: inherit; font-size: var(--text-title); cursor: pointer; }
+.offline #alerts { display: none; }  /* what the PC said before it stopped answering no longer stands */
 #connection { position: sticky; top: var(--bar-height, 69px); z-index: 4; margin: var(--space-md) var(--space-lg) 0; padding: var(--space-sm) var(--space-md);
   background: var(--paper-bad); color: var(--on-paper); border-radius: var(--radius-control); font-weight: 700; }
 /* offline: every action waits until the PC answers again */

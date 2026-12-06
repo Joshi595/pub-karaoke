@@ -28,7 +28,7 @@ rebinding).
     to another phone it opens nothing), one issued over the internet link only over the internet link.
   - Five wrong PINs lock that device out for a minute. An IPv6 phone's whole /64 network counts as one device.
   - 30 wrong PINs over the internet link within 10 minutes close PIN entry over the internet link; 60 from the
-    venue's Wi-Fi close it for every phone, on the Wi-Fi or the internet link. Either lasts up to 10 minutes. Staff
+    venue's Wi-Fi close it on the Wi-Fi. Each closes only its own way in, for up to 10 minutes. Staff
     phones unlocked tonight and the laptop itself still get in.
   - A lockout answers `429` with `retry_after` (seconds) and `scope` (`phone`, `internet` or `wifi`), so the staff
     page can say how long it lasts and who it covers.
@@ -66,7 +66,7 @@ rebinding).
 
 - On the venue's Wi-Fi the pages use plain `http://`, so someone listening on an open Wi-Fi can read the staff PIN when staff type it. Use a Wi-Fi with a password, or the internet link (`https://`), for the staff page.
 - Over the internet link, every guest on the venue's Wi-Fi shares one public address. Five wrong PINs from one prankster lock that address out for a minute for anyone who isn't unlocked yet; staff phones unlocked earlier that night are not affected.
-- A prankster with many addresses can close PIN entry for up to 10 minutes at a time: over the internet link after 30 wrong PINs, for every phone after 60 from the Wi-Fi. Staff phones unlocked earlier that night and the laptop itself still get in.
+- A prankster with many addresses can close PIN entry for up to 10 minutes at a time: over the internet link after 30 wrong PINs, on the Wi-Fi after 60 from there. Staff phones unlocked earlier that night and the laptop itself still get in.
 - A staff token issued on the Wi-Fi stops working when the phone's address changes; that phone enters the PIN again.
 - Guest/staff phones now use 5001. Local 5000 is loopback-only. Keep LAN 5001 limited to private networks.
 - The free internet tunnel has no availability guarantee and changes hostname on recreation. Prepared audio stays

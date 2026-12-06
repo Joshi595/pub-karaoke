@@ -693,6 +693,8 @@ def test_many_wrong_pins_on_the_wifi_close_pin_entry_for_phones_but_not_the_pc(c
     assert capsys.readouterr().out.count("Wrong staff PIN") == 60
     assert client.post("/api/admin/check", headers={"X-Pin": "9999"}, environ_base={"REMOTE_ADDR": "10.0.0.7"}).status_code == 429
     assert client.post("/api/admin/check", headers={"X-Pin": "9999"}).status_code == 200  # the PC itself
+    phone = internet("203.0.113.5")  # the owner at home: the Wi-Fi's lockout closes only the Wi-Fi
+    assert client.post("/api/admin/check", environ_base=phone["environ_base"], headers={**phone["headers"], "X-Pin": "9999"}).status_code == 200
 
 
 def test_a_staff_token_only_works_the_way_it_was_issued(client):

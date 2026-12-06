@@ -29,7 +29,7 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - The backdrops follow the music at any volume.
 
 **Security**
-- Wrong PINs: 60 from the Wi-Fi in 10 minutes close PIN entry for phones; IPv6 addresses count by network. A staff token works only the way it was issued.
+- Wrong PINs: 60 from the Wi-Fi in 10 minutes close PIN entry on the Wi-Fi, 30 over the internet link close it there; IPv6 addresses count by network. A staff token works only the way it was issued.
 - The PC-only listener answers only to localhost or an address. Smaller request size limit; YouTube is allowed on the TV page only; every staff action is logged. The TV link's key is readable by its owner only.
 
 ## 1.2.0 (2026-11-27)

@@ -1356,7 +1356,7 @@ def create_app(root):
                     return locked(until - now, "phone")
                 if via_internet() and len(internet_fails) >= 30:
                     return locked(internet_fails[-30] + 600 - now, "internet")
-                if not pc and len(wifi_fails) >= 60:
+                if not pc and not via_internet() and len(wifi_fails) >= 60:
                     return locked(wifi_fails[-60] + 600 - now, "wifi")
                 pin = str(settings["pin"]).strip()
                 # an empty PIN would let in anyone who sends none; 1234 won't do on the internet

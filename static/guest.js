@@ -22,7 +22,7 @@ async function ensureGuest() {
   })().finally(() => { guestPending = null; });
   return guestPending;
 }
-let state = null, pendingSong = null;
+let state = null, pendingSong = null, adding = null;  // adding: the song on its way to the PC; its row says so
 // What the list shows: a shelf, an artist's songs, or search results for what's typed.
 let view = { kind: "shelf", shelf: "ready", page: 0 }, rows = [], artists = [], hasMore = false, seq = 0, loaded = false;
 
@@ -101,7 +101,9 @@ function songRow(s, q) {
   by.append(...marked(s.artist, q), s.year ? `, ${s.year}` : "");
   info.append(title, by);
   if (s.lyric) info.append(el("span", "lyr", `♪ “${s.lyric}”`));
-  const badges = el("span", "badges"), status = mine ? "mine" : s.status;
+  const busy = !!adding && !adding.wish && adding.id === s.id;
+  if (busy) b.disabled = true;
+  const badges = el("span", "badges"), status = busy ? "adding" : mine ? "mine" : s.status;
   badges.append(el("span", `badge ${status}`, status === "make" ? t().badgeMake(state?.making_minutes || 6) : t().badge[status]));
   if (s.duo) badges.append(el("span", "badge duet", t().badge.duet));
   b.append(info, badges);
@@ -269,51 +271,64 @@ function ticket(e, count, when, on) {
   return card;
 }
 
-// ---------------------------------------------------------------- adding a song
+// ---------------------------------------------------------------- adding a song: the pick sheet
 
+// Tapping a song opens a sheet: the song, about how long until your turn, and "Add my song" (a first pick asks the name
+// there too). The button says "Adding…" until the PC answers, which can take 20 s for a song still to be made; a second
+// tap adds nothing. A problem stays in the sheet until it's closed.
+const asVideo = song => song.status === "video" || !!song.video;
 function pick(song) {
-  if (add.busy) return;
-  if (song.status === "video" && !song.video) { pendingSong = song; return $("videoDialog").showModal(); }
+  if (adding) return;
   pendingSong = song;
-  if (name) return add();
-  $("nameInput").value = "";
-  $("nameDialog").showModal();
+  const make = !song.wish && !asVideo(song) && song.status !== "ready", wait = Math.max(state?.new_wait ?? 0, make || song.wish ? state?.making_minutes || 6 : 0);
+  $("sheetTitle").textContent = song.wish || song.title;
+  $("sheetBy").textContent = song.wish ? "" : song.artist; $("sheetBy").hidden = !!song.wish;
+  $("sheetWait").textContent = song.wish ? t().sheetWish(wait) : t().sheetWait(wait, make);
+  $("sheetVideo").hidden = !asVideo(song);
+  $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
+  $("sheetErr").hidden = true;
+  $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false;
+  if (!$("sheet").open) $("sheet").showModal();
+  (name ? $("sheetAdd") : $("sheetName")).focus();
 }
-async function add() {
-  const song = pendingSong; pendingSong = null;
-  if (!song || add.busy) return;
-  add.busy = true;
+function sheetError(text) { $("sheetErr").textContent = text; $("sheetErr").hidden = false; }
+$("sheetForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const song = pendingSong, who = name || $("sheetName").value.trim().slice(0, 24);
+  if (!song || adding) return;
+  if (!who) { sheetError(errorText("bad_name")); return $("sheetName").focus(); }
+  adding = song; $("sheetAdd").disabled = true; $("sheetAdd").textContent = t().adding; $("sheetErr").hidden = true;
+  if (song.wish || song.status !== "ready") $("sheetWait").textContent = t().finding;
+  renderList();
   try {
-    if (song.wish) {
-      toast(t().finding);
-      await api("POST", "/api/wish", { text: song.wish, name, device });
-      toast(t().wished);
-      $("wishInput").value = "";
-    } else {
-      if (song.status !== "ready") toast(t().finding);
-      await api("POST", "/api/queue", { name, device, catalog_id: song.id, video: !!song.video });
-      toast(song.status === "ready" ? t().added : song.video ? t().added : t().wished);
-    }
+    if (song.wish) await api("POST", "/api/wish", { text: song.wish, name: who, device });
+    else await api("POST", "/api/queue", { name: who, device, catalog_id: song.id, video: asVideo(song) });
+    if (!name) { name = who; store.set("name", name); }  // kept once the PC took it: a refused name is never saved
+    pendingSong = null; adding = null; $("sheet").close();
+    toast(song.wish || (song.status !== "ready" && !asVideo(song)) ? t().wished : t().added);
+    if (song.wish) $("wishInput").value = "";
     $("q").value = "";
-    poll();
+    renderState(); poll();
     if (view.kind === "search") openShelf("ready");
     window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   } catch (code) {
-    if (code === "no_lyrics") { pendingSong = song; $("videoDialog").showModal(); return; }
-    toast(errorText(code), true);
-  } finally { add.busy = false; }
-}
+    adding = null;
+    if (code === "no_lyrics") return pick({ ...song, video: true });  // no timed lyrics: the karaoke video instead
+    pick(song); sheetError(errorText(code));
+    if (code === "bad_name") { $("sheetNameRow").hidden = false; $("sheetName").focus(); }
+  } finally { adding = null; renderList(); }
+});
+$("sheetCancel").onclick = () => { if (!adding) { pendingSong = null; $("sheet").close(); } };
+$("sheet").addEventListener("cancel", e => { if (adding) e.preventDefault(); else pendingSong = null; });  // Esc waits for the answer
 
 $("nameForm").addEventListener("submit", ev => {
   const v = $("nameInput").value.trim();
   if (!v) { ev.preventDefault(); toast(errorText("bad_name"), true); return; }
   name = v.slice(0, 24); store.set("name", name);
-  renderState(); add();
+  renderState();
 });
-$("nameCancel").onclick = () => { pendingSong = null; $("nameDialog").close(); };
-$("rename").onclick = () => { pendingSong = null; $("nameInput").value = name; $("nameDialog").showModal(); };
-$("videoCancel").onclick = () => { pendingSong = null; $("videoDialog").close(); };
-$("videoAdd").onclick = () => { const s = pendingSong; $("videoDialog").close(); if (s) pick({ ...s, video: true }); };
+$("nameCancel").onclick = () => $("nameDialog").close();
+$("rename").onclick = () => { $("nameInput").value = name; $("nameDialog").showModal(); };
 function chooseLang(l) { lang = l; store.set("lang", lang); applyLang(); }
 $("wishForm").addEventListener("submit", async ev => {
   ev.preventDefault();
@@ -329,7 +344,7 @@ async function poll() {
     state = await api("GET", `/api/state?device=${encodeURIComponent(device)}`, null, 8000);
     renderState();
     $("connection").hidden = true;
-    reloadIfUpdated(state.version, !document.querySelector("dialog[open]") && !document.activeElement?.matches("input, textarea"));
+    reloadIfUpdated(state.version, !adding && !document.querySelector("dialog[open]") && !document.activeElement?.matches("input, textarea"));
     const mine = state.queue.filter(e => e.mine).map(e => e.song.title).join() + (state.event?.open !== false);
     if (mine !== poll.mine) { poll.mine = mine; renderList(); }  // redraw the list only when its badges change, so taps aren't lost
   } catch { $("connection").hidden = false; }

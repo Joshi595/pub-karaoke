@@ -122,6 +122,14 @@ dialog h2 { font: 400 var(--text-title) var(--display-font); margin: 0 0 var(--s
 dialog p { margin: 0 0 var(--space-md); color: var(--muted); }
 dialog input { width: 100%; min-height: var(--control); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); border: 2px solid var(--muted); background: var(--bg); font-size: var(--text-body-large); }
 dialog .actions { display: flex; gap: var(--space-sm); justify-content: flex-end; margin-top: var(--space-md); }
+/* the pick sheet: the song, about how long until your turn, and one button that says "Adding…" until the answer */
+#sheet .by { margin: 0 0 var(--space-sm); }
+#sheet .wait { color: var(--fg); font-weight: 700; }
+#sheet .field { margin: 0 0 var(--space-md); }
+#sheet label { display: block; margin-bottom: var(--space-xxs); }
+#sheet .err { background: var(--paper-bad); color: var(--on-paper); border-radius: var(--radius-control); padding: var(--space-sm); }
+#sheetAdd:disabled { opacity: .75; cursor: progress; }
+.badge.adding { border-color: var(--accent); color: var(--accent-text); }
 
 .toast {
   position: fixed; left: var(--space-md); right: var(--space-md); bottom: calc(var(--space-md) + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto;

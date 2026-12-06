@@ -1294,6 +1294,7 @@ def test_everyone_sees_about_how_long_until_their_turn(client):
     st = client.get("/api/state").json
     per = 210 + st["upnext_seconds"] + st["interlude_seconds"]  # a song of unknown length counts 3.5 minutes
     assert [e["wait"] for e in st["queue"]] == [0, math.ceil(per / 60), math.ceil(2 * per / 60)]
+    assert st["new_wait"] == math.ceil(3 * per / 60)            # a song picked now, at the back: what the pick sheet says
     client.post("/api/next", json={})                            # Anna is on: Ben waits for her song
     assert [e["wait"] for e in client.get("/api/state").json["queue"]] == [math.ceil(per / 60), math.ceil(2 * per / 60)]
 

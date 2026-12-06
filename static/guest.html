@@ -75,13 +75,22 @@
   </form>
 </dialog>
 
-<dialog id="videoDialog" aria-labelledby="videoTitle">
-  <h2 id="videoTitle" data-t="videoTitle"></h2>
-  <p data-t="videoText"></p>
-  <div class="actions">
-    <button type="button" class="ghost" id="videoCancel" data-t="cancel"></button>
-    <button type="button" class="sing" id="videoAdd" data-t="videoAdd"></button>
-  </div>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <form id="sheetForm" novalidate>
+    <h2 id="sheetTitle" translate="no"></h2>
+    <p class="by" id="sheetBy" translate="no"></p>
+    <p class="wait" id="sheetWait"></p>
+    <p class="note" id="sheetVideo" data-t="videoText" hidden></p>
+    <div class="field" id="sheetNameRow" hidden>
+      <label for="sheetName" data-t="nameTitle"></label>
+      <input id="sheetName" maxlength="24" autocomplete="nickname">
+    </div>
+    <p class="err" id="sheetErr" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="ghost" id="sheetCancel" data-t="cancel"></button>
+      <button class="sing" id="sheetAdd"></button>
+    </div>
+  </form>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

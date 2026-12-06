@@ -1083,9 +1083,36 @@ def test_a_guest_can_sing_the_song_that_is_playing_between_singers(browser, stag
         p.locator("#singThis").wait_for(state="visible")
         assert "Track" in p.locator("#playing").inner_text()
         p.locator("#singThis").click()
-        p.locator("#nameInput").fill("Mia"); p.locator("#nameForm button.sing").click()
+        p.locator("#sheetName").fill("Mia"); p.locator("#sheetAdd").click()
         wait_js(p, "state?.queue.some(e => e.mine && e.song.title === 'Track')")
         assert [(e["name"], e["song_id"]) for e in web.config["party"].queue] == [("Mia", "test-track")]
+        assert not errors
+    finally: ctx.close()
+
+
+def test_a_pick_opens_a_sheet_that_says_adding_until_the_answer_and_never_adds_twice(browser, stage):
+    web, _, public = stage
+    web.test_client().post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "test-track"})  # someone ahead
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    held = []
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.route("**/api/queue", lambda r: held.append(r) if r.request.method == "POST" else r.continue_())  # a slow answer
+        p.goto(public + "/?lang=en")
+        wait_js(p, "state && rows.length")
+        p.locator("#songs .row").first.click()
+        sheet = p.locator("#sheet")
+        assert sheet.evaluate("d => d.open") and p.locator("#sheetTitle").inner_text() == "Track"
+        assert "min" in p.locator("#sheetWait").inner_text()            # how long until it's their turn, about
+        p.locator("#sheetName").fill("Mia")                              # a first pick asks the name in the same sheet
+        p.locator("#sheetAdd").dblclick()                                # an impatient double tap
+        p.wait_for_timeout(300)
+        assert p.locator("#sheetAdd").inner_text() == "Adding…" and p.locator("#sheetAdd").is_disabled()
+        assert "Adding" in p.locator("#songs .row").first.inner_text()
+        assert len(held) == 1
+        held[0].continue_()
+        wait_js(p, "state.queue.some(e => e.mine) && !document.getElementById('sheet').open")
+        assert [e["name"] for e in web.config["party"].queue] == ["Ben", "Mia"] and len(held) == 1
         assert not errors
     finally: ctx.close()
 

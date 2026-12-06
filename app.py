@@ -1757,7 +1757,7 @@ def create_app(root):
                     v["make_min"] = waits.get(e.get("wish"), math.ceil(make_estimate() / 60))
                 v["wait"] = max(math.ceil(ahead / 60), v.get("make_min", 0))  # minutes until their turn, about
                 ahead += song_seconds(e) + gap
-            extra = {}
+            extra = {"new_wait": math.ceil(ahead / 60)}  # a song picked now, at the back: what the pick sheet says
             if staff_token_ok():  # staff see how many songs each phone has waiting; guests never learn who shares one
                 for v in queue:
                     e = party._find(v["id"])

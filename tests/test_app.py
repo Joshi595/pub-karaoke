@@ -307,6 +307,28 @@ def test_guests_pick_from_the_whole_list(pub, client):
     assert [s["title"] for s in client.get("/api/browse?shelf=here").json["songs"]] == ["Zombie", "B", "No Lyrics"]
 
 
+def test_staff_add_a_singer_without_a_phone(pub, client):
+    add = lambda **kw: client.post("/api/admin/add", json=kw, headers=PIN)
+    assert client.post("/api/admin/add", json={"name": "Anna", "song_id": "a-b"}).status_code == 403  # staff only
+    for _ in range(2):  # Anna's phone has picked her two songs
+        client.post("/api/queue", json={"name": "Anna", "device": "d1", "catalog_id": "k2" if _ else "k1"})
+    assert add(name="Anna", catalog_id="k3", video=True).json["status"] == "video"  # staff go past a phone's limit
+    assert add(name="Anna", song_id="a-b").json["error"] == "duplicate"           # but not the same song twice
+    assert add(name="Ben", catalog_id="k3").json["error"] == "no_lyrics"          # the same checks as a guest's pick
+    assert add(name="Ben", wish="Queen - Somebody to Love").json["song"]["title"] == "Queen - Somebody to Love"
+    assert add(name="Cara", song_id="nope").json["error"] == "unknown_song"
+    client.post("/api/admin/event", json={"action": "close"}, headers=PIN)
+    assert add(name="Cara", song_id="a-b").status_code == 200  # requests closed for phones, not for staff
+    token = client.post("/api/admin/check", headers=PIN).json["token"]
+    queue = client.get("/api/state", headers={"X-Staff": token}).json["queue"]
+    assert sorted((e["name"], e["phone_songs"]) for e in queue) == [("Anna", 1), ("Anna", 2), ("Anna", 2), ("Ben", 1), ("Cara", 1)]
+    assert sum(e["mine"] for e in client.get("/api/state?device=d1").json["queue"]) == 2  # each added singer is their own "phone"
+    import app
+    lock, held = client.application.config["lock"], []
+    app.karaoke_videos = lambda text: held.append(lock._is_owned()) or ["v2"]  # the pub fixture puts it back
+    assert add(name="Dan", wish="Nobody - New Song").status_code == 200 and held == [False]  # the TV isn't held up
+
+
 def test_without_a_song_maker_a_pick_needs_a_video_first(pub, client, monkeypatch):
     import app
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])  # it would never play: say so now, not never

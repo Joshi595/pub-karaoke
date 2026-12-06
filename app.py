@@ -105,14 +105,14 @@ class Party:
         if self.day() != self.event_date and not self.now_playing:
             self.new_event()
 
-    def add(self, name, device, song_id, wish=None, yt=(), catalog=None, video=False, address=None):
+    def add(self, name, device, song_id, wish=None, yt=(), catalog=None, video=False, address=None, staff=False):
         """A wish is a song not in the library yet: it plays from the library once made, else from YouTube (yt ids).
         catalog: its id in the song list. video: it can't be made (no timed lyrics), so it plays from YouTube.
         address: the phone's address on the venue's Wi-Fi, so staff can take off every song a prankster's phone
-        picked, whatever guest tickets it used."""
+        picked, whatever guest tickets it used. staff: a singer staff put in, past a phone's limit."""
         if not wish and (not isinstance(song_id, str) or song_id not in self.songs):
             raise QueueError("unknown_song")
-        name = self.check(name, song_id, wish, device)
+        name = self.check(name, song_id, wish, device, staff)
         entry = {"id": uuid.uuid4().hex[:8], "name": name, "device": str(device)[:64], "song_id": song_id,
                  "at": self.now(), "pinned": False}
         if wish:
@@ -127,10 +127,11 @@ class Party:
         self.save()
         return entry
 
-    def check(self, name, song_id, wish=None, device=None):
-        """Would this pick be accepted? Raises like add(), so phones hear 'no' before any slow lookup."""
+    def check(self, name, song_id, wish=None, device=None, staff=False):
+        """Would this pick be accepted? Raises like add(), so phones hear 'no' before any slow lookup.
+        Staff may add a singer past the limits and while requests are closed, but not the same song twice."""
         name = clean_name(name)
-        if not self.event_open:
+        if not self.event_open and not staff:
             raise QueueError("event_closed")
         if len(self.queue) >= MAX_QUEUE:
             raise QueueError("full")
@@ -138,10 +139,10 @@ class Party:
         # the same song twice: same library song, or same wish (a made wish keeps both)
         if any((song_id and e["song_id"] == song_id) or (wish and e.get("wish") == wish) for e in mine):
             raise QueueError("duplicate")
-        if len(mine) >= self.songs_per_singer:
+        if len(mine) >= self.songs_per_singer and not staff:
             raise QueueError("limit")
         # friends share a phone, so a phone may wait for three people's songs, but can't fill the queue alone
-        if device and sum(e["device"] == str(device)[:64] for e in self.queue) >= 3 * self.songs_per_singer:
+        if device and not staff and sum(e["device"] == str(device)[:64] for e in self.queue) >= 3 * self.songs_per_singer:
             raise QueueError("limit")
         return name
 
@@ -1341,41 +1342,54 @@ def create_app(root):
         @wraps(fn)
         def wrapped(*a, **kw):
             pc = not via_internet() and from_laptop(request.remote_addr)  # before the lock: it may look up names
-            with lock:  # the counts below are shared by 16 server threads
-                if staff_token_ok():
-                    return staff_action(fn, *a, **kw)
-                who, now = address_block(client_ip()), time.time()  # an IPv6 phone's whole /64 is one phone
-                for address in [address for address, record in wrong_pins.items() if now - record[2] > 600]:
-                    wrong_pins.pop(address, None)
-                fails, until, _ = wrong_pins.get(who, (0, 0, now))
-                internet_fails[:] = [t for t in internet_fails if now - t < 600]
-                wifi_fails[:] = [t for t in wifi_fails if now - t < 600]
-                # many addresses guessing at once (one attacker can have thousands): that way in closes for all for a
-                # while, the internet link after 30 wrong PINs in 10 minutes, the Wi-Fi after 60. The PC itself never.
-                if now < until:
-                    return locked(until - now, "phone")
-                if via_internet() and len(internet_fails) >= 30:
-                    return locked(internet_fails[-30] + 600 - now, "internet")
-                if not pc and not via_internet() and len(wifi_fails) >= 60:
-                    return locked(wifi_fails[-60] + 600 - now, "wifi")
-                pin = str(settings["pin"]).strip()
-                # an empty PIN would let in anyone who sends none; 1234 won't do on the internet
-                if len(pin) < 4 or (public_request() and pin == DEFAULT_SETTINGS["pin"]):
-                    return jsonify(error="pin_too_easy"), 409
-                if not hmac.compare_digest(request.headers.get("X-Pin", "").encode(), str(settings["pin"]).encode()):
-                    fails += 1  # five wrong guesses lock that device out for a minute
-                    if who not in wrong_pins and len(wrong_pins) >= 4096:
-                        return locked(60, "phone")
-                    wrong_pins[who] = (0, now + 60, now) if fails >= 5 else (fails, 0, now)
-                    if via_internet():
-                        internet_fails.append(now)
-                    elif not pc:
-                        wifi_fails.append(now)
-                    print(f"Wrong staff PIN from {who}{' (internet link)' if via_internet() else ''}", flush=True)
-                    return jsonify(error="forbidden"), 403
-                wrong_pins.pop(who, None)
-                return staff_action(fn, *a, **kw)
+            with lock:  # the counts in staff_refused are shared by 16 server threads
+                refused = staff_refused(pc)
+                if refused or not getattr(fn, "outside_lock", False):
+                    return refused or staff_action(fn, *a, **kw)
+            return staff_action(fn, *a, **kw)  # it looks things up on the internet, so it takes the lock itself
         return wrapped
+
+    def outside_lock(fn):
+        """A staff route that waits on the network (a song's lyrics, karaoke videos): run after the PIN check,
+        without the lock, so the TV and the phones aren't held up. It takes the lock for what it changes."""
+        fn.outside_lock = True
+        return fn
+
+    def staff_refused(pc):
+        """None for tonight's staff token or the right PIN; else the answer: wrong PIN, or locked for a while."""
+        if staff_token_ok():
+            return None
+        who, now = address_block(client_ip()), time.time()  # an IPv6 phone's whole /64 is one phone
+        for address in [address for address, record in wrong_pins.items() if now - record[2] > 600]:
+            wrong_pins.pop(address, None)
+        fails, until, _ = wrong_pins.get(who, (0, 0, now))
+        internet_fails[:] = [t for t in internet_fails if now - t < 600]
+        wifi_fails[:] = [t for t in wifi_fails if now - t < 600]
+        # many addresses guessing at once (one attacker can have thousands): that way in closes for all for a
+        # while, the internet link after 30 wrong PINs in 10 minutes, the Wi-Fi after 60. The PC itself never.
+        if now < until:
+            return locked(until - now, "phone")
+        if via_internet() and len(internet_fails) >= 30:
+            return locked(internet_fails[-30] + 600 - now, "internet")
+        if not pc and not via_internet() and len(wifi_fails) >= 60:
+            return locked(wifi_fails[-60] + 600 - now, "wifi")
+        pin = str(settings["pin"]).strip()
+        # an empty PIN would let in anyone who sends none; 1234 won't do on the internet
+        if len(pin) < 4 or (public_request() and pin == DEFAULT_SETTINGS["pin"]):
+            return jsonify(error="pin_too_easy"), 409
+        if not hmac.compare_digest(request.headers.get("X-Pin", "").encode(), str(settings["pin"]).encode()):
+            fails += 1  # five wrong guesses lock that device out for a minute
+            if who not in wrong_pins and len(wrong_pins) >= 4096:
+                return locked(60, "phone")
+            wrong_pins[who] = (0, now + 60, now) if fails >= 5 else (fails, 0, now)
+            if via_internet():
+                internet_fails.append(now)
+            elif not pc:
+                wifi_fails.append(now)
+            print(f"Wrong staff PIN from {who}{' (internet link)' if via_internet() else ''}", flush=True)
+            return jsonify(error="forbidden"), 403
+        wrong_pins.pop(who, None)
+        return None
 
     def staff_action(fn, *a, **kw):
         if request.method != "GET":  # what staff did and from where, in the server window; looking isn't doing
@@ -1524,12 +1538,16 @@ def create_app(root):
         """A guest picks a song: from the library (song_id) or from the whole list (catalog_id).
         A song nobody has made yet is checked for timed lyrics first, then made before the guest's turn."""
         b = body()
-        name, device, cid = b.get("name"), guest_device(required=True) or b.get("device", ""), b.get("catalog_id")
+        return pick_song(b, guest_device(required=True) or b.get("device", ""), wifi_address())
+
+    def pick_song(b, device, address, staff=False):
+        """A pick from the library (song_id) or the song list (catalog_id), by a guest or by staff (staff=True)."""
+        name, cid = b.get("name"), b.get("catalog_id")
         if not cid:
             with lock:
                 if not isinstance(b.get("song_id"), str) or not allowed_song(slug=b["song_id"]):
                     raise QueueError("unknown_song")
-                return jsonify(view(party.add(name, device, b.get("song_id"), address=wifi_address()), device))
+                return jsonify(view(party.add(name, device, b.get("song_id"), address=address, staff=staff), device))
         clean_name(name)
         refresh_library()
         full = party.can_make and storage()["blocked"]  # before the lock: the first measurement walks the disk
@@ -1538,13 +1556,13 @@ def create_app(root):
             if not row or not allowed_song(cid=cid):
                 raise QueueError("unknown_song")
             if row["status"] == "ready":
-                entry = party.add(name, device, row["slug"], catalog=row["id"], address=wifi_address())
+                entry = party.add(name, device, row["slug"], catalog=row["id"], address=address, staff=staff)
                 remember_pick(row["id"])
                 return jsonify(view(entry, device))
             text = f"{row['artist']} - {row['title']}"
             if full:
                 raise QueueError("storage_full")
-            party.check(name, "", text, device)  # over the limit or already queued: say so before the slow checks
+            party.check(name, "", text, device, staff)  # over the limit or already queued: say so before the slow checks
             known = status.get(row["id"]) or ("failed" if text in gave_up() else None)
         if known is None:  # the network checks run outside the lock so other phones aren't held up
             ok = cached_lookup(("lyrics", row["id"]), lambda: has_synced_lyrics(row["artist"], row["title"]))
@@ -1560,12 +1578,12 @@ def create_app(root):
                 raise QueueError("no_lyrics")
             yt = lookup_videos(text, refuse=True)
             with lock:
-                entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], video=True, address=wifi_address())
+                entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], video=True, address=address, staff=staff)
                 remember_pick(row["id"])
                 return jsonify(view(entry, device))
         yt = [] if party.can_make else lookup_videos(text, refuse=True)  # no song maker here: it plays from YouTube
         with lock:
-            entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], address=wifi_address())
+            entry = party.add(name, device, "", wish=text, yt=yt, catalog=row["id"], address=address, staff=staff)
             remember_pick(row["id"])
             out = view(entry, device)
         hurry()  # outside the lock: the TV and the other phones don't wait for a process to end
@@ -1583,7 +1601,10 @@ def create_app(root):
     @app.post("/api/wish")
     def api_wish():
         b = body()
-        device = guest_device(required=True) or b.get("device", "")
+        return wish_song(b, guest_device(required=True) or b.get("device", ""), wifi_address())
+
+    def wish_song(b, device, address, staff=False):
+        """A song typed in ("Artist - Title"), not in the song list: made if it can be, else a karaoke video."""
         text = visible(re.sub("[–—]", "-", str(b.get("text", ""))))[:120]  # "ABBA – Waterloo" -> "ABBA - Waterloo"
         if not text or text.startswith("RETIME "):  # that's a command to the song maker, for staff only
             return jsonify(error="empty"), 400
@@ -1597,11 +1618,11 @@ def create_app(root):
                 slug = slugify(artist, title)
                 if slug in catalog.by_slug and not allowed_song(slug=slug):
                     raise QueueError("unknown_song")
-            party.check(b.get("name"), "", text, device)  # fail fast, before the slow YouTube search
+            party.check(b.get("name"), "", text, device, staff)  # fail fast, before the slow YouTube search
             hopeless = text in gave_up()  # tried tonight and couldn't be made
         yt = lookup_videos(text, refuse=hopeless or not party.can_make)
         with lock:
-            entry = party.add(b.get("name"), device, "", wish=text, yt=yt, video=hopeless, address=wifi_address())
+            entry = party.add(b.get("name"), device, "", wish=text, yt=yt, video=hopeless, address=address, staff=staff)
             out = view(entry, device)
             wishes = root / "wishes.txt"  # accepted: the nightly maker run picks it up even if tonight's attempt fails
             known = wishes.read_text(encoding="utf-8").splitlines() if wishes.exists() else []
@@ -1719,6 +1740,18 @@ def create_app(root):
                            "link": app.config["tv_link"]()},  # None: no laptop at the TV; False: its link stopped
                        backup=maintenance_status,  # guests wait for most songs when nothing is made ahead of them:
                        library={"auto": settings["auto_download"], "limit_reached": storage()["library_gb"] >= settings["library_max_gb"]})
+
+    @app.post("/api/admin/add")
+    @admin
+    @outside_lock
+    def admin_add():
+        """Staff put a singer in the queue: someone without a phone, or a song typed in. Past the limit for one
+        phone and while requests are closed; the same song checks as a guest's pick."""
+        b = body()
+        device = "staff-" + secrets.token_hex(4)  # their own "phone": removing all of a phone's songs takes only this
+        if b.get("wish"):
+            return wish_song({**b, "text": b["wish"]}, device, None, staff=True)
+        return pick_song(b, device, None, staff=True)
 
     @app.post("/api/admin/skip")
     @admin

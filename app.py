@@ -728,6 +728,14 @@ def create_app(root):
     make_times = read_json(times_file, [])
     make_times = [t for t in make_times if isinstance(t, dict) and number(0, 86400)(t.get("seconds")) is not None]         if isinstance(make_times, list) else []
 
+    def last_song():
+        """How long the last song took, by stage, for staff health. Only checked numbers reach the page."""
+        if not make_times:
+            return None
+        last, ok = make_times[-1], number(0, 86400)
+        stages = last.get("stages") if isinstance(last.get("stages"), dict) else {}
+        return {"seconds": round(last["seconds"]), "stages": {s: round(v) for s, v in stages.items() if ok(v) is not None}}
+
     def make_estimate():
         """Seconds to make one song: the median of the last ten made here, 6 minutes until three have been."""
         recent = [t["seconds"] for t in make_times[-10:]]
@@ -1578,7 +1586,7 @@ def create_app(root):
     def admin_health():
         return jsonify(ok=True, storage=storage(), worker={"available": party.can_make,
                        "running": bool(proc[0] and proc[0].poll() is None), "job": dict(making),
-                       "timeout_seconds": settings["maker_timeout_seconds"], **worker_status},
+                       "timeout_seconds": settings["maker_timeout_seconds"], **worker_status, "last_song": last_song()},
                        connection={"internet": bool(tunnel[0] or settings["public_url"]), "join_url": join_url(),
                                    "lan_url": f"http://{lan_ip()}:{settings['guest_port']}/"},
                        tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15,

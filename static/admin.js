@@ -126,7 +126,7 @@ Object.assign(T.en, { saved: "Saved.", gbFree: (used, free) => `${used} GB used,
   libraryDisk: (used, limit, free) => `Songs use ${used} of ${limit} GB. ${free} GB free on the disk.`,
   libraryAuto: (on, perHour) => on ? `New songs are made while nobody sings, about ${perHour} an hour, whenever the app is open.`
                                    : "Songs are not made ahead: switch it on under Rules.",
-  raiseTo: gb => `Raise the limit to ${gb} GB`,
+  raiseTo: gb => `Raise the limit to ${gb} GB`, lastSong: (total, parts) => `Last song ${total}: ${parts}`,
   warnAutoOff: "Songs are not made ahead while nobody sings, so guests will wait for most songs. Switch it on under Rules.",
   warnFull: "The songs have reached their disk limit, so guests will wait for most new songs. Raise it under Songs." });
 Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB belegt, ${free} GB frei`,
@@ -140,7 +140,7 @@ Object.assign(T.de, { saved: "Gespeichert.", gbFree: (used, free) => `${used} GB
   libraryDisk: (used, limit, free) => `Die Songs belegen ${String(used).replace(".", ",")} von ${limit} GB. ${String(free).replace(".", ",")} GB frei auf der Festplatte.`,
   libraryAuto: (on, perHour) => on ? `Neue Songs entstehen, solange niemand singt und die App offen ist: etwa ${perHour} pro Stunde.`
                                    : "Es werden keine Songs vorbereitet: unter Regeln einschalten.",
-  raiseTo: gb => `Grenze auf ${gb} GB erhöhen`,
+  raiseTo: gb => `Grenze auf ${gb} GB erhöhen`, lastSong: (total, parts) => `Letzter Song ${total}: ${parts}`,
   warnAutoOff: "Es werden keine Songs vorbereitet, solange niemand singt, darum warten Gäste bei den meisten Songs. Unter Regeln einschalten.",
   warnFull: "Die Songs haben ihre Speichergrenze erreicht, darum warten Gäste bei den meisten neuen Songs. Unter Songs erhöhen." });
 
@@ -377,6 +377,9 @@ async function loadHealth() {
     $("workerStatus").textContent = !h.worker.available ? t().workerUnavailable : h.worker.job.wish
       ? t().makingNow(h.worker.job.wish, t().stages[h.worker.job.stage] || h.worker.job.stage, h.worker.job.pct || 0) : t().idleMaker;
     if (h.worker.last_error) $("workerStatus").textContent += ` · ${h.worker.last_error}`;
+    const last = h.worker.last_song, clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (last) $("workerStatus").textContent += ` · ${t().lastSong(clock(last.seconds),
+      Object.entries(last.stages).filter(([, v]) => v >= 1).map(([s, v]) => `${t().stages[s] || s} ${clock(v)}`).join(", "))}`;
     const alerts = [h.tv.connected && h.tv.sound === false && t().tvSilent, !h.library.auto && t().warnAutoOff,
                     h.library.auto && h.library.limit_reached && t().warnFull].filter(Boolean);
     if ($("alerts").dataset.key !== lang + alerts.join()) {  // a live region: written only when it changes

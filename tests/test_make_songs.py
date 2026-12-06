@@ -198,6 +198,14 @@ def test_slugify_never_empty_for_non_latin_names():
     assert kino != utada and kino == slugify("Кино", "Группа крови")  # stable: the app finds the made song again
 
 
+def test_the_finished_line_says_how_long_each_stage_took():
+    clock = iter([0, 1, 5, 10, 25, 30, 320, 420, 430])
+    tick, took = stage_times(lambda: next(clock))
+    for stage in ("lyrics", "search", "download", "download", "separate", "timing", "finish"):
+        tick(stage, 0)  # a stage can report its progress more than once
+    assert took() == "7:10: lyrics 0:04, search 0:05, download 0:20, separate 4:50, timing 1:40, finish 0:10"
+
+
 def test_serve_reports_a_crash_on_one_line_and_frees_a_full_gpu(monkeypatch, capsys, tmp_path):
     import io
     import pytest

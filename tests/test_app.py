@@ -1262,6 +1262,24 @@ def test_each_made_song_records_how_long_each_stage_took(tmp_path, monkeypatch):
     times = json.loads((tmp_path / "work" / "make-times.json").read_text(encoding="utf-8"))
     assert len(times) == 1 and 0.8 <= times[0]["seconds"] < 10
     assert {k: v >= 0.25 for k, v in times[0]["stages"].items() if k != "starting"} == {"download": True, "separate": True, "timing": True}
+    last = c.get("/api/admin/health", headers=PIN).json["worker"]["last_song"]  # staff see it: "last song 7:10: download 0:20, ..."
+    assert last["seconds"] == round(times[0]["seconds"]) and set(last["stages"]) >= {"download", "separate", "timing"}
+    assert all(isinstance(v, int) for v in last["stages"].values())
+    web.config["shutdown"]()
+
+
+def test_staff_health_shows_the_last_song_made_and_leaves_out_a_broken_time(tmp_path):
+    import app
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "auto_download": False}))
+    last = lambda web: web.test_client().get("/api/admin/health", headers=PIN).json["worker"]["last_song"]
+    web = app.create_app(tmp_path)
+    assert last(web) is None                                                  # nothing made on this PC yet
+    web.config["shutdown"]()
+    (tmp_path / "work").mkdir(exist_ok=True)
+    (tmp_path / "work" / "make-times.json").write_text(json.dumps(
+        [{"at": 1, "seconds": 430.4, "stages": {"download": 20.2, "separate": "x", "timing": 1e999}}]))
+    web = app.create_app(tmp_path)
+    assert last(web) == {"seconds": 430, "stages": {"download": 20}}         # a page never gets "x" or Infinity
     web.config["shutdown"]()
 
 

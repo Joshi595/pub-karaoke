@@ -758,6 +758,21 @@ def prefetch(n, library, work, model, overlap):
             (ROOT / "catalog-status.json").write_text(json.dumps(status), encoding="utf-8")
 
 
+def stage_times(now=time.monotonic):
+    """A progress callback that clocks each stage, and the finished line it makes: "7:10: download 0:20, separate 4:50"."""
+    took, at, start = {}, [None, 0.0], now()
+    def tick(stage, pct=0):
+        t = now()
+        if at[0]:
+            took[at[0]] = took.get(at[0], 0) + t - at[1]
+        at[:] = [stage, t]
+    def summary():
+        tick(None)
+        clock = lambda s: f"{int(s) // 60}:{int(s) % 60:02d}"
+        return f"{clock(at[1] - start)}: " + ", ".join(f"{s} {clock(v)}" for s, v in took.items())
+    return tick, summary
+
+
 def serve(library, work, model, overlap):
     """For the live app: make one song per line read from stdin, keeping the AI models loaded in between.
     Prints STAGE <name> <percent> while working, then SLUG <folder> or FAIL <reason>. Stops when stdin closes."""
@@ -806,6 +821,7 @@ def run_main(argv=None):
     ap.add_argument("--only", help='make just this "Artist - Title"')
     ap.add_argument("--model", help="stable-ts model (default: medium on GPU, base on CPU)")
     ap.add_argument("--prepare-models", action="store_true", help="download and check the timing and separation models")
+    ap.add_argument("--threads", type=int, help="processor threads to use (default: half, so the PC stays responsive)")
     ap.add_argument("--overlap", type=int, default=8, help="vocal separation passes: 8 = best quality, 2 = faster")
     ap.add_argument("--list", help="make the songs in this file instead of starter-songs.txt and wishes.txt, e.g. top-songs.txt")
     ap.add_argument("--retime", nargs="*", metavar="SLUG", help="time the words of made songs again (all songs if no slug given)")
@@ -817,7 +833,7 @@ def run_main(argv=None):
     def load_model():
         import stable_whisper
         import torch
-        torch.set_num_threads(max(1, (os.cpu_count() or 2) // 2))
+        torch.set_num_threads(args.threads or max(1, (os.cpu_count() or 2) // 2))
         return stable_whisper.load_model(args.model or ("medium" if torch.cuda.is_available() else "base"), device="cpu")
 
     library, work = ROOT / "library", ROOT / "work"
@@ -854,12 +870,12 @@ def run_main(argv=None):
     made = 0
     for req in pending:
         line = f"{req['artist']} - {req['title']}" if req["artist"] else req["title"]
-        t0 = time.time()
+        tick, took = stage_times()
         try:
-            status = make_song(req, library, work, model, args.overlap)
+            status = make_song(req, library, work, model, args.overlap, tick)
         except Exception as e:
             status = failure(e)
-        print(f"{status:<40} {line}  ({time.time() - t0:.0f}s)", flush=True)
+        print(f"{status:<40} {line}  ({took()})", flush=True)
         if status in ("ok", "exists"):
             print(f"SLUG {slugify(req['artist'], req['title'])}", flush=True)  # read by app.py when it makes a guest's wish
         if status.startswith("skip"):

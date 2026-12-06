@@ -1246,6 +1246,22 @@ def test_everyone_sees_about_how_long_until_their_turn(client):
     assert [e["wait"] for e in client.get("/api/state").json["queue"]] == [math.ceil(per / 60), math.ceil(2 * per / 60)]
 
 
+def test_staff_see_what_is_left_to_set_up(client, tmp_path):
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    check = lambda c=client: c.get("/api/state", headers=staff).json["checklist"]
+    assert check() == {"name": False, "logo": False, "wifi": False, "synctest": False, "printed": False}
+    client.post("/api/admin/settings", json={"pub_name": "The Local", "wifi_name": "Guests"}, headers=PIN)
+    client.post("/api/admin/synctest", json={"on": True}, headers=PIN)
+    client.get("/print")                                         # the table cards were opened to print
+    assert check() == {"name": True, "logo": False, "wifi": True, "synctest": True, "printed": True}
+    assert "checklist" not in client.get("/api/state").json      # guests never see it
+    again = create_app(tmp_path)                                 # kept past a restart
+    c = again.test_client()
+    staff["X-Staff"] = c.post("/api/admin/check", headers=PIN).json["token"]
+    assert check(c)["synctest"] and check(c)["printed"]
+    again.config["shutdown"]()
+
+
 def test_staff_put_a_song_first_and_set_the_volume(client):
     client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
     client.post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "a-b"})

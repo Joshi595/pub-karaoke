@@ -890,6 +890,23 @@ def create_app(root):
     failed = {}  # wish -> failed tries tonight; GIVE_UP or more: not tried again tonight
     worker_status = {"last_error": "", "last_finished": None}
     retimes = []  # songs staff asked to time again
+    # The first-night checklist: what can't be read from settings, once done it stays done
+    checklist_file = root / "work" / "checklist.json"
+    done_once = read_json(checklist_file, {})
+    done_once = {k: v for k, v in (done_once.items() if isinstance(done_once, dict) else ())
+                 if k in ("synctest", "printed") and number(0, 10**11, int)(v) is not None}
+
+    def tick(item):
+        """Holding `lock`."""
+        if item not in done_once:
+            done_once[item] = int(time.time())
+            checklist_file.parent.mkdir(exist_ok=True)
+            write_json(checklist_file, done_once)
+
+    def checklist():
+        return {"name": settings["pub_name"] != DEFAULT_SETTINGS["pub_name"], "logo": bool(settings["logos"]),
+                "wifi": bool(settings["wifi_name"]), "synctest": "synctest" in done_once, "printed": "printed" in done_once}
+
     orders = []  # songs staff asked to have made ahead ({wish, catalog}): after guests' songs, before idle-time ones
     GIVE_UP = 2
     gave_up = lambda: {w for w, n in failed.items() if n >= GIVE_UP}
@@ -1609,8 +1626,14 @@ def create_app(root):
         status = getattr(e, "code", 500)
         return jsonify(error={404: "not_found", 405: "bad_request", 413: "too_large"}.get(status, "error")), status
 
-    for page in ("admin", "tv", "print"):
+    for page in ("admin", "tv"):
         app.add_url_rule(f"/{page}", page, lambda page=page: send_from_directory(static, f"{page}.html"))
+
+    @app.get("/print")
+    def print_page():
+        with lock:
+            tick("printed")  # the table cards: one line of staff's first-night checklist
+        return send_from_directory(static, "print.html")
     app.add_url_rule("/", "guest", lambda: send_from_directory(static, "guest.html"))
 
     @app.get("/library/<slug>/<name>")
@@ -1686,7 +1709,7 @@ def create_app(root):
                 for v in queue:
                     e = party._find(v["id"])
                     v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
-                extra["alerts"] = alerts()
+                extra["alerts"], extra["checklist"] = alerts(), checklist()
             return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device), **extra,
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
@@ -2178,6 +2201,8 @@ def create_app(root):
     @admin
     def admin_synctest():
         party.synctest = body().get("on") is True
+        if party.synctest:
+            tick("synctest")
         synctest_until[0] = time.monotonic() + 300  # a forgotten one stops clicking through the speakers after 5 minutes
         return jsonify(ok=True)
 

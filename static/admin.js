@@ -152,6 +152,9 @@ function render() {
   $("eventToggle").textContent = state.event?.open === false ? t().openRequests : t().closeRequests;
   $("newEvent").hidden = !!np;  // not while someone sings: gone, not greyed out with no reason
   setText($("showCode"), state.show_code > 0 ? t().showCodeOn(state.show_code) : t().showCode);  // the TV shows it big for 30 s
+  const m = state.message;
+  $("msgClear").hidden = !m;
+  setText($("msgNow"), m ? t().msgNow(m.kind === "text" ? m.text : m.kind === "break" ? t().msgBreak : t().msgLastCall, m.left) : "");
   const tvOff = (state.alerts || []).some(a => a.kind === "tv_off");  // no TV plays it: nothing on stage is heard
   const idleSong = state.idle?.song, line = (...parts) => parts.filter(Boolean).join(", ");
   setText($("who"), np ? np.name : t().nobody); setText($("miniWho"), $("who").textContent);
@@ -851,6 +854,16 @@ $("syncTest").onclick = () => admin("synctest", { on: !state.synctest });
 $("eventToggle").onclick = () => admin("event", { action: state.event?.open === false ? "open" : "close" });
 $("stageMusic").onclick = () => state.idle?.music ? admin("filler", { action: "next" }) : saveSetting("idle_music", true, true);
 $("showCode").onclick = async () => { if (await admin("showcode", {})) poll(); };
+// Words for the room on the TV: typed, or "Last call" (closes requests too) or "Back in 10 minutes" (nobody is called).
+$("msgShow").onclick = async () => {
+  const text = $("msgText").value.trim();
+  if (!text) { toast(t().msgEmpty); return $("msgText").focus(); }
+  if (await admin("message", { text })) $("msgText").value = "";
+};
+$("msgText").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("msgShow").click(); } });
+$("msgLastCall").onclick = () => admin("message", { preset: "last_call" });
+$("msgBreak").onclick = () => admin("message", { preset: "break" });
+$("msgClear").onclick = () => admin("message", { action: "clear" });
 $("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure(state.queue.length), async () => {
   await admin("event", { action: "start" }); $("newEvent").textContent = t().newEvent;
 });

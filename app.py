@@ -100,13 +100,14 @@ class Party:
         self.notes = []  # why a phone's song left the line ({device, id, why, title, at}), for that phone
         self.blocked = []  # phones (device ids and Wi-Fi addresses) staff stopped picking for tonight
         self.last_failed = None  # {entry, why, at}: the last song the TV couldn't play, for staff to put back
+        self.break_until = 0.0  # staff's "Back in 10 minutes": nobody is called before then
 
     def day(self):
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
 
     def new_event(self, opened=True):
         self.queue, self.turns, self.now_playing, self.gone, self.notes, self.blocked = [], {}, None, [], [], []
-        self.paused, self.synctest, self.nudge, self.last_failed = False, False, 0.0, None
+        self.paused, self.synctest, self.nudge, self.last_failed, self.break_until = False, False, 0.0, None, 0.0
         self.event_date, self.event_open = self.day(), opened
         self.save()
 
@@ -345,7 +346,7 @@ class Party:
         """The first singer in fair order whose song is ready. Anyone still waiting for theirs keeps their place,
         because turns only count once sung. A song being made is waited for; YouTube only plays songs that can't be
         made (or, with no song maker on this laptop, a wish max_wait seconds after it was picked)."""
-        if self.now_playing or self.paused:  # paused between songs: nobody new is called
+        if self.now_playing or self.paused or self.now() < self.break_until:  # paused, or a break: nobody new is called
             return self.now_playing
         # a song deleted from the library that nobody is making can never play
         before, up = len(self.queue), self.upcoming()
@@ -405,7 +406,8 @@ class Party:
         return (isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("id", "name", "device", "song_id"))
                 and isinstance(e.get("at"), (int, float)) and isinstance(e.get("pinned"), bool))
 
-    SAVED = ("queue", "turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open", "blocked")
+    SAVED = ("queue", "turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open", "blocked",
+             "break_until")
 
     def save(self):
         if self.path and not write_json(self.path, {**{k: getattr(self, k) for k in self.SAVED}, "saved_at": self.now()}):
@@ -426,7 +428,8 @@ class Party:
         # else keeps their place.
         checks = {"paused": flag, "event_open": flag, "volume": number(0, 1), "help_vocals": number(0, 1), "nudge": number(-5, 5),
                   "event_date": lambda v: v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None,
-                  "blocked": lambda v: v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None}
+                  "blocked": lambda v: v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None,
+                  "break_until": number(0, 1e11)}
         for k in cls.SAVED:
             v = state.get(k, getattr(p, k))
             if k in checks and checks[k](v) is None and not (k == "help_vocals" and v is None):  # None: the song's own
@@ -1387,6 +1390,7 @@ def create_app(root):
     guests = read_json(guests_file, {})
     guests = guests if isinstance(guests, dict) else {}
     limits, lookup_cache = {}, {}
+    message = {}  # staff's words on the TV: {id, kind (text, last_call, break), text, until (0: until cleared)}
     lookup_slots, video_slots = threading.BoundedSemaphore(2), threading.BoundedSemaphore(2)
 
     def rate_limit(bucket, key, count, seconds):
@@ -1790,7 +1794,9 @@ def create_app(root):
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
                            wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"],
                                  "has_password": bool(settings["wifi_password"])},
-                           event={"date": party.event_date, "open": party.event_open, "sung": sum(party.turns.values())},
+                           event={"date": party.event_date, "open": party.event_open, "sung": sum(party.turns.values()),
+                                  "singers": sum(1 for v in party.turns.values() if v > 0)},
+                           message=message_view(),
                            next_up=next((v for v, e in zip(queue, upcoming) if party.ready(e)), None),  # a peek: nobody is called
                            pub_name=settings["pub_name"], look=venue_look(), nights=settings["nights"], logos=settings["logos"], version=version(), app_version=VERSION,
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],
@@ -1963,6 +1969,47 @@ def create_app(root):
         staff_tokens[token_digest(token)] = staff_bond()
         return jsonify(ok=True, token=token)
 
+    def message_view():
+        """Staff's words on the TV, or None. A timed one ends by itself, and a break with it; a break outlives a restart."""
+        if message and message["until"] and party.now() >= message["until"]:
+            message.clear()
+        if not message and party.break_until > party.now():
+            message.update(id=secrets.token_hex(4), kind="break", text="", until=party.break_until)
+        if not message:
+            return None
+        left = max(0, math.ceil(message["until"] - party.now())) if message["until"] else None
+        return {"id": message["id"], "kind": message["kind"], "text": message["text"], "left": left}
+
+    @app.post("/api/admin/message")
+    @admin
+    def admin_message():
+        """Words for the room on the TV: typed (80 characters, for some minutes or until cleared), or a preset.
+        "last_call" also closes requests; "break" calls nobody for its minutes (10 unless said). A new one replaces the
+        last, and ends a break."""
+        b = body()
+        preset, minutes = b.get("preset"), b.get("minutes", 0)
+        if b.get("action") == "clear":
+            message.clear(); party.break_until = 0.0; party.save()
+            return jsonify(ok=True)
+        if number(0, 240, int)(minutes) is None:
+            raise QueueError("bad_request")
+        text, until = "", party.now() + minutes * 60 if minutes else 0
+        if preset == "last_call":
+            party.event_open = False
+        elif preset == "break":
+            until = party.now() + (minutes or 10) * 60
+        elif preset is None:
+            text = words(80)(b.get("text"))
+            if text is None:
+                raise QueueError("bad_request")
+        else:
+            raise QueueError("bad_request")
+        party.break_until = until if preset == "break" else 0.0
+        party.save()
+        message.clear()
+        message.update(id=secrets.token_hex(4), kind=preset or "text", text=text, until=until)
+        return jsonify(ok=True)
+
     @app.post("/api/admin/event")
     @admin
     def admin_event():
@@ -1971,12 +2018,15 @@ def create_app(root):
             if party.now_playing:
                 raise QueueError("song_playing")
             party.new_event()
+            message.clear()
             failed.clear(); prefetched.clear()
         elif action in ("close", "open"):
             party.event_open = action == "open"
             party.save()
             if action == "open":
                 keep_on()
+                if message.get("kind") == "last_call":  # requests open again: last call is over
+                    message.clear()
         else:
             raise QueueError("bad_request")
         wake.set()

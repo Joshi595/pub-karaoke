@@ -1945,3 +1945,37 @@ def test_staff_can_put_the_join_code_up_big_for_half_a_minute(client):
     assert client.post("/api/admin/showcode").status_code == 403
     assert client.post("/api/admin/showcode", headers=PIN).json["ok"]
     assert 29 <= client.get("/api/state").json["show_code"] <= 30              # seconds left, a whole number
+
+
+def test_staff_put_a_message_on_the_tv_and_its_presets_close_requests_or_take_a_break(client):
+    msg = lambda: client.get("/api/state").json["message"]
+    assert msg() is None                                                         # nothing until staff say something
+    assert client.post("/api/admin/message", json={"text": "  Happy birthday Anna!  ", "minutes": 5}, headers=PIN).json["ok"]
+    m = msg()
+    assert m["text"] == "Happy birthday Anna!" and m["kind"] == "text" and 295 <= m["left"] <= 300 and m["id"]
+    assert client.post("/api/admin/message", json={"text": "x" * 81}, headers=PIN).json["error"] == "bad_request"
+    assert client.post("/api/admin/message", json={"text": "bad​line"}, headers=PIN).json["error"] == "bad_request"
+    assert client.post("/api/admin/message", json={"text": "Hi", "minutes": 900}, headers=PIN).json["error"] == "bad_request"
+    assert client.post("/api/admin/message", json={"action": "clear"}, headers=PIN).json["ok"] and msg() is None
+    client.post("/api/admin/message", json={"preset": "last_call"}, headers=PIN)  # last call: requests close with it
+    st = client.get("/api/state").json
+    assert st["message"]["kind"] == "last_call" and st["message"]["left"] is None and st["event"]["open"] is False
+    client.post("/api/admin/event", json={"action": "open"}, headers=PIN)       # opening again takes it down
+    assert msg() is None
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    client.post("/api/admin/message", json={"preset": "break"}, headers=PIN)    # back in 10 minutes: nobody is called
+    assert msg()["kind"] == "break" and 595 <= msg()["left"] <= 600
+    assert client.post("/api/next", json={}).json["entry"] is None
+    client.post("/api/admin/message", json={"action": "clear"}, headers=PIN)    # back early
+    assert client.post("/api/next", json={}).json["entry"]["name"] == "Anna"
+
+
+def test_a_break_ends_by_itself_and_survives_a_restart(tmp_path):
+    clock = [1000.0]
+    p = Party({"a": {}}, 2, tmp_path / "state.json", now=lambda: clock[0])
+    p.add("Anna", "d1", "a")
+    p.break_until = clock[0] + 600; p.save()
+    q = Party.load(tmp_path / "state.json", {"a": {}}, 2, now=lambda: clock[0])
+    assert q.next() is None                                                      # still on the break after a restart
+    clock[0] += 601
+    assert q.next()["name"] == "Anna"

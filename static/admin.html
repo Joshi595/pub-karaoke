@@ -104,6 +104,17 @@
         <button class="btn quiet" type="button" id="showCode"></button>
         <button class="btn quiet" type="button" id="newEvent" data-t="newEvent"></button>
       </div>
+      <fieldset class="music" id="messageBox"><legend data-t="msgTitle"></legend>
+        <div class="field"><label for="msgText" data-t="msgLabel"></label>
+          <input id="msgText" class="text" maxlength="80" autocomplete="off" aria-describedby="msgNow"></div>
+        <div class="buttons">
+          <button type="button" class="btn quiet" id="msgShow" data-t="msgShow"></button>
+          <button type="button" class="btn quiet" id="msgLastCall" data-t="msgLastCall"></button>
+          <button type="button" class="btn quiet" id="msgBreak" data-t="msgBreak"></button>
+          <button type="button" class="btn quiet" id="msgClear" data-t="msgClear" hidden></button>
+        </div>
+        <p class="sub" id="msgNow" role="status"></p>
+      </fieldset>
       <section class="making" id="makingTonight" aria-labelledby="makingTitle" hidden>
         <h3 id="makingTitle" data-t="makingTitle"></h3>
         <p id="makingWhat"></p>

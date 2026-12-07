@@ -1347,6 +1347,43 @@ def test_guest_page_details_toasts_long_names_top_hits_and_the_back_button(brows
     finally: ctx.close()
 
 
+def long_stems(folder, seconds):
+    """The test song's stems made longer, so a test can look at the TV while it sings."""
+    tone = b"".join(int(8000 * math.sin(2 * math.pi * 440 * i / 8000)).to_bytes(2, "little", signed=True) for i in range(8000 * seconds))
+    for name in ("instrumental.m4a", "vocals.m4a"):
+        with wave.open(str(folder / name), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(tone)
+
+
+def test_staff_words_show_in_the_lobby_and_once_along_the_top_of_a_song_never_over_the_words(browser, stage, tmp_path):
+    web, local, _ = stage
+    long_stems(tmp_path / "library" / "test-track", 8)
+    web.config["settings"]["interlude_seconds"] = 0
+    c = web.test_client()
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    try:
+        staff.goto(local + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state")
+        staff.locator("#msgText").fill("Happy birthday Anna!"); staff.locator("#msgShow").click()
+        wait_js(staff, "document.getElementById('msgNow').textContent === 'On the TV: Happy birthday Anna!'")
+        tv.goto(local + "/tv")
+        wait_js(tv, "document.getElementById('lobbyMsg').textContent === 'Happy birthday Anna!' && !document.getElementById('lobbyMsg').hidden")
+        c.post("/api/queue", json={"name": "Anna", "song_id": "test-track"})
+        wait_js(tv, "scene === 'singing' && !document.getElementById('songMsg').hidden", timeout=15000)  # once along the top
+        msg, words = tv.locator("#songMsg").bounding_box(), tv.locator("#lines").bounding_box()
+        assert msg["y"] + msg["height"] <= words["y"]                                            # never over the words
+        staff.locator("#msgBreak").click()                                                         # back in 10 minutes
+        wait_js(staff, "state.message?.kind === 'break' && !document.getElementById('msgClear').hidden")
+        c.post("/api/queue", json={"name": "Ben", "song_id": "test-track"})
+        wait_js(tv, "scene === 'lobby' && /back in 10 min/.test(document.getElementById('lobbyMsg').textContent)", timeout=25000)
+        tv.wait_for_timeout(1500)
+        assert web.config["party"].now_playing is None and [e["name"] for e in web.config["party"].queue] == ["Ben"]  # nobody called
+        staff.locator("#msgClear").click()
+        wait_js(tv, "document.getElementById('lobbyMsg').hidden")
+    finally: staff.close(); tv.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

@@ -422,9 +422,22 @@ function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden 
 const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // Words with more than one blank, in the venue's languages, a line each (speak() takes one).
-function sayAll(node, key, ...args) {
-  const said = both(key, ...args);
+function writeLines(node, said) {
   if (node.textContent !== said.join("")) node.replaceChildren(...said.flatMap((s, i) => i ? [document.createElement("br"), s] : [s]));
+}
+function sayAll(node, key, ...args) { writeLines(node, both(key, ...args)); }
+// Staff's words for the room: in the lobby and between songs, and along the top of one song, once, never over the words.
+let msgSung = null, msgTimer = 0;
+function renderMessage() {
+  const m = state.message;
+  const said = !m ? [] : m.kind === "text" ? [m.text] : m.kind === "break" ? both("tvBreak", Math.max(1, Math.ceil((Number(m.left) || 0) / 60))) : both("tvLastCall");
+  for (const id of ["lobbyMsg", "interMsg", "songMsg"]) writeLines($(id), said);
+  $("lobbyMsg").hidden = $("interMsg").hidden = !m;
+  if (!m) { $("songMsg").hidden = true; return; }
+  if (scene === "singing" && msgSung !== m.id) {
+    msgSung = m.id; $("songMsg").hidden = false;
+    clearTimeout(msgTimer); msgTimer = setTimeout(() => { $("songMsg").hidden = true; }, 12000);
+  }
 }
 // "Next: NAME" in the bars: in two languages the label is long, so it gives way and the name stays whole.
 function sayNext(node, name) {
@@ -522,7 +535,7 @@ async function poll() {
     player.setVolume(Math.round(state.volume * 100));
     if (state.paused !== videoPaused) { videoPaused = state.paused; videoPaused ? player.pauseVideo() : player.playVideo(); }
   }
-  renderLobby(); renderBar(); renderNight(); followMotion();
+  renderLobby(); renderBar(); renderNight(); renderMessage(); followMotion();
   reloadIfUpdated(state.version, scene === "lobby" && !busy && !current);  // updated: the new files, between songs
   if (scene === "singing") applyLook();  // staff changed the look mid-song
   // only a state fetched after this song started can say it was skipped (an older response predates /api/next)

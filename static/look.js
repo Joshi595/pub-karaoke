@@ -43,12 +43,14 @@ const timeout = ms => AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
 function confirmTap(button, sureText, action) {
   const disarm = () => {  // the button says its own name again, also after the action ran
     clearTimeout(button.disarm); delete button.dataset.armed; button.classList.remove("armed"); button.textContent = button.dataset.label;
+    if (button.dataset.aria) button.setAttribute("aria-label", button.dataset.aria);
   };
   if (button.dataset.armed) {
     if (Date.now() - button.dataset.armed < 600) return;  // the second click of a double-click is not a second thought
     disarm(); return action();
   }
   button.dataset.label = button.textContent; button.dataset.armed = Date.now(); button.classList.add("armed"); button.textContent = sureText;
+  if (button.hasAttribute("aria-label")) { button.dataset.aria = button.getAttribute("aria-label"); button.setAttribute("aria-label", sureText); }
   button.disarm = setTimeout(disarm, 3000);
 }
 // The guest Wi-Fi as a QR code that phones join by scanning (TV and table cards). An open network has no password type.

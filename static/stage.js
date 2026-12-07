@@ -26,6 +26,7 @@ async function poll() {
     const got = performance.now(), np = state.now_playing;
     lang = [PARAMS.get("lang"), (navigator.language || "").slice(0, 2)].find(l => state.ui_languages.includes(l)) || state.ui_languages[0];
     document.documentElement.lang = lang;
+    if (PARAMS.has("back")) { $("back").hidden = false; setText($("back"), t().stageBack); }  // a phone from the guest page
     if (np && np.phase !== "video" && linesFor !== np.id) {  // a new song: its words, once
       linesFor = np.id; lines = null; shown = null;
       const l = await fetch("/api/lyrics", { signal: timeout(5000) }).catch(() => null);  // lost: asked again next time

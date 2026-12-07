@@ -27,6 +27,7 @@ header .banner.live .logo { margin: 0; }
 
 .stage { margin: var(--space-sm) 0 0; padding: var(--space-sm) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); }
 .stage strong { color: var(--fg); }
+.stage:empty { display: none; }  /* nothing heard yet: no empty strip */
 /* the song playing between singers: one tap puts it on for you */
 .playing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-sm); margin: 0; padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--line); color: var(--muted); }
@@ -51,7 +52,7 @@ header .banner.live .logo { margin: 0; }
 .ticket::before { content: ""; position: absolute; left: 80px; top: 10px; bottom: 10px; border-left: 2px dashed color-mix(in srgb, currentColor 33%, transparent); }
 .ticket .count { position: absolute; left: 0; top: 0; bottom: 0; width: 80px; display: grid; place-content: center; text-align: center; font: 700 2.2rem/1 var(--body-font); }
 .ticket .count small { display: block; font: 700 .75rem/1.2 var(--body-font); margin-top: 4px; }
-.ticket .song { font: 400 1.25rem/1.2 var(--display-font); margin: 0; overflow-wrap: anywhere; }
+.ticket .song { font: 400 1.25rem/1.2 var(--display-font); margin: 0; overflow-wrap: break-word; }
 .ticket .by { margin: 2px 0 0; font-size: .9rem; }
 .ticket .when { margin: 4px 0 0; font-weight: 700; }
 .ticket .ready { margin: 2px 0 0; font-size: .9rem; }
@@ -75,17 +76,16 @@ header .banner.live .logo { margin: 0; }
 .ticket.compact .song { font-size: 1.05rem; }
 .ticket.compact .by { display: none; }
 /* your place, beside the search box once your tickets have scrolled away; a tap goes back to them */
-.pill { display: inline-block; margin: var(--space-xs) 0 0; padding: var(--space-xxs) var(--space-sm); border-radius: var(--radius-pill);
+.pill { display: inline-flex; align-items: center; min-height: var(--control-min); margin: var(--space-xs) 0 0; padding: var(--space-xxs) var(--space-sm); border-radius: var(--radius-pill);
   background: var(--paper); color: var(--on-paper); font-weight: 700; font-size: var(--text-label); text-decoration: none; min-height: 32px; }
 .pill.next { background: var(--accent); color: var(--on-accent); }
-.ticket .remove + .song { padding-right: 84px; }
 
 .search { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: var(--space-md) 0 var(--space-xs); }
 .search input {
   width: 100%; min-height: 56px; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control);
   border: 2px solid var(--muted); background: var(--surface); font-size: var(--text-body-large);
 }
-.search input::placeholder { color: var(--muted); }
+input::placeholder { color: var(--muted); }  /* every field: the wish box too */
 .search input:focus { border-color: var(--accent); }
 
 /* shelves: one row of chips to scroll sideways */
@@ -104,6 +104,7 @@ ul.songs { list-style: none; margin: 0; padding: 0; }
 .row:active, .row:hover:not(:disabled) { background: var(--surface); }
 .row { scroll-margin-top: 96px; }  /* tabbing never hides a row under the sticky search box */
 .row:disabled { cursor: default; }
+body.closed .row .info { opacity: .6; }  /* requests closed: the songs read as out of reach */
 .row .info { min-width: 0; overflow-wrap: anywhere; display: grid; flex: 1 1 9em; }  /* large text: the badge goes under the title */
 .row .t { font: 400 var(--text-body-large)/1.2 var(--display-font); }
 .row .a { color: var(--muted); font-size: var(--text-label); }
@@ -192,6 +193,8 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
 .lineup { flex: 1 1 auto; }
 .lineup[open] { flex-basis: 100%; }
 .lineup summary { display: flex; align-items: center; min-height: var(--control-min); cursor: pointer; font-weight: 700; }
+.lineup summary::after { content: "▾"; content: "▾" / ""; margin-left: var(--space-xs); color: var(--muted); }  /* it opens */
+.lineup[open] summary::after { content: "▴"; content: "▴" / ""; }
 .lineup ol { margin: 0 0 var(--space-sm); padding-left: 1.8em; }
 .lineup li { padding: var(--space-xxs) 0; overflow-wrap: anywhere; }
 .lineup li.mine { font-weight: 700; color: var(--accent-text); }
@@ -205,11 +208,11 @@ dialog.friend .qr svg { display: block; width: 100%; height: auto; }
 dialog.friend .url { margin: 0; color: var(--fg); overflow-wrap: anywhere; max-width: 86vw; }
 dialog.friend .actions { justify-content: center; margin: 0; }
 /* a cheer for whoever is singing: a quick pop to say it went */
-.cheer { margin: var(--space-xs) 0 0; }
+.cheer { margin: var(--space-xs) var(--space-sm) 0 0; }
 .cheer.pop { animation: pop var(--quick) var(--ease); }
 @keyframes pop { 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .cheer.pop { animation: none; } }
-.singalong { display: inline-block; margin: var(--space-xs) 0 0 var(--space-xs); color: var(--accent-text); font-weight: 700; }
+.singalong { display: inline-flex; align-items: center; min-height: var(--control-min); margin: var(--space-xs) var(--space-sm) 0 0; color: var(--accent-text); font-weight: 700; }
 .singalong[hidden] { display: none; }
 .recovery { margin: var(--space-lg) 0; overflow-wrap: anywhere; }
 .recovery summary { cursor: pointer; min-height: var(--control-min); padding: var(--space-xs) 0; }
@@ -218,3 +221,4 @@ dialog.friend .actions { justify-content: center; margin: 0; }
 .recovery button { margin-top: var(--space-sm); }
 .ticket .remove.armed { background: var(--danger); color: var(--on-danger); border-radius: var(--radius-pill); }
 .search input:focus-visible, .formrow input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+#sheetAdd { min-height: var(--control-main); }  /* the sheet's one main action */

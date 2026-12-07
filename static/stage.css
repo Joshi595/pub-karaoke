@@ -5,6 +5,9 @@ html, body { margin: 0; min-height: 100%; background: #000; color: #FFF8E7; font
   gap: var(--space-sm); padding: max(var(--space-md), 3vmin) max(var(--space-md), 5vmin); }
 .who, .note { margin: 0; font-size: max(1rem, 3.4vmin); color: #FFF8E7cc; overflow-wrap: anywhere; }
 .lines { align-self: center; text-align: center; }
+.back { display: flex; align-items: center; min-height: 44px; padding: var(--space-xs) max(var(--space-md), 5vmin) 0; color: #F4C54A; font-weight: 700; }
+.back[hidden] { display: none; }  /* the singer's monitor: no way back to show */
+.back:not([hidden]) + .stage { min-height: calc(100dvh - 52px); }
 .line { margin: 0 0 .45em; font: 700 max(1.5rem, 6.4vmin)/1.25 var(--body-font); color: #FFF8E7a6; overflow-wrap: anywhere; text-wrap: balance; }
 .line.now { color: #FFF8E7; font-size: max(1.7rem, 7.6vmin); }
 .line .w.done { color: #F4C54A; }  /* sung: the TV's own sung-word gold */

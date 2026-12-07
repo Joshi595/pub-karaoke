@@ -55,7 +55,7 @@ async function api(method, url, body, ms = 20000) {
     signal: timeout(ms), body: body ? JSON.stringify(body) : undefined }); }
   catch { throw "network"; }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw data.error || "network";
+  if (!r.ok) throw data.error || (r.status >= 500 ? "busy" : "network");
   return data;
 }
 
@@ -113,7 +113,7 @@ function songRow(s, q) {
   if (s.lyric) info.append(el("span", "lyr", `♪ “${s.lyric}”`));
   const busy = !!adding && !adding.wish && adding.id === s.id;
   if (busy) b.disabled = true;
-  const badges = el("span", "badges"), status = busy ? "adding" : mine ? "mine" : s.status;
+  const badges = el("span", "badges"), status = busy ? "adding" : mine ? "mine" : asVideo(s) ? "video" : s.status;
   badges.append(el("span", `badge ${status}`, status === "make" ? t().badgeMake(state?.making_minutes || 6) : t().badge[status]));
   if (s.duo) badges.append(el("span", "badge duet", t().badge.duet));
   b.append(info, badges);
@@ -210,7 +210,7 @@ $("more").onclick = () => openShelf(view.shelf, view.page + 1);
 const retryList = () => { if (listFailed && !$("songs").hasAttribute("aria-busy")) openShelf(view.shelf); };
 $("retry").onclick = retryList;
 addEventListener("online", retryList);  // and with the next good poll
-$("askFor").onclick = () => { $("wishInput").value = view.q.slice(0, 120); $("wishInput").focus(); };
+$("askFor").onclick = () => pick({ wish: view.q.slice(0, 120) });
 
 // ---------------------------------------------------------------- your songs and the stage
 
@@ -250,7 +250,11 @@ function renderState() {
   }
   $("me").hidden = !name;
   $("meText").replaceChildren(...(name ? withName(t().singingAs, name) : []));
-  $("eventClosed").hidden = state.event?.open !== false;
+  const closed = state.event?.open === false;
+  $("eventClosed").hidden = !closed;
+  document.body.classList.toggle("closed", closed);
+  for (const n of [$("askFor"), ...$("wishForm").elements]) n.disabled = closed;
+  if (closed) stage.append(" ", t().closed);
   // Why a song of yours left the line, until it's read: staff took it off, you weren't there, or the TV couldn't play it.
   const notes = (state.notes || []).filter(n => !seenNotes.includes(n.id) && t().note[n.why]);
   const noteKey = lang + notes.map(n => n.id).join();
@@ -380,11 +384,11 @@ function ticket(e, count, when, on, next = false, compact = false) {
   if (!on && !compact && after >= 0 && after < state.queue.length - 1) {  // your top ticket, someone after it: let them go first
     const go = el("button", "link later", t().letNextFirst);
     go.type = "button";
-    go.onclick = async () => {
+    go.onclick = () => confirmTap(go, t().laterSure, async () => {
       go.disabled = true;
       try { await api("POST", `/api/queue/${encodeURIComponent(e.id)}/later?device=${encodeURIComponent(device)}`); toast(t().laterDone); poll(); }
       catch (code) { go.disabled = false; toast(errorText(code), true); }
-    };
+    });
     card.append(go);
   }
   if (!on && (e.status === "making" || e.status === "waiting")) {
@@ -405,14 +409,16 @@ function ticket(e, count, when, on, next = false, compact = false) {
 // Tapping a song opens a sheet: the song, about how long until your turn, and "Add my song" (a first pick asks the name
 // there too). The button says "Adding…" until the PC answers, which can take 20 s for a song still to be made; a second
 // tap adds nothing. A problem stays in the sheet until it's closed.
-const asVideo = song => song.status === "video" || !!song.video;
+const noMaker = () => state?.can_make === false;
+const asVideo = song => song.status === "video" || !!song.video || (noMaker() && song.status === "make");
 function pick(song) {
   if (adding) return;
   pendingSong = song;
-  const make = !song.wish && !asVideo(song) && song.status !== "ready", wait = Math.max(state?.new_wait ?? 0, make || song.wish ? state?.making_minutes || 6 : 0);
+  const made = song.wish && !noMaker(), make = !song.wish && !asVideo(song) && song.status !== "ready";
+  const wait = Math.max(state?.new_wait ?? 0, make || made ? state?.making_minutes || 6 : 0);
   $("sheetTitle").textContent = song.wish || song.title;
   $("sheetBy").textContent = song.wish ? "" : song.artist; $("sheetBy").hidden = !!song.wish;
-  $("sheetWait").textContent = song.wish ? t().sheetWish(wait) : t().sheetWait(wait, make);
+  $("sheetWait").textContent = song.wish ? (made ? t().sheetWish(wait) : t().sheetWishVideo(wait)) : t().sheetWait(wait, make);
   $("sheetVideo").hidden = !asVideo(song);
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
   $("sheetErr").hidden = true; $("sheetLost").hidden = true;
@@ -434,7 +440,7 @@ $("sheetForm").addEventListener("submit", async ev => {
   const song = pendingSong, who = ($("sheetNameRow").hidden ? name : $("sheetName").value.trim()).slice(0, 24);
   if (!song || adding) return;
   if (!who) { sheetError(errorText("bad_name")); return $("sheetName").focus(); }
-  adding = song; $("sheetAdd").disabled = true; $("sheetAdd").textContent = t().adding; $("sheetErr").hidden = true;
+  adding = song; $("sheetAdd").disabled = $("sheetCancel").disabled = true; $("sheetAdd").textContent = t().adding; $("sheetErr").hidden = true;
   if (song.wish || song.status !== "ready") $("sheetWait").textContent = t().finding;
   renderList();
   try {
@@ -442,7 +448,7 @@ $("sheetForm").addEventListener("submit", async ev => {
     else await api("POST", "/api/queue", { name: who, device, catalog_id: song.id, video: asVideo(song) });
     if (who !== name) { name = who; store.set("name", name); }  // kept once the PC took it: a refused name is never saved
     pendingSong = null; adding = null; $("sheet").close();
-    toast(song.wish || (song.status !== "ready" && !asVideo(song)) ? t().wished : t().added);
+    toast((song.wish && !noMaker()) || (!song.wish && song.status !== "ready" && !asVideo(song)) ? t().wished : t().added);
     if (song.wish) $("wishInput").value = "";
     $("q").value = "";
     renderState(); poll();
@@ -453,7 +459,7 @@ $("sheetForm").addEventListener("submit", async ev => {
     if (code === "no_lyrics") return pick({ ...song, video: true });  // no timed lyrics: the karaoke video instead
     pick(song); sheetError(nameError(code, who), code);
     if (code === "bad_name" || code === "name_taken") { $("sheetNameRow").hidden = false; $("sheetName").value = who; $("sheetName").focus(); }
-  } finally { adding = null; renderList(); }
+  } finally { adding = null; $("sheetCancel").disabled = false; renderList(); }
 });
 $("sheetCancel").onclick = () => { if (!adding) { pendingSong = null; $("sheet").close(); } };
 $("sheet").addEventListener("cancel", e => { if (adding) e.preventDefault(); else pendingSong = null; });  // Esc waits for the answer

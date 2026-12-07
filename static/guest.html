@@ -24,7 +24,7 @@
 
   <p class="stage" id="stage"></p>
   <button type="button" class="ghost cheer" id="cheer" data-t="cheer" hidden></button>
-  <a class="singalong" id="singAlong" href="/stage" data-t="singAlong" hidden></a>
+  <a class="singalong" id="singAlong" href="/stage?back=1" data-t="singAlong" hidden></a>
   <p class="playing" id="playing" hidden><span id="playingText"></span> <button type="button" class="sing" id="singThis" data-t="singThis"></button></p>
   <p class="sr-only" id="turn" role="status" aria-atomic="true"></p>
   <p id="connection" class="connection" role="status" data-t="reconnect" hidden></p>
@@ -46,6 +46,7 @@
     <details class="lineup" id="lineup" hidden>
       <summary id="lineupTitle"></summary>
       <ol id="lineupList"></ol>
+      <p class="hint" data-t="fairOrder"></p>
     </details>
     <button type="button" class="link" id="friendOpen" data-t="friend"></button>
   </div>

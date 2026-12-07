@@ -1225,10 +1225,11 @@ def test_every_guest_state_says_what_happened_and_offers_a_way_on(browser, stage
         wait_js(p, "rows.length > 0", timeout=8000)                           # back by itself with the next good poll
         assert p.locator("#retry").is_hidden()
 
-        p.locator("#q").fill("zzqx nothing")                                  # no results: what was typed, into the wish form
+        p.locator("#q").fill("zzqx nothing")                                  # no results: what was typed, straight to the sheet
         wait_js(p, "!document.getElementById('askFor').hidden")
         p.locator("#askFor").click()
-        assert p.locator("#wishInput").input_value() == "zzqx nothing" and p.evaluate("document.activeElement.id") == "wishInput"
+        assert p.evaluate("document.getElementById('sheet').open") and p.locator("#sheetTitle").inner_text() == "zzqx nothing"
+        p.locator("#sheetCancel").click()
 
         head = {"X-Guest-Token": p.evaluate("guestToken")}
         add = lambda: ctx.request.post(public + "/api/queue", headers=head, data={"name": "Mia", "catalog_id": "test-track"}).ok
@@ -1471,7 +1472,7 @@ def test_the_singers_screen_follows_the_tv_and_phones_get_a_sing_along_link(brow
         wait_js(s, "document.getElementById('who').textContent === 'Next up: Anna'")
         tv.goto(local + "/tv")
         wait_js(g, "!document.getElementById('singAlong').hidden", timeout=15000)
-        assert g.locator("#singAlong").get_attribute("href") == "/stage" and g.locator("#singAlong").inner_text() == "Sing along on your phone"
+        assert g.locator("#singAlong").get_attribute("href") == "/stage?back=1" and g.locator("#singAlong").inner_text() == "Sing along on your phone"
         wait_js(s, "document.querySelector('#lines .line.now')?.textContent === 'Second line now'", timeout=15000)
         assert s.locator("#who").inner_text() == "Anna: Track"
         assert "second line now" in tv.locator("#lines").inner_text().lower()        # in time with the TV (some looks set it in capitals)
@@ -1592,6 +1593,43 @@ def test_a_guest_with_large_text_on_a_small_phone_gets_whole_words(browser, stag
             return [...r.getClientRects()].every(l => l.right <= x.left + 1 || l.left >= x.right - 1 || l.top >= x.bottom - 1 || l.bottom <= x.top + 1); })()"""
         assert p.evaluate(clear)                                   # the song's words never run under Remove
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors
+    finally: ctx.close()
+
+
+def test_a_guest_page_that_tells_the_truth_and_asks_twice_before_a_place_is_given_away(browser, stage):
+    web, _, public = stage
+    assert web.config["party"].can_make is False                              # this test PC has no song maker
+    found = lambda songs: lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"songs": songs, "artists": []}))
+    ctx = browser.new_context(viewport={"width": 390, "height": 780}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.route("**/api/search?q=valerie*", found([{"id": "cat-1", "title": "Valerie", "artist": "Amy", "status": "make"}]))
+        p.route("**/api/search?q=zzz*", found([]))
+        p.goto(public + "/?lang=en"); wait_js(p, "state && rows.length")
+        p.locator("#q").fill("valerie"); wait_js(p, "view.kind === 'search' && rows.length === 1")
+        assert p.locator("#songs .row .badge").first.inner_text() == "Video"      # not "About 6 min to make": nothing makes it here
+        p.locator("#songs .row").first.click()
+        assert p.locator("#sheetAdd").inner_text() == "Add the video" and "make" not in p.locator("#sheetWait").inner_text()
+        p.locator("#sheetCancel").click()
+        p.locator("#q").fill("zzz"); wait_js(p, "!document.getElementById('askFor').hidden")
+        p.locator("#askFor").click()                                              # one tap from nothing found to the sheet
+        assert p.evaluate("document.getElementById('sheet').open") and p.locator("#sheetTitle").inner_text() == "zzz"
+        assert p.locator("#sheetWait").inner_text().startswith("We look for a karaoke video")
+        p.locator("#sheetCancel").click(); p.locator("#q").fill("")
+        wait_js(p, "view.kind === 'shelf' && rows.length")
+        p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetName").fill("Zoe"); p.locator("#sheetAdd").click()
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 1")
+        web.test_client().post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "test-track"})
+        wait_js(p, "!!document.querySelector('.ticket .later')", 10000)
+        p.locator(".ticket .later").click()
+        assert p.locator(".ticket .later").inner_text() == "Tap again to swap places"   # one tap gives nothing away
+        assert [e["name"] for e in web.test_client().get("/api/state").json["queue"]] == ["Zoe", "Ben"]
+        rm = p.locator(".ticket .remove"); rm.click()
+        assert rm.get_attribute("aria-label") == rm.inner_text()                  # a screen reader hears it armed too
+        web.test_client().post("/api/admin/event", json={"action": "close"}, headers={"X-Pin": "999999"})
+        wait_js(p, "document.getElementById('stage').textContent.includes('Requests are closed')", 10000)
+        assert p.locator("#wishInput").is_disabled() and p.locator("#wishForm button").is_disabled()
         assert not errors
     finally: ctx.close()
 

@@ -1,17 +1,17 @@
 // The singer's monitor and the phone sing-along (/stage): the words of the song on stage, in time with the TV, on a dark
-// screen. It follows where the TV says it is (playhead in /api/state) and never runs the queue. ?delay=<ms>: this
+// screen. It follows the TV's own position (playhead in /api/state) and never runs the queue. ?delay=<ms>: this
 // screen's own lag, when its words come a little early or late.
 const $ = id => document.getElementById(id);
 const PARAMS = new URLSearchParams(location.search);
 const DELAY = (Number(PARAMS.get("delay")) || 0) / 1000;
-// a phone that came from the guest page: its own songs, so it can say "you're next" over the words
+// a phone that came via the guest page: its own songs, so it can say "you're next" over the words
 const TOKEN = PARAMS.has("back") ? (() => { try { return localStorage.getItem("guest_token"); } catch { return null; } })() : null;
 let lang = "en", state = null, lines = null, linesFor = null, base = null, shown = null;
 const t = () => WORDS.for("guest", lang);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
-// Where the TV is: its time when the answer left the PC, run on by this page's clock. A jump only when off by 0.25 s,
+// The TV's position: its time when the answer left the PC, run on by this page's clock. A jump only when off by 0.25 s,
 // so the words don't stutter on every poll; frozen while the song is paused or the TV hasn't said.
 const clock = (at = performance.now()) => base ? base.t + (base.running ? (at - base.at) / 1000 : 0) : null;
 function follow(ph, got) {
@@ -28,7 +28,7 @@ async function poll() {
     const got = performance.now(), np = state.now_playing;
     lang = [PARAMS.get("lang"), (navigator.language || "").slice(0, 2)].find(l => state.ui_languages.includes(l)) || state.ui_languages[0];
     document.documentElement.lang = lang;
-    if (PARAMS.has("back")) {  // a phone from the guest page: the way back, which calls you when it's your turn
+    if (PARAMS.has("back")) {  // a phone sent by the guest page: the way back, which calls you when it's your turn
       const up = !!np?.mine, next = !up && !!state.next_up && !!state.queue.find(e => e.id === state.next_up.id)?.mine;
       const call = up ? t().onNow : next ? t().next : "";
       if (call && call !== poll.call) navigator.vibrate?.(up ? [300, 150, 300] : 250);

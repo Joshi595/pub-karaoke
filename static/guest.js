@@ -169,7 +169,7 @@ async function openShelf(shelf, page = 0) {
   loading(false); loaded = true;
   renderChips(); renderList();
 }
-let artistFrom = null;  // the list an artist's songs were opened from: the back button and "‹ Back" return to it
+let artistFrom = null;  // the list that opened an artist's songs: the back button and "‹ Back" return to it
 function leaveArtist() {
   const from = artistFrom || { kind: "shelf", shelf: "ready" };
   if (from.kind === "search") { $("q").value = from.q; search(); } else openShelf(from.shelf || "ready");
@@ -354,7 +354,7 @@ function renderLineup() {
   $("lineupTitle").textContent = t().lineupTitle(state.queue.length);
   $("lineupList").replaceChildren(...next.map(e => { const li = el("li", e.mine ? "mine" : null); li.append(el("bdi", null, e.name)); return li; }));
 }
-// Bring a friend: the TV's join code on this phone, as big as it goes, and the phone's share menu where it has one.
+// Bring a friend: the TV's join code on this phone, as big as it goes, and the phone's share menu if it has one.
 $("friendOpen").onclick = () => {
   const url = state?.join_url || location.origin + "/";
   const q = qrcode(0, "M"); q.addData(url); q.make();
@@ -551,7 +551,7 @@ $("recoverForm").addEventListener("submit", async ev => {
 })();
 async function copyCode() {
   try { await navigator.clipboard.writeText(guestToken); store.set("code_kept", "1"); $("keep").hidden = true; toast(t().copied); }
-  catch {  // plain http has no clipboard: the code, in view and selected, to copy from the phone's menu
+  catch {  // plain http has no clipboard: the code, in view and selected, to copy with the phone's menu
     $("recovery").open = true; $("recoveryCode").scrollIntoView({ block: "center" }); $("recoveryCode").select(); toast(t().copyManual);
   }
 }

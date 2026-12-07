@@ -12,7 +12,7 @@ function applyVenueLook(look) {
   document.querySelectorAll("img.logo").forEach(img => { if (look.logo && img.getAttribute("src") !== look.logo) img.src = look.logo; });
   ["--accent", "--on-accent", "--accent-text"].forEach(p => root.style.removeProperty(p));
   // the staff's own colour, if it stands out on this look's background (buttons, chips, the ticket), with text on it
-  // that stays readable whatever the colour. As text (links, "Show more") only where it reads: else the text colour.
+  // that stays readable whatever the colour. As text (links, "Show more") only when it reads: else the text colour.
   const role = name => getComputedStyle(root).getPropertyValue(name).trim();
   if (look.accent && !night && contrast(look.accent, role("--bg")) >= 3) {
     root.style.setProperty("--accent", look.accent);
@@ -134,7 +134,7 @@ function langButtons(langs, choose) {
   box.replaceChildren(...langs.map(l => {
     const b = Object.assign(document.createElement("button"), { type: "button", lang: l, title: WORDS.names[l], textContent: l.toUpperCase() });
     b.dataset.lang = l; b.onclick = () => choose(l); b.setAttribute("aria-label", `${l.toUpperCase()} ${WORDS.names[l]}`);  // "DE Deutsch": the name, after what is seen
-    b.setAttribute("aria-pressed", l === document.documentElement.lang);  // the page's language is on from the start
+    b.setAttribute("aria-pressed", l === document.documentElement.lang);  // the page's language is on at the start
     return b;
   }));
 }

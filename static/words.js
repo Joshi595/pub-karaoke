@@ -1,7 +1,7 @@
 // Every word the pages say, in each language the app ships: the guest page (guest), the staff page (staff), the
 // TV and the table cards (tv), and the looks' own voices (voices: a word a voice leaves out keeps the usual one).
 // A word missing in a language falls back to English: WORDS.for("guest", "fr"). Spanish and French were translated
-// for the app; corrections from native speakers are welcome. The one global this file adds is WORDS.
+// for the app; corrections by native speakers are welcome. The one global this file adds is WORDS.
 const WORDS = {
   names: { en: "English", de: "Deutsch", es: "Español", fr: "Français" },
   guest: {

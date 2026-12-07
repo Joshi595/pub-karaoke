@@ -1,6 +1,5 @@
 """Pub Karaoke live app: guest phones, staff phone and the TV, all on the venue's laptop."""
 import hmac
-import calendar
 import ipaddress
 import json
 import math
@@ -13,10 +12,8 @@ import statistics
 import subprocess
 import threading
 import time
-import unicodedata
 import uuid
-from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date
 from functools import wraps
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,468 +21,47 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_from_directory
 
 from catalog import Catalog
+
+# some of these app.py doesn't use itself: the tests and tools read them through app (app.Party, app.LOOKS)
+from config import (  # noqa: F401
+    DEFAULT_DISPLAY,
+    DEFAULT_SETTINGS,
+    EDITABLE,
+    LOOKS,
+    SHELVES,
+    THEME_NAMES,
+    UI_LANGUAGES,
+    QueueError,
+    colour,
+    flag,
+    image_kind,
+    logos,
+    merge_settings,
+    names,
+    night_look,
+    nights,
+    number,
+    one_of,
+    plain,
+    read_json,
+    shelves,
+    sung_list,
+    tonight,
+    ui_languages,
+    words,
+    write_json,
+    write_text,
+)
 from make_songs import KARAFUN_LIST, has_synced_lyrics, library_gb
 from operations import SONG_FILES, backup, backup_library, completed_song, from_backups, process_options, stop_process, token_digest
+from party import FAILED_SECONDS, MAX_QUEUE, NEW_NIGHT_AFTER, UNDO_SECONDS, Party, clean_name, visible  # noqa: F401
 
-NEW_NIGHT_AFTER = 12 * 3600
-UNDO_SECONDS = 60  # staff can take back a remove or a skip for this long
-FAILED_SECONDS = 600  # a song the TV couldn't play is shown to staff, with "Put back", for this long
 # A browser drawing without the graphics chip names a software renderer; "none": no WebGL at all (a still picture).
 SOFTWARE_CHIP = re.compile(r"swiftshader|llvmpipe|softpipe|software|basic render|^none$", re.I)
 SONG_SECONDS = 210  # a song of unknown length, for waits
-MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 RATE_TABLE = 4096  # addresses and phones the rate limits remember at once
 VERSION = "1.3.0"  # the release: a tag that says otherwise is refused (.github/workflows/release.yml)
 MAKER_PY = Path(".venv-maker", "Scripts", "python.exe") if os.name == "nt" else Path(".venv-maker", "bin", "python")
-
-
-class QueueError(Exception):
-    """args[0] is the error code shown to the phone: limit, duplicate, unknown_song, bad_name, forbidden, not_found."""
-
-
-def write_json(path, data, indent=None):
-    return write_text(path, json.dumps(data, ensure_ascii=False, indent=indent))
-
-
-def write_text(path, text):
-    """Write via a temp file so a crash never leaves half a file behind."""
-    tmp = Path(str(path) + "." + uuid.uuid4().hex + ".tmp")
-    try:
-        with tmp.open("w", encoding="utf-8") as f:
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())  # on disk before the swap: a power cut must not leave an empty settings.json
-        for attempt in range(5):
-            try:
-                tmp.replace(path)
-                return True
-            except PermissionError:
-                time.sleep(0.05 * (attempt + 1))
-        return False
-    except OSError:
-        return False
-    finally:
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
-
-
-def visible(s):
-    """Words as they show: no control or invisible characters (right-to-left overrides, zero-width spaces), and any
-    run of spaces or line breaks as one space."""
-    return " ".join("".join(c for c in str(s or "") if c.isspace() or unicodedata.category(c) not in ("Cc", "Cf")).split())
-
-
-def clean_name(s):
-    s = visible(s)[:24].strip()
-    if not any(c.isalnum() for c in s):  # "..." or "🎤🎤" can't be called up to the mic
-        raise QueueError("bad_name")
-    return s
-
-
-class Party:
-    """Tonight's queue. Fair order: whoever has sung least goes next; staff can pin one song to the front."""
-
-    def __init__(self, songs, songs_per_singer=2, path=None, now=time.time, max_wait=90, can_make=False):
-        self.songs, self.songs_per_singer, self.path, self.now = songs, songs_per_singer, path, now
-        self.queue, self.turns = [], {}
-        self.now_playing, self.paused, self.volume, self.help_vocals = None, False, 1.0, None
-        self.nudge, self.synctest = 0.0, False  # nudge: seconds the current song's lyrics are moved earlier
-        # can_make: this laptop has the song maker, so wished songs are waited for. Without it, a wish plays as a
-        # karaoke video max_wait seconds after it was picked.
-        self.max_wait, self.can_make = max_wait, can_make
-        self.event_date = self.day()
-        self.event_open = True
-        self.gone = []  # staff's last removes and skips, for undo: in memory only
-        self.notes = []  # why a phone's song left the line ({device, id, why, title, at}), for that phone
-        self.blocked = []  # phones (device ids and Wi-Fi addresses) staff stopped picking for tonight
-        self.last_failed = None  # {entry, why, at}: the last song the TV couldn't play, for staff to put back
-        self.break_until = 0.0  # staff's "Back in 10 minutes": nobody is called before then
-        self.sung = []  # tonight's finished songs ({name, title, artist, start, at, cheers}), for the night's summary
-
-    def day(self):
-        return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
-
-    def new_event(self, opened=True):
-        self.queue, self.turns, self.now_playing, self.gone, self.notes, self.blocked = [], {}, None, [], [], []
-        self.paused, self.synctest, self.nudge, self.last_failed, self.break_until = False, False, 0.0, None, 0.0
-        self.sung = []
-        self.event_date, self.event_open = self.day(), opened
-        self.save()
-
-    def rollover(self):
-        if self.day() != self.event_date and not self.now_playing:
-            self.new_event()
-
-    def add(self, name, device, song_id, wish=None, yt=(), catalog=None, video=False, address=None, staff=False):
-        """A wish is a song not in the library yet: it plays from the library once made, else from YouTube (yt ids).
-        catalog: its id in the song list. video: it can't be made (no timed lyrics), so it plays from YouTube.
-        address: the phone's address on the venue's Wi-Fi, so staff can take off every song a prankster's phone
-        picked, whatever guest tickets it used. staff: a singer staff put in, past a phone's limit."""
-        if not wish and (not isinstance(song_id, str) or song_id not in self.songs):
-            raise QueueError("unknown_song")
-        name = self.check(name, song_id, wish, device, staff, address)
-        entry = {"id": uuid.uuid4().hex[:8], "name": name, "device": str(device)[:64], "song_id": song_id,
-                 "at": self.now(), "pinned": False}
-        if wish:
-            entry.update(wish=wish, yt=list(yt))
-        if catalog:
-            entry["catalog"] = catalog
-        if video:
-            entry["video"] = True
-        if address:
-            entry["address"] = address
-        self.queue.append(entry)
-        self.save()
-        return entry
-
-    def check(self, name, song_id, wish=None, device=None, staff=False, address=None):
-        """Would this pick be accepted? Raises like add(), so phones hear 'no' before any slow lookup.
-        Staff may add a singer past the limits and while requests are closed, but not the same song twice."""
-        if not staff and (str(device)[:64] in self.blocked or address and address in self.blocked):
-            raise QueueError("blocked")
-        name = clean_name(name)
-        if not self.event_open and not staff:
-            raise QueueError("event_closed")
-        if len(self.queue) >= MAX_QUEUE:
-            raise QueueError("full")
-        if not staff:
-            self.name_free(name, device)
-        mine = [e for e in self.queue if e["name"].lower() == name.lower()]
-        # the same song twice: same library song, or same wish (a made wish keeps both)
-        if any((song_id and e["song_id"] == song_id) or (wish and e.get("wish") == wish) for e in mine):
-            raise QueueError("duplicate")
-        if len(mine) >= self.songs_per_singer and not staff:
-            raise QueueError("limit")
-        # friends share a phone, so a phone may wait for three people's songs, but can't fill the queue alone
-        if device and not staff and sum(e["device"] == str(device)[:64] for e in self.queue) >= 3 * self.songs_per_singer:
-            raise QueueError("limit")
-        return name
-
-    def name_free(self, name, device):
-        """Turns are counted by name, so two phones can't both wait as "Sam": the second hears it and adds a letter.
-        Friends on one phone may share it, and a name staff typed in at the desk doesn't count."""
-        mine = [e for e in self.queue + [self.now_playing or {}] if e and e["name"].lower() == name.lower()]
-        if device and any(e["device"] != str(device)[:64] and not e["device"].startswith("staff-") for e in mine):
-            raise QueueError("name_taken")
-
-    def _find(self, entry_id):
-        for e in self.queue:
-            if e["id"] == entry_id:
-                return e
-        raise QueueError("not_found")
-
-    def remove(self, entry_id, device=None, staff=False):
-        e = self._find(entry_id)
-        if not staff and e["device"] != device:
-            raise QueueError("forbidden")
-        before = self.upcoming()
-        self.queue.remove(e)
-        self._shift(before)
-        if staff:
-            self._gone(e, before.index(e))
-            self._note(e, "removed")
-        self.save()
-        return [e]
-
-    def later(self, entry_id, device):
-        """A guest lets the singer after them go first: their song goes one place back, with no strike."""
-        e = self._find(entry_id)
-        if e["device"] != device:
-            raise QueueError("forbidden")
-        order = self.upcoming()
-        if order.index(e) + 1 >= len(order):
-            raise QueueError("last")
-        self.move(entry_id, order.index(e) + 1)
-
-    def summary(self):
-        """Tonight in numbers, for staff: songs sung, singers, the most picked songs, the most cheered, how long."""
-        top = Counter((s["title"], s["artist"]) for s in self.sung).most_common(3)
-        best = max(self.sung, key=lambda s: s["cheers"], default=None)
-        return {"songs": len(self.sung), "singers": len({s["name"].lower() for s in self.sung}),
-                "top": [{"title": t, "artist": a, "count": n} for (t, a), n in top],
-                "cheered": {k: best[k] for k in ("name", "title", "cheers")} if best and best["cheers"] else None,
-                "minutes": round((self.sung[-1]["at"] - self.sung[0]["start"]) / 60) if self.sung else 0}
-
-    @staticmethod
-    def same_phone(a, b):
-        return a["device"] == b["device"] or bool(a.get("address")) and a.get("address") == b.get("address")
-
-    def remove_phone(self, entry_id):
-        e, before = self._find(entry_id), self.upcoming()
-        self.queue = [x for x in self.queue if not self.same_phone(x, e)]
-        self._shift(before)
-        gone = [x for x in before if self.same_phone(x, e)]
-        for x in gone:
-            self._gone(x, before.index(x))
-            self._note(x, "removed")
-        self.save()
-        return gone
-
-    def _gone(self, e, place, skipped=False):
-        fresh = [g for g in self.gone if self.now() - g["at"] <= UNDO_SECONDS]
-        self.gone = fresh[-4:] + [{"at": self.now(), "entry": e, "place": place, "skipped": skipped}]
-
-    def _note(self, e, why):
-        fresh = [n for n in self.notes if self.now() - n["at"] < 1800 and n["id"] != e["id"]]
-        title = self.songs.get(e["song_id"], {}).get("title") or e.get("wish", "")
-        self.notes = fresh[-99:] + [{"device": e["device"], "id": e["id"], "why": why, "title": title, "at": self.now()}]
-
-    def notes_for(self, device):
-        return [{k: n[k] for k in ("id", "why", "title")} for n in self.notes if device and n["device"] == device]
-
-    def _entry(self, entry_id):
-        """A song in the line, or the one on stage."""
-        return self.now_playing if self.now_playing and self.now_playing["id"] == entry_id else self._find(entry_id)
-
-    def rename(self, entry_id, name):
-        """Staff fix a name: a typo, or a joke the TV shouldn't show."""
-        self._entry(entry_id)["name"] = clean_name(name)
-        self.save()
-
-    def block(self, entry_id):
-        """Staff stop the phone that picked this song picking more tonight: by its ticket and its Wi-Fi address."""
-        e = self._entry(entry_id)
-        self.blocked = (self.blocked + [x for x in (e["device"], e.get("address")) if x and x not in self.blocked])[-200:]
-        self.save()
-
-    def _uncount(self, e):
-        self.turns[e["name"].lower()] = max(0, self.turns.get(e["name"].lower(), 0) - 1)
-
-    def defer(self, entry_id):
-        """"Come back later" for a singer who isn't there, on stage or in the line: they go back two places and
-        keep their turn. The second time they are taken off, and their phone says why. Answers whether they were."""
-        if self.now_playing and self.now_playing["id"] == entry_id:
-            e, self.now_playing = self.now_playing, None
-            self._uncount(e)  # they haven't sung
-            self.queue.append(e)
-            self.move(entry_id, 0)
-        e = self._find(entry_id)
-        if e.get("deferred"):
-            self.remove(entry_id, staff=True)
-            self._note(e, "no_show")
-            return True
-        e["deferred"] = True
-        self.move(entry_id, self.upcoming().index(e) + 2)
-        return False
-
-    def restore(self, entry_id):
-        """Staff take back a remove or a skip from the last minute: the song goes back where it was, and a skipped
-        singer's turn no longer counts."""
-        g = next((g for g in self.gone if g["entry"]["id"] == entry_id and self.now() - g["at"] <= UNDO_SECONDS), None)
-        lf = self.last_failed if self.last_failed and self.last_failed["entry"]["id"] == entry_id else None
-        if not g and lf and self.now() - lf["at"] < FAILED_SECONDS:
-            g = {"entry": lf["entry"], "place": 0, "skipped": False}  # "Put back": it was a glitch, try it again
-        if not g:
-            raise QueueError("not_found")
-        e = g["entry"]
-        self.check(e["name"], e["song_id"], e.get("wish"), staff=True)  # not twice, not into a full queue
-        if g in self.gone:
-            self.gone.remove(g)
-        if lf:
-            self.last_failed = None
-        self.notes = [n for n in self.notes if n["id"] != entry_id]
-        if g["skipped"]:
-            self._uncount(e)
-        self.queue.append(e)
-        self.move(e["id"], g["place"])
-        return e
-
-    def pin(self, entry_id):  # "Play next"
-        self.move(entry_id, 0)
-
-    def places(self):
-        """Every waiting song's place (None: fair order), so Undo can put them all back as they were."""
-        return {e["id"]: e.get("place") for e in self.queue}
-
-    def set_places(self, places):
-        """Undo of a move: the places as places() gave them. Songs gone meanwhile are left out."""
-        for e in self.queue:
-            to = places.get(e["id"], e.get("place"))
-            if type(to) is int and to >= 0:
-                e["place"] = to
-            else:
-                e.pop("place", None)
-            e["pinned"] = "place" in e
-        self.save()
-
-    def move(self, entry_id, to):
-        """Staff give a song a place in the line (0 plays next). Songs without one stay in fair order around it.
-        None takes the place away again: back in fair order."""
-        e = self._find(entry_id)
-        if to is None:
-            e.pop("place", None)
-            e["pinned"] = False
-            return self.save()
-        order = [x for x in self.upcoming() if x is not e]
-        order.insert(to, e)
-        for i, x in enumerate(order):
-            if x is e or "place" in x:
-                x["place"], x["pinned"] = i, True  # pinned: what saved files had before places, kept for them
-        self.save()
-
-    def _shift(self, before):
-        """Songs left the line: a song with a place moves up past each one that was ahead of it in `before`."""
-        here, gone = {e["id"] for e in self.queue}, 0
-        for i, e in enumerate(before):
-            if e["id"] not in here:
-                gone += 1
-            elif "place" in e:
-                e["place"] = i - gone
-
-    def upcoming(self):
-        """Fair order: fewest turns first, then who picked first. A song with a place counts as its singer's pick,
-        then goes in at its place."""
-        placed = sorted((e for e in self.queue if "place" in e), key=lambda e: e["place"])
-        picks, order = {}, []
-        for e in placed:
-            picks[e["name"].lower()] = picks.get(e["name"].lower(), 0) + 1
-        left = [e for e in self.queue if "place" not in e]
-        while left:
-            e = min(left, key=lambda e: (self.turns.get(e["name"].lower(), 0) + picks.get(e["name"].lower(), 0), e["at"]))
-            left.remove(e)
-            picks[e["name"].lower()] = picks.get(e["name"].lower(), 0) + 1
-            order.append(e)
-        for e in placed:
-            order.insert(e["place"], e)
-        return order
-
-    def ready(self, e):
-        return e["song_id"] in self.songs or bool(e.get("video") and e.get("yt"))
-
-    def next(self):
-        """The first singer in fair order whose song is ready. Anyone still waiting for theirs keeps their place,
-        because turns only count once sung. A song being made is waited for; YouTube only plays songs that can't be
-        made (or, with no song maker on this laptop, a wish max_wait seconds after it was picked)."""
-        if self.now_playing or self.paused or self.now() < self.break_until:  # paused, or a break: nobody new is called
-            return self.now_playing
-        # a song deleted from the library that nobody is making can never play
-        before, up = len(self.queue), self.upcoming()
-        self.queue = [e for e in self.queue if e["song_id"] in self.songs or e.get("wish")]
-        pick = next((e for e in up if self.ready(e)), None)  # a ready song is never one just dropped
-        if pick is None and not self.can_make:
-            pick = next((e for e in up if e.get("yt") and self.now() - e["at"] >= self.max_wait), None)
-        if pick:
-            self.queue.remove(pick)
-            pick["called"] = self.now()  # for the wait the next singers see
-            key = pick["name"].lower()
-            self.turns[key] = self.turns.get(key, 0) + 1
-            self.now_playing = pick
-            song = self.songs.get(pick["song_id"], {})
-            self.help_vocals = song.get("help_vocals", 0.25)
-            self.nudge = song.get("sync", {}).get("nudge", 0.0)
-        self._shift(up)
-        if pick or len(self.queue) != before:  # the TV asks every second: an idle lobby writes nothing
-            self.save()
-        return self.now_playing
-
-    def made(self, wish, slug):
-        """The song maker finished a wish: queued entries waiting for it now play the real song."""
-        for e in self.queue:
-            if e.get("wish") == wish and not e["song_id"]:
-                e["song_id"] = slug
-        self.save()
-
-    def unmakeable(self, wish):
-        """The maker gave up on a wish: entries for it play the YouTube video now, or leave if there's none."""
-        waiting, before = lambda e: e.get("wish") == wish and not e["song_id"], self.upcoming()
-        self.queue = [e for e in self.queue if not (waiting(e) and not e.get("yt"))]
-        self._shift(before)
-        for e in self.queue:
-            if waiting(e):
-                e["video"] = True
-        self.save()
-
-    def done(self, entry_id, skipped=False, failed=None):
-        """The song on stage is over: sung, skipped by staff, or failed (the TV couldn't play it: why). A failed
-        song costs no turn, and the singer's phone hears of it."""
-        if not self.now_playing or self.now_playing["id"] != entry_id:
-            return False
-        if skipped:
-            self._gone(self.now_playing, 0, skipped=True)
-        if failed:
-            self._uncount(self.now_playing)
-            self.last_failed = {"entry": self.now_playing, "why": str(failed)[:200], "at": self.now()}
-            self._note(self.now_playing, "failed")
-        if not skipped and not failed:  # sung: kept for the night's summary
-            e, song = self.now_playing, self.songs.get(self.now_playing["song_id"], {})
-            self.sung = self.sung[-499:] + [{"name": e["name"], "title": song.get("title") or e.get("wish", ""), "artist": song.get("artist", ""),
-                                             "start": e.get("called", self.now()), "at": self.now(), "cheers": e.get("cheers", 0)}]
-        self.now_playing = None
-        self.save()
-        return True
-
-    @staticmethod
-    def sound(e):
-        """A queue entry as this app writes it."""
-        return (isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("id", "name", "device", "song_id"))
-                and isinstance(e.get("at"), (int, float)) and isinstance(e.get("pinned"), bool))
-
-    SAVED = ("queue", "turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open", "blocked",
-             "break_until", "sung")
-
-    def save(self):
-        if self.path and not write_json(self.path, {**{k: getattr(self, k) for k in self.SAVED}, "saved_at": self.now()}):
-            print("warning: could not save state.json; the queue is still in memory")
-
-    @classmethod
-    def load(cls, path, songs, songs_per_singer, now=time.time):
-        p = cls(songs, songs_per_singer, path, now)
-        try:
-            state = json.loads(Path(path).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return p
-        if not isinstance(state, dict):  # valid JSON, but not what this app writes
-            return p
-        if now() - state.get("saved_at", 0) > NEW_NIGHT_AFTER:
-            return p
-        # A damaged value (a hand edit, a disk error) falls back alone; a damaged queue entry is dropped and everyone
-        # else keeps their place.
-        checks = {"paused": flag, "event_open": flag, "volume": number(0, 1), "help_vocals": number(0, 1), "nudge": number(-5, 5),
-                  "event_date": lambda v: v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None,
-                  "blocked": lambda v: v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None,
-                  "break_until": number(0, 1e11), "sung": sung_list}
-        for k in cls.SAVED:
-            v = state.get(k, getattr(p, k))
-            if k in checks and checks[k](v) is None and not (k == "help_vocals" and v is None):  # None: the song's own
-                continue
-            setattr(p, k, v)
-        p.queue = [e for e in p.queue if cls.sound(e)] if isinstance(p.queue, list) else []
-        for e in p.queue:
-            if type(e.get("place")) is not int or e["place"] < 0:
-                e.pop("place", None)
-        for i, e in enumerate(sorted((e for e in p.queue if e["pinned"] and "place" not in e), key=lambda e: e["at"])):
-            e["place"] = i  # "Play next" in a file saved before places
-        for e in p.queue:
-            e["pinned"] = "place" in e
-        p._shift(p.upcoming())  # places as they really fall: no two the same, none past the end
-        p.now_playing = p.now_playing if cls.sound(p.now_playing) else None
-        turns = p.turns if isinstance(p.turns, dict) else {}
-        p.turns = {k: v for k, v in turns.items() if isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) and v >= 0}
-        if "event_date" not in state:
-            p.event_date = tonight(datetime.fromtimestamp(state.get("saved_at", now()))).isoformat()
-        p.rollover()
-        return p
-
-
-# ---------------------------------------------------------------- web app
-
-SHELVES = ("ready", "here", "top", "classics", "irish", "german", "schlager", "80s", "rock", "country", "duets")
-LOOKS = ("stage", "pub", "neon", "daylight", "halloween")
-DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, "wifi_name": "", "wifi_password": "",
-                    "pub_name": "Karaoke Night", "port": 5000, "guest_port": 5001, "public_url": "", "max_wait_seconds": 90,
-                    "maker_timeout_seconds": 3600, "min_free_gb": 5,
-                    "hide_explicit": True, "languages": [], "auto_download": True, "library_max_gb": 20,
-                    "internet_link": True, "look": "stage", "accent": "", "icon": "🎤", "logos": [], "nights": [],
-                    "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"],
-                    # music between singers: off for a venue updating from before it existed, on in a new settings.json
-                    "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True,
-                    "interlude_seconds": 10,  # the card between two songs: the join code, who's next; 0 = none
-                    "cheers": True,  # phones can cheer the singer: sparks on the TV, the count on the applause card
-                    # the pages' languages; the first two are on the TV and the table cards. A new settings.json: ["en"]
-                    "ui_languages": ["en", "de"]}
-UI_LANGUAGES = ("en", "de", "es", "fr")  # every one has all its words in static/words.js
 TUNNEL_ADDRESS = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
@@ -512,147 +88,6 @@ def tunnel_online(url, wait=60):
         time.sleep(3)
     return False
 LIBRARY_FILES = {"instrumental.m4a", "vocals.m4a", "lyrics.json", "song.json", "cover.jpg"}
-THEME_NAMES = ("celtic", "neon80s", "disco", "rock", "ballad", "pop", "cover", "halloween")
-DEFAULT_DISPLAY = {"layout": "auto", "highlight": "auto", "size": "L", "position": "middle", "next_line": True,
-                   "dots": True, "band": False, "theme": "auto", "screen_delay_ms": 0, "motion": "full", "variety": "off"}
-
-
-def one_of(*options):
-    return lambda v: v if isinstance(v, str) and v in options else None
-
-
-def number(lo, hi, kind=float):
-    def check(v):
-        if isinstance(v, bool) or not isinstance(v, (int, float)):
-            return None
-        return kind(v) if lo <= v <= hi else None
-    return check
-
-
-def flag(v):
-    return v if isinstance(v, bool) else None
-
-
-def sung_list(v):
-    """The night's sung songs as this app writes them, or None."""
-    ok = lambda s: (isinstance(s, dict) and all(isinstance(s.get(k), str) for k in ("name", "title", "artist"))
-                    and all(isinstance(s.get(k), (int, float)) and not isinstance(s.get(k), bool) for k in ("start", "at", "cheers")))
-    return v if isinstance(v, list) and len(v) <= 500 and all(map(ok, v)) else None
-
-
-def names(v):
-    return v if isinstance(v, list) and len(v) < 40 and all(isinstance(x, str) and 0 < len(x) < 30 for x in v) else None
-
-
-def words(max_len, banned=""):
-    """A short line of printable text (no control or invisible characters), none of the banned ones."""
-    def check(v):
-        if not isinstance(v, str) or not v.isprintable() or any(c in banned for c in v):
-            return None
-        v = v.strip()
-        return v if 0 < len(v) <= max_len else None
-    return check
-
-
-def plain(max_len):
-    """Wi-Fi name and password: kept exactly as typed (spaces too), printable, may be empty."""
-    return lambda v: v if isinstance(v, str) and v.isprintable() and len(v) <= max_len else None
-
-
-def ui_languages(v):
-    ok = isinstance(v, list) and all(isinstance(x, str) and x in UI_LANGUAGES for x in v) and 0 < len(v) == len(set(v))
-    return v if ok else None
-
-
-def colour(v):
-    return v if isinstance(v, str) and re.fullmatch(r"(#[0-9a-fA-F]{6})?", v) else None  # "" = the look's own
-
-
-def shelves(v):
-    ok = isinstance(v, list) and all(isinstance(x, str) and x in SHELVES for x in v) and len(set(v)) == len(v)
-    return v if ok else None
-
-
-def nights(v):
-    """Special nights, each with its own look: [{"date": "2026-10-31", "look": "halloween", "yearly": true}]."""
-    def ok(n):
-        if not isinstance(n, dict) or set(n) != {"date", "look", "yearly"} or not isinstance(n["yearly"], bool):
-            return False
-        if not isinstance(n["date"], str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", n["date"]) or n["look"] not in LOOKS:
-            return False
-        try:
-            return bool(date.fromisoformat(n["date"]))
-        except ValueError:  # 2026-02-30
-            return False
-    return v if isinstance(v, list) and len(v) <= 50 and all(ok(n) for n in v) else None
-
-
-def tonight(now):
-    """The date of the night that's on: a karaoke night runs past midnight, so 1 am still belongs to the night before."""
-    return (now - timedelta(hours=6)).date()  # ponytail: fixed 6 am changeover, make it a setting if a venue opens mornings
-
-
-def night_look(special, day):
-    """The look of a special night on this day, or "". A yearly night comes back on its month and day."""
-    for n in special:
-        d = date.fromisoformat(n["date"])
-        leap_day = (d.month, d.day) == (2, 29) and (day.month, day.day) == (2, 28) and not calendar.isleap(day.year)
-        if d == day or (n["yearly"] and ((d.month, d.day) == (day.month, day.day) or leap_day)):
-            return n["look"]
-    return ""
-
-
-def logos(v):
-    """The venue's logos: [{"file": "logo-123.jpg", "look": "halloween"}]. Look "": for every look without its own."""
-    def ok(entry):
-        return (isinstance(entry, dict) and set(entry) == {"file", "look"} and isinstance(entry["file"], str)
-                and re.fullmatch(r"logo-\d+\.(jpg|png|webp)", entry["file"]) and (entry["look"] == "" or entry["look"] in LOOKS))
-    return v if isinstance(v, list) and len(v) <= 12 and all(ok(e) for e in v) else None
-
-
-def image_kind(data):
-    """jpg, png or webp, told by the file's first bytes; anything else is None. Never SVG: it can carry scripts."""
-    if data[:3] == b"\xff\xd8\xff":
-        return "jpg"
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return "png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    return None
-
-
-# What staff may change from the admin page, and what each value may be. Anything else (the PIN!) stays in Notepad.
-EDITABLE = {
-    "display": {"layout": one_of("auto", "classic", "scroll", "bigline", "ball", "verse", "kinetic", "card"),
-                "highlight": one_of("auto", "wipe", "glow", "pop", "spot"),
-                "size": one_of("S", "M", "L", "XL"), "position": one_of("middle", "lower"), "next_line": flag, "dots": flag,
-                "band": flag, "theme": one_of("auto", "venue", *THEME_NAMES),  # venue: tonight's theme everywhere
-                "screen_delay_ms": number(-1000, 1000, int), "motion": one_of("full", "calm", "still"),  # the TV backdrops' movement
-                "variety": one_of("off", "song", "during")},  # the TV changes its lyric screen by itself
-    "songs_per_singer": number(1, 5, int),
-    "upnext_seconds": number(5, 60, int),
-    "max_wait_seconds": number(0, 600, int),
-    "interlude_seconds": number(0, 60, int),
-    "wifi_name": plain(32),      # the longest a network name can be
-    "wifi_password": plain(63),  # WPA's longest; a shorter one than WPA allows is still the venue's own
-    "hide_explicit": flag,
-    "languages": names,  # song languages guests can find; empty = all
-    "ui_languages": ui_languages,
-    "auto_download": flag,
-    "library_max_gb": number(1, 2000, int),
-    "maker_timeout_seconds": number(30, 14400, int),
-    "min_free_gb": number(0, 100, int),
-    "pub_name": words(40),
-    "look": one_of(*LOOKS),
-    "accent": colour,
-    "icon": words(8, "<>&\"'"),  # it also goes into the pages' SVG favicon
-    "shelves": shelves,
-    "nights": nights,
-    "idle_music": flag,
-    "idle_volume": number(0.1, 1),
-    "idle_lyrics": flag,
-    "cheers": flag,
-}
 
 
 def next_to_make(party, skip=()):
@@ -661,30 +96,6 @@ def next_to_make(party, skip=()):
         if e.get("wish") and not party.ready(e) and not e.get("video") and e["wish"] not in skip:
             return e
     return None
-
-
-def merge_settings(current, changes, rules=EDITABLE):
-    """Staff changes checked key by key. One bad key refuses the lot, so nothing is half-applied."""
-    if not isinstance(changes, dict):
-        raise QueueError("bad_setting")
-    out = dict(current)
-    for k, v in changes.items():
-        rule = rules.get(k)
-        if isinstance(rule, dict):
-            out[k] = merge_settings(current.get(k, {}), v, rule)
-            continue
-        checked = rule(v) if rule else None
-        if checked is None:
-            raise QueueError("bad_setting")
-        out[k] = checked
-    return out
-
-
-def read_json(path, default):
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
 
 
 def lyric_lines(folder):

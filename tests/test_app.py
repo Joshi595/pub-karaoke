@@ -1152,7 +1152,9 @@ def test_a_change_that_could_not_be_written_says_so(client, monkeypatch, tmp_pat
     import app
     client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
     client.post("/api/next", json={})
-    monkeypatch.setattr(app, "write_json", lambda *a, **kw: False)  # a full disk, a file held by the antivirus
+    import party
+    for module in (app, party):  # the settings, and tonight's queue
+        monkeypatch.setattr(module, "write_json", lambda *a, **kw: False)  # a full disk, a file held by the antivirus
     assert client.post("/api/admin/settings", json={"upnext_seconds": 20}, headers=PIN).json == {"ok": True, "saved": False}
     assert client.post("/api/admin/tonight", json={"look": "neon"}, headers=PIN).json["saved"] is False
     assert client.post("/api/admin/help_vocals", json={"level": 0.5}, headers=PIN).json["saved"] is False

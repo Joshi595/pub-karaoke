@@ -1703,6 +1703,20 @@ def test_a_guest_is_told_next_only_when_true_and_called_on_the_sing_along_page(b
     finally: ctx.close()
 
 
+def test_a_first_time_guest_sees_a_song_on_the_first_screen_of_a_small_phone(browser, stage):
+    web, _, public = stage
+    for name, device in (("Ben", "d2"), ("Cara", "d3")):
+        web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    ctx = browser.new_context(viewport={"width": 320, "height": 640}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=de"); wait_js(p, "state && rows.length && !document.getElementById('lineup').hidden")
+        assert p.evaluate("document.querySelector('#songs .row').getBoundingClientRect().bottom <= innerHeight")  # no scrolling first
+        assert p.evaluate("!!(document.getElementById('q').compareDocumentPosition(document.getElementById('lineup')) & Node.DOCUMENT_POSITION_FOLLOWING)")
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

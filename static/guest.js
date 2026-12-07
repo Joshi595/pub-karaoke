@@ -208,6 +208,8 @@ async function search() {
 }
 let typing;
 $("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(search, 150); });
+// a phone's keyboard covers half the screen: the box goes to the top so its results show above the keyboard
+$("q").addEventListener("focus", () => { if (matchMedia("(max-width: 599px)").matches) $("q").scrollIntoView({ block: "start" }); });
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("q").blur(); } });
 $("more").onclick = () => openShelf(view.shelf, view.page + 1);
 const retryList = () => { if (listFailed && !$("songs").hasAttribute("aria-busy")) view.kind === "search" ? search() : openShelf(view.shelf); };

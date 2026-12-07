@@ -194,7 +194,7 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
   padding: var(--space-sm); border-radius: var(--radius-control); background: var(--surface); }
 .keep p { flex: 1 1 100%; margin: 0; }
 /* tonight's line-up, folded to one line, and a way to bring a friend */
-.night { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 var(--space-md); margin: var(--space-sm) 0 0; }
+.night { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 var(--space-md); margin: var(--space-lg) 0 0; }
 .lineup { flex: 1 1 auto; }
 .lineup[open] { flex-basis: 100%; }
 .lineup summary { display: flex; align-items: center; min-height: var(--control-min); cursor: pointer; font-weight: 700; }
@@ -213,7 +213,7 @@ dialog.friend .qr svg { display: block; width: 100%; height: auto; }
 dialog.friend .url { margin: 0; color: var(--fg); overflow-wrap: anywhere; max-width: 86vw; }
 dialog.friend .actions { justify-content: center; margin: 0; }
 /* a cheer for whoever is singing: a quick pop to say it went */
-.cheer { margin: var(--space-xs) var(--space-sm) 0 0; }
+.cheer { margin: var(--space-xs) var(--space-sm) 0 0; min-height: var(--control-min); }  /* beside the main task, not above it */
 .cheer.pop { animation: pop var(--quick) var(--ease); }
 @keyframes pop { 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .cheer.pop { animation: none; } }

@@ -1671,7 +1671,8 @@ def test_staff_have_songs_made_ahead_after_guests_songs(tmp_path, monkeypatch):
     c.post("/api/wish", json={"text": "Guest - Song", "name": "Anna", "device": "a"})  # a guest goes first
     assert wait(lambda: {"staff-one", "guest-song"} <= {r["slug"] for r in songs()["songs"]["rows"]})
     assert (tmp_path / "made.txt").read_text().splitlines() == ["Staff - One", "Guest - Song", "Staff - One"]
-    assert songs()["orders"] == [] and make(text="Staff - One").json["error"] == "ready"
+    assert wait(lambda: songs()["orders"] == [])                    # the files show a moment before the list is cleared
+    assert make(text="Staff - One").json["error"] == "ready"
     web.config["shutdown"]()
 
 

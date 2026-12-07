@@ -13,88 +13,57 @@
 <script src="/static/vendor/qrcode.js"></script>
 </head>
 <body>
-<p class="noprint"><button id="printBtn">Print / Drucken</button> Page 1: four table cards to cut out. Page 2: staff sheet. / Seite 1: vier Tischkarten zum Ausschneiden. Seite 2: Personal-Blatt.</p>
+<p class="noprint"><button type="button" id="printBtn" disabled>Print</button> <span id="pagesText"></span></p>
 
+<!-- Page 1: four table cards, each in one of the venue's languages. The card below is the pattern; the script fills it. -->
 <section class="page cards" id="cards">
-<div class="card" id="card">
+<template id="cardPattern">
+<div class="card">
   <img class="logo" alt="">
   <h1 class="pub">Karaoke</h1>
-  <p class="sub" data-say="cards">Sing tonight!</p>
+  <p class="sub" data-word="cards"></p>
   <div class="qrs">
-    <figure id="wifiFig"><div id="wifiQr"></div><figcaption>1. <span data-say="tvWifi">Wi-Fi</span><br><span id="wifiCap"></span></figcaption></figure>
-    <figure><div id="joinQr"></div><figcaption>2. Karaoke<br><span id="joinCap"></span></figcaption></figure>
+    <figure class="wifiFig"><div class="wifiQr"></div><figcaption>1. <span data-word="tvWifi"></span><br><span class="wifiCap"></span></figcaption></figure>
+    <figure><div class="joinQr"></div><figcaption><span class="joinNum">2. </span>Karaoke<br><span class="joinCap"></span></figcaption></figure>
   </div>
   <ol class="steps">
-    <li data-say="cardWifi" data-join="br">Join the Wi-Fi here.</li>
-    <li data-say="cardScan" data-join="br">Scan the karaoke code.</li>
-    <li data-say="cardPick" data-join="br">Type your name and pick a song, then watch the TV for your name.</li>
+    <li class="wifiStep" data-word="cardWifi"></li>
+    <li data-word="cardScan"></li>
+    <li data-word="cardPick"></li>
   </ol>
   <div class="rules">
-    <p id="ruleLimit" data-say="cardLimit"></p>
-    <p id="ruleReady" data-say="cardCallUp"></p>
+    <p class="ruleLimit" data-word="cardLimit"></p>
+    <p class="ruleReady" data-word="cardCallUp"></p>
+    <p class="ruleMake" data-word="cardReady"></p>
   </div>
 </div>
+</template>
 </section>
 
-<section class="page sheet">
-  <h1>Karaoke: staff sheet</h1>
-  <p class="sub">For the bar. Guests run the queue themselves; you only step in when something goes wrong. <span id="sheetVersion"></span></p>
-  <div class="cols">
-    <div>
-      <h2>Start the night</h2>
-      <ol>
-        <li>Switch on the TV and the sound system.</li>
-        <li>On the karaoke laptop, double-click <b>Pub Karaoke</b> on the desktop.</li>
-        <li>The TV shows the welcome screen with the QR codes. That's it.</li>
-        <li>With a TV laptop: switch on the karaoke PC and the laptop at the TV, and sign in on the laptop. The TV opens by itself.</li>
-      </ol>
-      <h2>Your staff phone</h2>
-      <ol>
-        <li>Open <b id="adminUrl"></b> on your phone (on the Wi-Fi here).</li>
-        <li>Enter the staff PIN.</li>
-        <li><b>Skip</b> (tap twice): singer not there, or the song is a mess.</li>
-        <li><b>Help vocals</b>: turn up for nervous singers, down if the original singer is too loud.</li>
-        <li><b>Play next</b>: let someone go first (birthdays!). <b>Remove</b> takes a song out.</li>
-        <li><b>Lyrics earlier / later</b>: if the words light up before or after the singing. Saved for that song.</li>
-      </ol>
-      <p class="pin">PIN: <span></span></p>
-      <h2>End of the night</h2>
-      <p>Close the TV screen with <b>Alt+F4</b> and close the small black server window. Tomorrow the queue starts fresh.</p>
-    </div>
-    <div>
-      <h2>Den Abend starten</h2>
-      <ol>
-        <li>Fernseher und Musikanlage einschalten.</li>
-        <li>Auf dem Karaoke-Laptop <b>Pub Karaoke</b> auf dem Desktop doppelklicken.</li>
-        <li>Der Fernseher zeigt den Startbildschirm mit den QR-Codes. Fertig.</li>
-        <li>Mit TV-Laptop: Karaoke-PC und Laptop am Fernseher einschalten, am Laptop anmelden. Das Fernsehbild öffnet sich von selbst.</li>
-      </ol>
-      <h2>Dein Personal-Handy</h2>
-      <ol>
-        <li><b id="adminUrlDe"></b> im Handy öffnen (im WLAN hier).</li>
-        <li>Personal-PIN eingeben.</li>
-        <li><b>Überspringen</b> (zweimal tippen): Sänger nicht da oder Song klappt nicht.</li>
-        <li><b>Hilfsgesang</b>: lauter für nervöse Sänger, leiser, wenn der Originalgesang stört.</li>
-        <li><b>Als Nächstes</b>: jemanden vorziehen (Geburtstag!). <b>Entfernen</b> nimmt einen Song raus.</li>
-        <li><b>Text früher / später</b>: wenn die Wörter vor oder nach dem Gesang aufleuchten. Wird für den Song gespeichert.</li>
-      </ol>
-      <h2>Ende des Abends</h2>
-      <p>Fernsehbild mit <b>Alt+F4</b> schließen und das kleine schwarze Server-Fenster schließen. Am nächsten Tag startet die Warteschlange neu.</p>
-    </div>
+<!-- Page 2: the staff sheet, read at a glance: the staff page's code, the PIN, the three things that go wrong most. -->
+<section class="page sheet" id="sheet">
+  <h1 id="sheetTitle"></h1>
+  <div class="phone">
+    <div id="adminQr"></div>
+    <div><p id="sheetPhone"></p><p class="addr" id="adminUrl"></p><p class="pin"><span id="sheetPin"></span> <i></i></p></div>
   </div>
-  <h2>If something goes wrong / Wenn etwas nicht klappt</h2>
-  <table>
-    <tr><th>Phones can't open the karaoke page</th><td>Guests must be on the Wi-Fi here, not mobile data (unless the internet link is on). If nobody can connect: check the laptop is on the guest Wi-Fi, then restart it with the desktop icon.<br><span class="de">Gäste müssen hier im WLAN sein, nicht im Mobilnetz (außer der Internet-Link ist an). Geht bei niemandem: Laptop im Gast-WLAN? Dann über das Desktop-Symbol neu starten.</span></td></tr>
-    <tr><th>TV says "Click or press any key to start"</th><td>Click once on the TV picture with the laptop mouse.<br><span class="de">Einmal mit der Laptop-Maus auf das Fernsehbild klicken.</span></td></tr>
-    <tr><th>TV laptop shows no karaoke</th><td>The PC must be on and the laptop on the staff network. The staff page, under <b>System status</b>, says <b>TV laptop connected</b> when it works. Then double-click <b>Pub Karaoke TV</b> on the laptop. A short drop-out is fine: the singer keeps their turn.<br><span class="de">Der PC muss an sein und der Laptop im Personal-Netz. Auf der Personal-Seite steht unter <b>Systemstatus</b> <b>TV-Laptop verbunden</b>, wenn es klappt. Dann am Laptop <b>Pub Karaoke TV</b> doppelklicken. Ein kurzer Aussetzer ist kein Problem: der Sänger behält seinen Platz.</span></td></tr>
-    <tr><th>"Another TV screen is playing"</th><td>Karaoke is already on the TV laptop. Close this screen with Alt+F4.<br><span class="de">Das Karaoke läuft schon auf dem TV-Laptop. Diesen Bildschirm mit Alt+F4 schließen.</span></td></tr>
-    <tr><th>No sound</th><td>Check the staff page isn't paused and Volume isn't at 0, then the laptop volume, then the cable to the sound system (with a TV laptop: the cable from that laptop).<br><span class="de">Personal-Seite nicht pausiert, Lautstärke nicht auf 0? Dann Laptop-Lautstärke, dann das Kabel zur Anlage (mit TV-Laptop: das Kabel von diesem Laptop).</span></td></tr>
-    <tr><th>Screen frozen</th><td>Press Alt+F4 on the laptop, then double-click the desktop icon again. Nobody loses their place.<br><span class="de">Alt+F4 drücken, dann das Desktop-Symbol wieder doppelklicken. Niemand verliert seinen Platz.</span></td></tr>
-    <tr><th>A song sounds wrong</th><td>Skip it. On the staff page, under <b>Songs</b>, delete it: the next guest who picks it gets a fresh one.<br><span class="de">Überspringen. Auf der Personal-Seite unter <b>Songs</b> löschen: wer ihn das nächste Mal wählt, bekommt ihn neu gemacht.</span></td></tr>
-    <tr><th>Words always a bit late or early</th><td>Staff page → <b>TV screen</b> → <b>Start sync test</b>. Move <b>Screen delay</b> until the flash lands on the click, then stop the test. Once is enough.<br><span class="de">Personal-Seite → <b>Fernseher</b> → <b>Synchrontest starten</b>. <b>Bildverzögerung</b> verschieben, bis Blitz und Klick zusammenfallen, dann Test beenden. Einmal reicht.</span></td></tr>
-    <tr><th>"Getting Anna's song ready…"</th><td>A new song takes <span class="makeMin">a few</span> minutes to make on this PC. Singers whose songs are ready go first; Anna keeps her place.<br><span class="de">Ein neuer Song braucht auf diesem PC <span class="makeMin">einige</span> Minuten. Wer einen fertigen Song hat, singt zuerst; Anna behält ihren Platz.</span></td></tr>
-    <tr><th>Internet is down</th><td>Songs marked Ready still work. New songs can't be made until it's back.<br><span class="de">Songs mit „Bereit“ gehen weiter. Neue Songs erst wieder, wenn das Internet zurück ist.</span></td></tr>
-  </table>
+  <h2 id="sheetProblems"></h2>
+  <dl class="problems">
+    <dt id="probStart"></dt><dd id="fixStart"></dd>
+    <dt id="probSound"></dt><dd id="fixSound"></dd>
+    <dt id="probPhones"></dt><dd id="fixPhones"></dd>
+  </dl>
+  <p class="more" id="sheetMore"></p>
+  <p class="version" id="sheetVersion"></p>
+</section>
+
+<!-- Page 3: a poster for the bar or the wall, with a 160 mm code. -->
+<section class="page poster" id="poster">
+  <h1 class="pub" id="posterName">Karaoke</h1>
+  <p class="scan" id="posterScan"></p>
+  <div id="posterQr"></div>
+  <p class="addr" id="posterUrl"></p>
+  <p class="when" id="posterWhen"></p>
 </section>
 
 <script src="/static/print.js"></script>

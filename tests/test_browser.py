@@ -696,8 +696,8 @@ def test_every_page_speaks_each_of_the_venues_languages(browser, stage):
         assert p.locator("#free").inner_text().splitlines() == ["El escenario está libre. ¡Escanea el código y elige una canción!",
                                                                "La scène est libre. Scanne le code et choisis une chanson\u00a0!"]
         web.test_client().post("/api/admin/settings", json={"songs_per_singer": 1}, headers=staff_pin)
-        p.goto(local + "/print"); wait_js(p, "document.getElementById('ruleLimit').textContent.includes('Hasta')")
-        assert p.locator("#ruleLimit").inner_text().startswith("Hasta 1 canción en espera")  # one, not "1 canciones"
+        p.goto(local + "/print"); wait_js(p, "document.querySelector('.ruleLimit')?.textContent.includes('Hasta')")
+        assert p.locator(".ruleLimit").first.inner_text().startswith("Hasta 1 canción en espera")  # one, not "1 canciones"
         assert "Escanea el código del karaoke." in p.locator(".steps").first.inner_text() and not p.evaluate(blank)
         assert not errors
     finally: p.close()
@@ -1537,6 +1537,35 @@ def test_the_tv_changes_its_lyric_screen_by_itself_each_song_and_at_long_breaks(
     pin = {"X-Pin": "999999"}
     assert web.test_client().post("/api/admin/settings", json={"display": {"variety": "song"}}, headers=pin).json["ok"]
     assert web.test_client().post("/api/admin/settings", json={"display": {"variety": "always"}}, headers=pin).status_code == 400
+
+
+def test_print_cards_in_one_language_each_a_glance_sheet_and_a_poster_and_long_text_shrinks(browser, stage):
+    web, local, _ = stage
+    s = web.config["settings"]
+    s.update(ui_languages=["en", "de"], wifi_name="The Long Network Name Of This Pub", pub_name="Thelongestpubnameinthewholecountryyes",
+             wifi_password="a-very-long-wifi-password-that-goes-on-and-on-and-on-1234567890")
+    p = browser.new_page(viewport={"width": 1200, "height": 900})
+    try:
+        errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(local + "/print")
+        wait_js(p, "document.body.classList.contains('ready') && !document.getElementById('printBtn').disabled")
+        assert p.evaluate("[...document.querySelectorAll('.card')].map(c => c.lang)") == ["en", "de", "en", "de"]
+        cards = p.locator(".card")
+        assert "Scan the karaoke code." in cards.nth(0).inner_text() and "Scanne" not in cards.nth(0).inner_text()
+        assert "Scanne den Karaoke-Code." in cards.nth(1).inner_text()
+        assert "A new song takes about 6 minutes to make." in cards.nth(0).inner_text()
+        assert p.evaluate("[...document.querySelectorAll('.card')].every(c => c.scrollHeight <= c.clientHeight + 1)")  # shrunk, not cut
+        assert p.locator("#sheetTitle").inner_text() == "Staff sheet" and p.locator("#adminQr svg").count() == 1
+        assert p.locator("#fixSound").inner_text().startswith("On the staff page")
+        assert round(p.locator("#posterQr svg").bounding_box()["width"] / 96 * 25.4) == 160              # 160 mm
+        assert p.evaluate("(n => n.scrollWidth <= n.clientWidth + 1)(document.getElementById('posterName'))")
+        assert p.locator("#posterWhen").inner_text().startswith("Join the Wi-Fi “The Long Network Name Of This Pub” first")
+        assert not errors
+        p.route("**/api/state", lambda r: r.fulfill(status=500, body="{}"))
+        p.goto(local + "/print"); wait_js(p, "!!document.querySelector('.failed')")
+        assert p.evaluate("[...document.querySelectorAll('.page')].every(n => !n.offsetHeight)")             # nothing to print
+        assert p.locator("#printBtn").is_hidden()
+    finally: p.close()
 
 
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):

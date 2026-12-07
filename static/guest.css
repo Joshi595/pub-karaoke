@@ -13,13 +13,13 @@ button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-colo
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .wrap { max-width: 560px; margin: 0 auto; }
 
-header { padding: 20px 0 var(--space-xs); display: grid; grid-template-columns: 1fr auto; gap: var(--space-xxs) var(--space-sm); align-items: start; }
-h1 { font: 400 var(--text-headline)/1.05 var(--headline-font); margin: 0; letter-spacing: .01em; min-width: 0; overflow-wrap: anywhere; }
-header .banner { grid-column: 1 / -1; }
+header { padding: 20px 0 var(--space-xs); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xxs) var(--space-sm); align-items: flex-start; }
+h1 { font: 400 var(--text-headline)/1.05 var(--headline-font); margin: 0; letter-spacing: .01em; min-width: 0; overflow-wrap: anywhere; flex: 1 1 8ch; }  /* no room beside it: the language switch goes below */
+header .banner { flex-basis: 100%; }
 header .banner.live { margin-bottom: var(--space-sm); }
 header .logo { max-height: 72px; width: auto; margin: var(--space-xxs) 0 var(--space-sm); }
 header .banner.live .logo { margin: 0; }
-.tagline { grid-column: 1 / -1; margin: 0; color: var(--muted); font-family: var(--display-font); font-style: var(--quote-style); font-size: var(--text-body-large); }
+.tagline { flex-basis: 100%; margin: 0; color: var(--muted); font-family: var(--display-font); font-style: var(--quote-style); font-size: var(--text-body-large); }
 .lang { display: flex; border: 1px solid var(--line); border-radius: var(--radius-pill); overflow: hidden; }
 .lang button { background: none; border: 0; padding: var(--space-xs) var(--space-sm); min-height: var(--control-min); color: var(--muted); font-weight: 700; }
 .lang button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
@@ -58,9 +58,17 @@ header .banner.live .logo { margin: 0; }
 .ticket .bar { height: 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, currentColor 15%, transparent); margin-top: 6px; overflow: hidden; }
 .ticket .bar i { display: block; height: 100%; background: currentColor; }
 .ticket .singReady { color: inherit; padding: 0; font-weight: 700; text-align: left; }  /* on the paper, not in the accent */
-.ticket .remove { position: absolute; right: 10px; top: 8px; background: none; border: 0; color: var(--danger); font-weight: 700; min-height: 44px; padding: 0 8px; }
+.ticket .remove { float: right; margin: -6px -10px 0 var(--space-xs); background: none; border: 0; color: var(--danger); font-weight: 700; min-height: 44px; padding: 0 8px; }
 .ticket.on, .ticket.next { background: var(--accent); color: var(--on-accent); }  /* on stage, or truly next: in the accent */
 .ticket.next .remove { color: inherit; }
+/* large text on a small phone: the place goes above the song, so the words keep the ticket's width */
+#ticketList { container-type: inline-size; }
+@container (max-width: 17em) {
+  .ticket { padding-left: 18px; }
+  .ticket::before { display: none; }
+  .ticket .count { position: static; width: auto; display: flex; align-items: baseline; gap: .3em; place-content: start; text-align: left; }
+  .ticket .count small { display: inline; margin: 0; }
+}
 /* the first ticket in full, the rest smaller: the one that matters first stands out */
 .ticket.compact { min-height: 0; padding-top: 10px; padding-bottom: 10px; }
 .ticket.compact .count { font-size: 1.6rem; }
@@ -91,12 +99,12 @@ header .banner.live .logo { margin: 0; }
 .hint.heading { font: 400 var(--text-title)/1.2 var(--display-font); color: var(--fg); }
 
 ul.songs { list-style: none; margin: 0; padding: 0; }
-.row { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: var(--space-sm); align-items: center; text-align: left;
+.row { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xxs) var(--space-sm); align-items: center; text-align: left;
   background: none; border: 0; border-bottom: 1px solid var(--line); padding: var(--space-sm) 2px; min-height: 64px; color: var(--fg); }
 .row:active, .row:hover:not(:disabled) { background: var(--surface); }
 .row { scroll-margin-top: 96px; }  /* tabbing never hides a row under the sticky search box */
 .row:disabled { cursor: default; }
-.row .info { min-width: 0; overflow-wrap: anywhere; display: grid; }
+.row .info { min-width: 0; overflow-wrap: anywhere; display: grid; flex: 1 1 9em; }  /* large text: the badge goes under the title */
 .row .t { font: 400 var(--text-body-large)/1.2 var(--display-font); }
 .row .a { color: var(--muted); font-size: var(--text-label); }
 .row .lyr { color: var(--fg); font-family: var(--display-font); font-style: var(--quote-style); font-size: var(--text-body); margin-top: 2px; }

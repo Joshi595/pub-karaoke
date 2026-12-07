@@ -1568,6 +1568,32 @@ def test_print_cards_in_one_language_each_a_glance_sheet_and_a_poster_and_long_t
     finally: p.close()
 
 
+def test_a_guest_with_large_text_on_a_small_phone_gets_whole_words(browser, stage):
+    web, _, public = stage
+    web.test_client().post("/api/admin/settings", json={"ui_languages": ["en", "de", "es", "fr"]}, headers={"X-Pin": "999999"})
+    ctx = browser.new_context(viewport={"width": 320, "height": 640}, reduced_motion="reduce", bypass_csp=True)
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        p.add_style_tag(content="html { font-size: 200% !important } body { font-size: 34px !important }")  # the phone's largest text
+        wait_js(p, "state && rows.length")
+        p.locator("#songs .row:not([disabled])").first.click()              # a first pick: the song, a name, Add
+        p.locator("#sheetName").fill("Zoe"); p.locator("#sheetAdd").click()
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 1")
+        p.evaluate("document.getElementById('toast').classList.remove('show')")
+        p.wait_for_timeout(300)
+        width = lambda sel: p.locator(sel).first.bounding_box()["width"]
+        assert width("h1") > 160                                   # four languages beside it once squeezed it to a letter a line
+        assert width("#songs .row .info") > 200                    # the badge goes under the title, not beside it
+        clear = """(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.ticket .song'));
+            const x = document.querySelector('.ticket .remove').getBoundingClientRect();
+            return [...r.getClientRects()].every(l => l.right <= x.left + 1 || l.left >= x.right - 1 || l.top >= x.bottom - 1 || l.bottom <= x.top + 1); })()"""
+        assert p.evaluate(clear)                                   # the song's words never run under Remove
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

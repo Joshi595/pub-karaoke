@@ -1283,8 +1283,9 @@ def test_the_recovery_code_is_offered_after_the_first_pick_and_when_the_limit_bl
         p.locator("#keepOk").click()
         p.reload(); wait_js(p, "state && document.querySelectorAll('#ticketList .ticket').length === 1")
         assert p.locator("#keep").is_hidden()                                 # offered once
-        p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetAdd").click()
-        wait_js(p, "!document.getElementById('sheetErr').hidden")             # the limit, on a phone that shows its song
+        p.locator("#songs .row:not([disabled])").first.click()
+        wait_js(p, "!document.getElementById('sheetErr').hidden")             # the limit, on a phone that shows its song: before Add
+        assert p.locator("#sheetAdd").is_disabled()
         assert p.locator("#sheetLost").is_hidden()
         p.locator("#sheetCancel").click()
         p.evaluate("localStorage.removeItem('guest_token'); localStorage.removeItem('device')")
@@ -1630,6 +1631,39 @@ def test_a_guest_page_that_tells_the_truth_and_asks_twice_before_a_place_is_give
         web.test_client().post("/api/admin/event", json={"action": "close"}, headers={"X-Pin": "999999"})
         wait_js(p, "document.getElementById('stage').textContent.includes('Requests are closed')", 10000)
         assert p.locator("#wishInput").is_disabled() and p.locator("#wishForm button").is_disabled()
+        assert not errors
+    finally: ctx.close()
+
+
+def test_a_guest_hears_the_limit_before_add_and_a_wrong_code_at_its_field(browser, stage):
+    web, _, public = stage
+    staff = web.test_client()
+    staff.post("/api/admin/settings", json={"songs_per_singer": 1, "wifi_name": "Pub Guests"}, headers={"X-Pin": "999999"})
+    other = lambda r: r.fulfill(status=200, content_type="application/json",
+                                body=json.dumps({"songs": [{"id": "cat-2", "title": "Other", "artist": "Band", "status": "ready"}], "artists": []}))
+    ctx = browser.new_context(viewport={"width": 390, "height": 780}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.route("**/api/search?q=other*", other)
+        p.goto(public + "/?lang=en"); wait_js(p, "state && rows.length && state.songs_per_singer === 1")
+        p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetName").fill("Zoe"); p.locator("#sheetAdd").click()
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 1")
+        p.locator("#q").fill("other"); wait_js(p, "view.kind === 'search' && rows.length === 1")
+        p.locator("#songs .row").first.click()
+        assert p.locator("#sheetAdd").is_disabled() and p.locator("#sheetErr").is_visible()   # before Add, not after it
+        p.locator("#sheetCancel").click()
+        p.locator("#friendOpen").click()
+        assert p.locator("#friendWifi").inner_text() == "Wi-Fi here: Pub Guests"               # a friend on mobile data needs it
+        p.keyboard.press("Escape")
+        p.locator("#recovery summary").click(); p.locator("#recoverInput").fill("not-a-code"); p.locator("#recoverForm button").click()
+        wait_js(p, "!document.getElementById('recoverErr').hidden")
+        assert p.locator("#recoverInput").get_attribute("aria-invalid") == "true"               # said at its field
+        party = web.config["party"]; mine = party.queue[0]["id"]
+        party.defer(mine); party.defer(mine)                                                     # called twice, not there
+        wait_js(p, "!!document.querySelector('#notes .note.no_show')", 10000)
+        p.locator("#notes .note button", has_text="Find it again").click()
+        wait_js(p, "view.kind === 'search' && document.getElementById('q').value === 'Track'")
+        assert p.locator("#notes .note").count() == 0
         assert not errors
     finally: ctx.close()
 

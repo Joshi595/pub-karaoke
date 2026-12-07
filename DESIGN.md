@@ -28,6 +28,7 @@ colors:
   lyric-unsung: "#FFF8E7"
   lyric-sung: "#F4C54A"
   lyric-ink: "#0B1A13"
+  qr-light: "#FFFFFF"
 typography:
   display:
     fontFamily: "Oswald, Arial Narrow, sans-serif"
@@ -88,6 +89,7 @@ rounded:
   ticket: "8px"
   control: "14px"
   pill: "999px"
+  sheet: "18px"
 spacing:
   xxs: "4px"
   xs: "8px"

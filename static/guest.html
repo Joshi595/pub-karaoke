@@ -79,7 +79,8 @@
     <button type="button" class="ghost" id="copyCode" data-t="copy"></button>
     <form id="recoverForm">
       <label for="recoverInput" data-t="recoverCode"></label>
-      <input id="recoverInput" autocomplete="off" spellcheck="false" maxlength="128" required>
+      <input id="recoverInput" autocomplete="off" spellcheck="false" maxlength="128" required aria-describedby="recoverErr">
+      <p class="err" id="recoverErr" role="alert" hidden></p>
       <button class="ghost" data-t="recover"></button>
     </form>
   </details>
@@ -128,6 +129,7 @@
   <h2 id="friendTitle" data-t="friendTitle"></h2>
   <div class="qr" id="friendQr" role="img" data-tl="friendQr"></div>
   <p class="url" id="friendUrl" translate="no"></p>
+  <p class="wifi" id="friendWifi" translate="no" hidden></p>
   <div class="actions">
     <button type="button" class="ghost" id="friendClose" data-t="close"></button>
     <button type="button" class="sing" id="friendShare" data-t="share" hidden></button>

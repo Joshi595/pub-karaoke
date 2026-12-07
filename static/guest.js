@@ -264,6 +264,11 @@ function renderState() {
       const p = el("p", `note ${n.why}`, t().note[n.why](n.title)), ok = el("button", "ghost", t().noteOk);
       ok.type = "button"; ok.setAttribute("aria-label", `${t().noteOk}: ${n.title}`);
       ok.onclick = () => { seenNotes = seenNotes.concat(n.id).slice(-50); store.set("seen_notes", JSON.stringify(seenNotes)); renderState(); };
+      if (n.why === "no_show") {
+        const again = el("button", "ghost", t().findAgain); again.type = "button";
+        again.onclick = () => { ok.onclick(); $("q").value = n.title; $("q").dispatchEvent(new Event("input")); $("q").scrollIntoView({ block: "start" }); };
+        p.append(again);
+      }
       p.append(ok);
       return p;
     }));
@@ -339,6 +344,7 @@ $("friendOpen").onclick = () => {
   const q = qrcode(0, "M"); q.addData(url); q.make();
   $("friendQr").innerHTML = q.createSvgTag({ cellSize: 1, margin: 4, scalable: true });  // the four-module quiet zone
   $("friendUrl").textContent = url;
+  $("friendWifi").hidden = !state?.wifi?.name; $("friendWifi").textContent = state?.wifi?.name ? t().friendWifi(state.wifi.name) : "";
   $("friendShare").hidden = !navigator.share;  // plain http has no share menu: the address shows under the code
   $("friend").showModal();
 };
@@ -423,6 +429,9 @@ function pick(song) {
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
   $("sheetErr").hidden = true; $("sheetLost").hidden = true;
   $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false;
+  if (state && state.queue.filter(e => e.mine).length >= state.songs_per_singer) {  // the PC would say no: say it now
+    sheetError(errorText("limit"), "limit"); $("sheetAdd").disabled = true;
+  }
   if (!$("sheet").open) $("sheet").showModal();
   (name ? $("sheetAdd") : $("sheetName")).focus();
 }
@@ -509,8 +518,11 @@ $("recoverForm").addEventListener("submit", async ev => {
   try {
     const data = await api("POST", "/api/guest/recover", { code: $("recoverInput").value.trim() });
     guestToken = data.token; store.set("guest_token", guestToken); $("recoveryCode").value = guestToken;
-    $("recoverInput").value = ""; poll(); toast(t().recovered);
-  } catch (code) { toast(errorText(code), true); }
+    $("recoverInput").value = ""; $("recoverErr").hidden = true; $("recoverInput").removeAttribute("aria-invalid"); poll(); toast(t().recovered);
+  } catch (code) {
+    $("recoverErr").textContent = errorText(code); $("recoverErr").hidden = false;
+    $("recoverInput").setAttribute("aria-invalid", "true"); $("recoverInput").focus();
+  }
 });
 (async function start() {
   applyLang();

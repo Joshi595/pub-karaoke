@@ -1609,7 +1609,7 @@ def test_a_guest_page_that_tells_the_truth_and_asks_twice_before_a_place_is_give
         p.route("**/api/search?q=zzz*", found([]))
         p.goto(public + "/?lang=en"); wait_js(p, "state && rows.length")
         p.locator("#q").fill("valerie"); wait_js(p, "view.kind === 'search' && rows.length === 1")
-        assert p.locator("#songs .row .badge").first.inner_text() == "Video"      # not "About 6 min to make": nothing makes it here
+        assert p.locator("#songs .row .badge").first.inner_text() == "Karaoke video"      # not "About 6 min to make": nothing makes it here
         p.locator("#songs .row").first.click()
         assert p.locator("#sheetAdd").inner_text() == "Add the video" and "make" not in p.locator("#sheetWait").inner_text()
         p.locator("#sheetCancel").click()
@@ -1629,7 +1629,7 @@ def test_a_guest_page_that_tells_the_truth_and_asks_twice_before_a_place_is_give
         rm = p.locator(".ticket .remove"); rm.click()
         assert rm.get_attribute("aria-label") == rm.inner_text()                  # a screen reader hears it armed too
         web.test_client().post("/api/admin/event", json={"action": "close"}, headers={"X-Pin": "999999"})
-        wait_js(p, "document.getElementById('stage').textContent.includes('Requests are closed')", 10000)
+        wait_js(p, "!document.getElementById('eventClosed').hidden", 10000)
         assert p.locator("#wishInput").is_disabled() and p.locator("#wishForm button").is_disabled()
         assert not errors
     finally: ctx.close()
@@ -1664,6 +1664,41 @@ def test_a_guest_hears_the_limit_before_add_and_a_wrong_code_at_its_field(browse
         p.locator("#notes .note button", has_text="Find it again").click()
         wait_js(p, "view.kind === 'search' && document.getElementById('q').value === 'Track'")
         assert p.locator("#notes .note").count() == 0
+        assert not errors
+    finally: ctx.close()
+
+
+def test_a_guest_is_told_next_only_when_true_and_called_on_the_sing_along_page(browser, stage):
+    web, _, public = stage
+    ctx = browser.new_context(viewport={"width": 320, "height": 640}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        def not_made(r):                                                          # first in line, but its song isn't made yet
+            resp = r.fetch(); body = resp.json(); body["next_up"] = None; r.fulfill(response=resp, json=body)
+        p.goto(public + "/?lang=de"); wait_js(p, "state && rows.length")
+        p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetName").fill("Zoe"); p.locator("#sheetAdd").click()
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 1")
+        p.route("**/api/state?*", not_made); p.wait_for_timeout(2500)
+        assert p.locator("#turn").inner_text() == "Als Nächstes dran, sobald dein Song fertig ist" and not p.title().startswith("🎤")
+        p.unroute("**/api/state?*")
+        wait_js(p, "document.getElementById('turn').textContent === 'Du bist als Nächstes dran!'", 5000)
+        p.evaluate("Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('http')) } })")
+        p.locator("#keepCopy").click()                                            # plain http: nothing was copied
+        assert p.evaluate("localStorage.getItem('code_kept')") is None and p.evaluate("document.getElementById('recovery').open")
+        party = web.config["party"]; mine = party.queue[0]["id"]
+        party.defer(mine); party.defer(mine)                                      # a missed call, in German, on 320 px
+        wait_js(p, "!!document.querySelector('#notes .note.no_show')", 10000)
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")   # the note's buttons wrap under its words
+        p.locator("#notes .note button").last.click()
+        p.route("**/api/search?*", lambda r: r.fulfill(status=503, content_type="application/json", body='{"error": "busy"}'))
+        p.locator("#q").fill("abba"); wait_js(p, "view.kind === 'search' && listFailed")
+        assert p.locator("#songs .row").count() == 0 and p.locator("#retry").is_visible()   # not the old results under a new search
+        p.unroute("**/api/search?*")
+        assert ctx.request.post(public + "/api/queue", headers={"X-Guest-Token": p.evaluate("guestToken")},
+                                data={"name": "Zoe", "catalog_id": "test-track"}).ok                # Zoe picks again
+        s = ctx.new_page(); s.goto(public + "/stage?back=1&lang=en")           # the same phone, following the words
+        wait_js(s, "document.getElementById('back').classList.contains('call')", 10000)
+        assert s.locator("#back").inner_text().startswith("You're next!")
         assert not errors
     finally: ctx.close()
 

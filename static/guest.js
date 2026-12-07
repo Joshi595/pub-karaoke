@@ -144,7 +144,7 @@ function renderList() {
   if (view.kind === "search") hint.textContent = rows.length || artists.length ? t().found(rows.length) : t().none;
   else if (view.kind === "artist") hint.textContent = view.artist;
   else hint.textContent = rows.length ? "" : listFailed ? t().listFailed : !loaded ? t().loading : (t().shelfEmpty[view.shelf] || t().none);
-  $("retry").hidden = !(listFailed && view.kind === "shelf");  // a list that didn't load says so, never "no songs"
+  $("retry").hidden = !(listFailed && view.kind !== "artist");  // a list that didn't load says so, never "no songs"
   const none = view.kind === "search" && !rows.length && !artists.length;
   $("askFor").hidden = !none;  // nothing found: what was typed goes into the wish form
   if (none) $("askFor").textContent = t().askFor(view.q);
@@ -199,15 +199,18 @@ async function search() {
   try {
     const got = await api("GET", `/api/search?q=${encodeURIComponent(q)}`);
     if (my !== seq) return;  // an older search answered late: the newer one wins
-    view = { kind: "search", q }; rows = got.songs; artists = got.artists; hasMore = false;
-  } catch (code) { if (my === seq) toast(errorText(code), true); return; }
+    view = { kind: "search", q }; rows = got.songs; artists = got.artists; hasMore = false; listFailed = false;
+  } catch {
+    if (my !== seq) return;
+    view = { kind: "search", q }; rows = []; artists = []; hasMore = false; listFailed = true;  // never the old results
+  }
   renderChips(); renderList();
 }
 let typing;
 $("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(search, 150); });
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("q").blur(); } });
 $("more").onclick = () => openShelf(view.shelf, view.page + 1);
-const retryList = () => { if (listFailed && !$("songs").hasAttribute("aria-busy")) openShelf(view.shelf); };
+const retryList = () => { if (listFailed && !$("songs").hasAttribute("aria-busy")) view.kind === "search" ? search() : openShelf(view.shelf); };
 $("retry").onclick = retryList;
 addEventListener("online", retryList);  // and with the next good poll
 $("askFor").onclick = () => pick({ wish: view.q.slice(0, 120) });
@@ -253,21 +256,28 @@ function renderState() {
   const closed = state.event?.open === false;
   $("eventClosed").hidden = !closed;
   document.body.classList.toggle("closed", closed);
+  const wishText = document.querySelector("#wishText"); wishText.textContent = noMaker() ? t().wishTextVideo : t().wishText;
   for (const n of [$("askFor"), ...$("wishForm").elements]) n.disabled = closed;
-  if (closed) stage.append(" ", t().closed);
+
   // Why a song of yours left the line, until it's read: staff took it off, you weren't there, or the TV couldn't play it.
   const notes = (state.notes || []).filter(n => !seenNotes.includes(n.id) && t().note[n.why]);
   const noteKey = lang + notes.map(n => n.id).join();
   if (noteKey !== renderState.notes) {
     renderState.notes = noteKey;
     $("notes").replaceChildren(...notes.map(n => {
-      const p = el("p", `note ${n.why}`, t().note[n.why](n.title)), ok = el("button", "ghost", t().noteOk);
+      const p = el("p", `note ${n.why}`), ok = el("button", "ghost", t().noteOk);
+      p.append(el("span", "text", t().note[n.why](n.title)));
       ok.type = "button"; ok.setAttribute("aria-label", `${t().noteOk}: ${n.title}`);
       ok.onclick = () => { seenNotes = seenNotes.concat(n.id).slice(-50); store.set("seen_notes", JSON.stringify(seenNotes)); renderState(); };
       if (n.why === "no_show") {
         const again = el("button", "ghost", t().findAgain); again.type = "button";
         again.onclick = () => { ok.onclick(); $("q").value = n.title; $("q").dispatchEvent(new Event("input")); $("q").scrollIntoView({ block: "start" }); };
         p.append(again);
+      }
+      if (n.why === "failed") {  // you keep your place: straight to another song
+        const other = el("button", "ghost", t().pickOther); other.type = "button";
+        other.onclick = () => { ok.onclick(); $("q").focus(); $("q").scrollIntoView({ block: "start" }); };
+        p.append(other);
       }
       p.append(ok);
       return p;
@@ -301,11 +311,12 @@ function renderState() {
 
   // The one thing a guest waits for, said once when it changes (screen readers), with a buzz and in the tab's title.
   const first = np && np.mine ? "on" : state.queue.findIndex(e => e.mine);
-  const turn = first === "on" ? t().onNow : first === 0 ? t().next : first > 0 ? t().before(first) : "";
-  if (renderState.first !== undefined && first !== renderState.first && (first === "on" || first === 0)) navigator.vibrate?.(first === "on" ? [300, 150, 300] : 250);
-  renderState.first = first;
+  const called = first === "on" || (first === 0 && isNext(state.queue[0]));  // first in line but not made yet: not next
+  const turn = first === "on" ? t().onNow : called ? t().next : first === 0 ? t().nextOnceReady : first > 0 ? t().before(first) : "";
+  if (renderState.called !== undefined && called && turn !== renderState.turn) navigator.vibrate?.(first === "on" ? [300, 150, 300] : 250);
+  renderState.called = called; renderState.turn = turn;
   if ($("turn").textContent !== turn) $("turn").textContent = turn;
-  if (first === "on" || first === 0) document.title = `🎤 ${turn}`;
+  if (called) document.title = `🎤 ${turn}`;
 
   // You're up: the whole phone says so, once a turn, with a tone if the phone lets the page play one.
   if (np && np.mine && upNow.id !== np.id) {
@@ -344,7 +355,7 @@ $("friendOpen").onclick = () => {
   const q = qrcode(0, "M"); q.addData(url); q.make();
   $("friendQr").innerHTML = q.createSvgTag({ cellSize: 1, margin: 4, scalable: true });  // the four-module quiet zone
   $("friendUrl").textContent = url;
-  $("friendWifi").hidden = !state?.wifi?.name; $("friendWifi").textContent = state?.wifi?.name ? t().friendWifi(state.wifi.name) : "";
+  $("friendWifi").hidden = !state?.wifi?.name; $("friendWifi").textContent = !state?.wifi?.name ? "" : state.wifi.has_password ? t().wifiAsk(state.wifi.name) : t().friendWifi(state.wifi.name);
   $("friendShare").hidden = !navigator.share;  // plain http has no share menu: the address shows under the code
   $("friend").showModal();
 };
@@ -428,9 +439,9 @@ function pick(song) {
   $("sheetVideo").hidden = !asVideo(song);
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
   $("sheetErr").hidden = true; $("sheetLost").hidden = true;
-  $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false;
+  $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false; $("sheetAdd").classList.remove("blocked");
   if (state && state.queue.filter(e => e.mine).length >= state.songs_per_singer) {  // the PC would say no: say it now
-    sheetError(errorText("limit"), "limit"); $("sheetAdd").disabled = true;
+    sheetError(errorText("limit"), "limit"); $("sheetAdd").disabled = true; $("sheetAdd").classList.add("blocked"); $("sheetWait").textContent = "";
   }
   if (!$("sheet").open) $("sheet").showModal();
   (name ? $("sheetAdd") : $("sheetName")).focus();
@@ -534,9 +545,10 @@ $("recoverForm").addEventListener("submit", async ev => {
   document.addEventListener("visibilitychange", () => document.hidden || poll());
 })();
 async function copyCode() {
-  store.set("code_kept", "1"); $("keep").hidden = true;
-  try { await navigator.clipboard.writeText(guestToken); toast(t().copied); }
-  catch { $("recovery").open = true; $("recoveryCode").select(); toast(t().copyManual); }  // plain http has no clipboard: highlight it
+  try { await navigator.clipboard.writeText(guestToken); store.set("code_kept", "1"); $("keep").hidden = true; toast(t().copied); }
+  catch {  // plain http has no clipboard: the code, in view and selected, to copy from the phone's menu
+    $("recovery").open = true; $("recoveryCode").scrollIntoView({ block: "center" }); $("recoveryCode").select(); toast(t().copyManual);
+  }
 }
 $("copyCode").onclick = $("keepCopy").onclick = copyCode;
 $("keepOk").onclick = () => { store.set("code_kept", "1"); $("keep").hidden = true; };

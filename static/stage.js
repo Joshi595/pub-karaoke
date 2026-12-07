@@ -4,6 +4,8 @@
 const $ = id => document.getElementById(id);
 const PARAMS = new URLSearchParams(location.search);
 const DELAY = (Number(PARAMS.get("delay")) || 0) / 1000;
+// a phone that came from the guest page: its own songs, so it can say "you're next" over the words
+const TOKEN = PARAMS.has("back") ? (() => { try { return localStorage.getItem("guest_token"); } catch { return null; } })() : null;
 let lang = "en", state = null, lines = null, linesFor = null, base = null, shown = null;
 const t = () => WORDS.for("guest", lang);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -20,13 +22,20 @@ function follow(ph, got) {
 
 async function poll() {
   try {
-    const r = await fetch("/api/state", { signal: timeout(5000) });
+    const r = await fetch("/api/state", { signal: timeout(5000), headers: TOKEN ? { "X-Guest-Token": TOKEN } : {} });
     if (!r.ok) throw new Error("state");
     state = await r.json();
     const got = performance.now(), np = state.now_playing;
     lang = [PARAMS.get("lang"), (navigator.language || "").slice(0, 2)].find(l => state.ui_languages.includes(l)) || state.ui_languages[0];
     document.documentElement.lang = lang;
-    if (PARAMS.has("back")) { $("back").hidden = false; setText($("back"), t().stageBack); }  // a phone from the guest page
+    if (PARAMS.has("back")) {  // a phone from the guest page: the way back, which calls you when it's your turn
+      const up = !!np?.mine, next = !up && !!state.next_up && !!state.queue.find(e => e.id === state.next_up.id)?.mine;
+      const call = up ? t().onNow : next ? t().next : "";
+      if (call && call !== poll.call) navigator.vibrate?.(up ? [300, 150, 300] : 250);
+      poll.call = call;
+      $("back").classList.toggle("call", !!call); $("back").hidden = false;
+      setText($("back"), call ? `${call} ${t().stageBack}` : t().stageBack);
+    }
     if (np && np.phase !== "video" && linesFor !== np.id) {  // a new song: its words, once
       linesFor = np.id; lines = null; shown = null;
       const l = await fetch("/api/lyrics", { signal: timeout(5000) }).catch(() => null);  // lost: asked again next time

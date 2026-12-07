@@ -283,7 +283,7 @@ def complete_fixture(folder):
 def client(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "port": 5000}))
     (tmp_path / "static").mkdir()
-    for page in ("guest", "admin", "tv", "print"):
+    for page in ("guest", "admin", "tv", "print", "stage"):
         (tmp_path / "static" / f"{page}.html").write_text(page)
     song = tmp_path / "library" / "a-b"
     song.mkdir(parents=True)
@@ -2007,3 +2007,24 @@ def test_staff_see_a_summary_of_the_night_and_the_tv_says_the_totals(client):
     assert s["cheered"]["cheers"] == 2 and s["top"][0] == {"title": "B", "artist": "A", "count": 2}
     assert client.get("/api/admin/summary").status_code in (401, 403)            # staff only
     assert client.get("/api/state").json["event"]["singers"] == 2
+
+
+def test_screens_that_follow_get_the_songs_words_and_where_the_tv_is(client, tmp_path):
+    words = [{"start": 1, "end": 2, "text": "Hi there", "extra": "x", "words": [{"w": "Hi", "t": 1, "e": 1.4, "x": 0}]}]
+    (tmp_path / "library" / "a-b" / "lyrics.json").write_text(json.dumps(words))
+    assert client.get("/api/lyrics").status_code == 404                              # nobody on stage
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    tv = {"X-Player": "tv-1"}
+    np = client.post("/api/next", json={}, headers=tv).json["entry"]
+    assert client.get("/api/lyrics").json == {"id": np["id"], "lines": [
+        {"start": 1, "end": 2, "text": "Hi there", "words": [{"w": "Hi", "t": 1, "e": 1.4}]}]}  # the words and their times only
+    assert client.get("/api/state").json["playhead"] is None                        # the TV hasn't said where it is
+    client.get("/api/state", headers={**tv, "X-Playhead": f"12.5 {np['id']}"})
+    ph = client.get("/api/state").json["playhead"]
+    assert ph["id"] == np["id"] and ph["t"] == 12.5 and 0 <= ph["age"] < 1 and ph["running"] is True
+    client.post("/api/admin/pause", json={"paused": True}, headers=PIN)
+    assert client.get("/api/state").json["playhead"]["running"] is False
+    client.get("/api/state", headers={**tv, "X-Playhead": f"nan {np['id']}"})       # a bad number is never passed on
+    assert client.get("/api/state").json["playhead"] is None
+    for page in ("/board", "/stage", "/preview"):
+        assert client.get(page).status_code == 200

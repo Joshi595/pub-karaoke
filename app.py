@@ -1496,6 +1496,8 @@ def create_app(root):
             rate_limit("pick-ip", client_ip(), 60, 60)
         if public_request() and request.path in ("/api/search", "/api/browse"):
             rate_limit("search", client_ip(), 600, 60)
+        if public_request() and request.path == "/api/lyrics":
+            rate_limit("lyrics", client_ip(), 120, 60)  # a phone asks once a song; a table of them, a few times
 
     @app.post("/api/guest")
     def guest_create():
@@ -1715,8 +1717,11 @@ def create_app(root):
         status = getattr(e, "code", 500)
         return jsonify(error={404: "not_found", 405: "bad_request", 413: "too_large"}.get(status, "error")), status
 
-    for page in ("admin", "tv"):
+    for page in ("admin", "tv", "stage"):
         app.add_url_rule(f"/{page}", page, lambda page=page: send_from_directory(static, f"{page}.html"))
+    # The TV page in its two quiet modes: a second screen that never runs the queue, and a look shown on a phone.
+    for page in ("board", "preview"):
+        app.add_url_rule(f"/{page}", page, lambda: send_from_directory(static, "tv.html"))
 
     @app.get("/print")
     def print_page():
@@ -1730,6 +1735,32 @@ def create_app(root):
         if slug not in songs or name not in LIBRARY_FILES:
             abort(404)
         return send_from_directory(root / "library" / slug, name)
+
+    def follow_view():
+        """Where the TV is in the song on stage, for screens that follow it: fresh (under 3 s) and for this song only."""
+        ph, np = player["playhead"], party.now_playing
+        if not ph or not np or ph[0] != np["id"] or time.monotonic() - ph[2] >= 3:
+            return None
+        return {"id": ph[0], "t": ph[1], "age": round(time.monotonic() - ph[2], 2), "running": not party.paused}
+
+    lyric_cache = {}  # the song on stage's words: {entry id: lines}, read once
+    @app.get("/api/lyrics")
+    def api_lyrics():
+        """The words and their times of the song on stage, for the singer's monitor and phones singing along. The one
+        library file a phone may read, and only for the song being sung now."""
+        with lock:
+            np = party.now_playing
+            slug = np and np["song_id"] in songs and not np.get("video") and np["song_id"]
+            eid = np and np["id"]
+        if not slug:
+            raise QueueError("not_found")
+        if eid not in lyric_cache:
+            raw = read_json(root / "library" / slug / "lyrics.json", [])
+            lines = [{"start": l["start"], "end": l["end"], "text": l.get("text", ""),
+                      "words": [{k: w[k] for k in ("w", "t", "e") if k in w} for w in l.get("words", []) if isinstance(w, dict)]}
+                     for l in (raw if isinstance(raw, list) else []) if isinstance(l, dict) and "start" in l and "end" in l]
+            lyric_cache.clear(); lyric_cache[eid] = lines
+        return jsonify(id=eid, lines=lyric_cache[eid])
 
     @app.get("/api/search")
     def api_search():
@@ -1781,7 +1812,7 @@ def create_app(root):
                     at = number(0, 7200)(float(at))  # a checked number: a NaN here would break every page's JSON
                 except ValueError:
                     at = None
-                player["playhead"] = (eid[:64], round(at, 1)) if at is not None and eid else None
+                player["playhead"] = (eid[:64], round(at, 1), time.monotonic()) if at is not None and eid else None
                 fps, _, chip = request.headers.get("X-Draw", "").partition(" ")  # "frames-a-second chip"; "-": still, no rate
                 try:
                     fps = number(0, 240)(float(fps))
@@ -1822,7 +1853,7 @@ def create_app(root):
                                  "has_password": bool(settings["wifi_password"])},
                            event={"date": party.event_date, "open": party.event_open, "sung": sum(party.turns.values()),
                                   "singers": sum(1 for v in party.turns.values() if v > 0)},
-                           message=message_view(),
+                           message=message_view(), playhead=follow_view(),
                            next_up=next((v for v, e in zip(queue, upcoming) if party.ready(e)), None),  # a peek: nobody is called
                            pub_name=settings["pub_name"], look=venue_look(), nights=settings["nights"], logos=settings["logos"], version=version(), app_version=VERSION,
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],

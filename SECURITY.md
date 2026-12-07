@@ -16,6 +16,9 @@ Use `app.py` or `run_karaoke.py` to start the server. The deployment has two lis
 local TV and private data, and **port 5001** for public/LAN guest and staff traffic. The tunnel targets 5001. The
 public WSGI boundary is server-owned and cannot be changed by proxy headers. It blocks the TV page and its controls,
 library downloads and the print pages, and always removes the Wi-Fi password. A reverse proxy must never target 5000.
+One exception to "the library is the TV's": `GET /api/lyrics` gives any phone the words and their times of the song
+on stage now (for singing along and the singer's screen), never a file, limited to 120 a minute per address. The
+second-TV board, the singer's screen and the look preview (`/board`, `/stage`, `/preview`) only read.
 The local listener answers only requests addressed to `localhost` or an IP address, never a website's name (DNS
 rebinding).
 

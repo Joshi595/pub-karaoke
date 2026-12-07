@@ -226,11 +226,33 @@ function paint(p, line, t) {
   });
 }
 
-// The look: a URL preview beats the staff's choice, which beats the theme's own style.
+// A TV that changes by itself (display.variety). "song": a lyric screen and highlight that work together, another pair
+// than the song before, and never the same backdrop twice running. "during": also the next pair at each instrumental
+// break of 8 s or more, and the song's most repeated line gets a lift. Only where staff left the choice on Auto.
+const PAIRS = [["classic", "wipe"], ["bigline", "glow"], ["verse", "wipe"], ["kinetic", "pop"], ["card", "glow"], ["ball", "wipe"], ["classic", "spot"]];
+let pairAt = null, liftText = null, lastPair = -1, lastSongTheme = null, lyricIndex = 0;
+const varietyNow = () => PARAMS.get("variety") || state?.display?.variety || "off";
+function planVariety() {  // once a song, never per frame or per poll: lookNow() is compared on every poll
+  pairAt = null; liftText = null; lyricIndex = 0;
+  $("lines").classList.remove("lift");
+  const v = varietyNow();
+  if (v === "off" || !lyrics?.length) return;
+  const first = lastPair = (lastPair + 1 + Math.floor(Math.random() * (PAIRS.length - 1))) % PAIRS.length;  // not the last one
+  const step = [];  // the long breaks before each line: a pure function of the line, so Start again replays the same
+  lyrics.forEach((l, i) => { step[i] = (step[i - 1] || 0) + (v === "during" && i > 0 && l.start - lyrics[i - 1].end >= 8 ? 1 : 0); });
+  pairAt = i => PAIRS[(first + step[Math.max(0, Math.min(i, step.length - 1))]) % PAIRS.length];
+  if (v !== "during") return;
+  const counts = {};
+  lyrics.forEach(l => { const k = l.text.trim().toLowerCase(); if (k) counts[k] = (counts[k] || 0) + 1; });
+  const [text, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] || [];
+  liftText = n > 1 ? text : null;  // the one most repeated line, not every line sung twice
+}
+
+// The look: a URL preview beats the staff's choice, which beats the TV's own variety, which beats the theme's style.
 function lookNow() {
-  const d = state?.display || {}, th = THEMES[themeName] || THEMES.cover;
+  const d = state?.display || {}, th = THEMES[themeName] || THEMES.cover, pair = pairAt?.(lyricIndex);
   const pick = (k, fallback) => PARAMS.get(k) || (d[k] && d[k] !== "auto" ? d[k] : fallback);
-  return { layout: pick("layout", th.layout || "classic"), highlight: pick("highlight", th.highlight || "wipe"),
+  return { layout: pick("layout", pair?.[0] || th.layout || "classic"), highlight: pick("highlight", pair?.[1] || th.highlight || "wipe"),
            size: PARAMS.get("size") || d.size || "L", position: d.position || "middle", band: !!d.band,
            next_line: d.next_line !== false, dots: d.dots !== false };
 }
@@ -269,6 +291,8 @@ function updateLyrics(t) {
   let i = lines.findIndex(l => l.end > t);
   if (i < 0) i = lines.length;
   const line = lines[i], showTitle = t < titleUntil;
+  if (pairAt && i !== lyricIndex) { lyricIndex = i; if (JSON.stringify(lookNow()) !== JSON.stringify(look)) applyLook(); }  // a long break: the next screen
+  $("lines").classList.toggle("lift", !!liftText && line?.text.trim().toLowerCase() === liftText);
   $("title").classList.toggle("gone", !showTitle);
   $("lyrics").style.visibility = $("cardCover").style.visibility = showTitle ? "hidden" : "visible";
   const soon = j => lines[j] && lines[j].start - t < 8;  // lines more than 8 s away wait; the gap bar shows instead
@@ -763,10 +787,14 @@ async function playVideo(ids) {
 async function sing(entry, bufs, alive) {
   // the song's own theme starts with the song: the call-up before it and the applause after it are the venue's
   const forced = state?.display?.theme, scenes = nightScenes();  // staff can set one theme for the whole night
-  await setTheme(forced && forced !== "auto" && forced !== "venue" ? forced : scenes ? another(scenes, themeName) : entry.theme || "cover",
-                 `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`, entry.song_id);
+  const fixed = forced && forced !== "auto" && forced !== "venue";
+  let name = fixed ? forced : scenes ? another(scenes, themeName) : entry.theme || "cover";
+  if (!fixed && varietyNow() !== "off" && name === lastSongTheme)  // changing by itself: never the same backdrop twice running
+    name = another(Object.keys(THEMES).filter(n => !LOOK_THEMES.halloween.includes(n)), lastSongTheme);
+  lastSongTheme = name;
+  await setTheme(name, `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`, entry.song_id);
   if (!alive()) return;
-  song = bufs; lyrics = bufs.lyrics; look = null; applyLook();
+  song = bufs; lyrics = bufs.lyrics; planVariety(); look = null; applyLook();
   coverOf(`/library/${encodeURIComponent(entry.song_id)}/cover.jpg`);
   $("tTitle").textContent = entry.title; $("tArtist").textContent = entry.artist; $("tSinger").textContent = entry.name;
   $("outroWho").textContent = entry.name;
@@ -867,6 +895,7 @@ function startDemo(name) {
             line(32, "This line is long on purpose so that it has to wrap onto two lines on a narrow screen"),
             line(42.4, hook), line(45.6, "And round we go again", { again: 1.6 })];
   current = { name: "Anna", artist: "Demo Artist", title: `Theme: ${name}` };
+  planVariety();
   $("barSinger").textContent = "Anna"; $("barSong").textContent = `Theme: ${name} – Demo Artist`; sayNext($("barNext"), "Ben");
   titleUntil = 0; $("reconnecting").hidden = true; $("outroWho").textContent = "Anna";
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });

@@ -182,6 +182,8 @@ body { font-family: var(--body-font); }
 /* spot: the word being sung stands out; the words already sung step back */
 #lyrics.hl-spot #lines .line.now .w.done { opacity: .55; }
 #lyrics.hl-spot .w.on { filter: brightness(1.2) drop-shadow(0 0 .22em var(--sung)); }
+/* the song's most repeated line, when the TV changes by itself during songs: a lift, no movement */
+#lines.lift .line.now { filter: drop-shadow(0 0 .35em var(--sung)); }
 /* each word: --sung-lit is set here, not on :root, because the theme sets --sung on the body */
 .w { --sung-lit: var(--sung); }
 @supports (color: oklch(from red l c h)) { .w { --sung-lit: oklch(from var(--sung) 0.97 min(c, 0.09) h); } }

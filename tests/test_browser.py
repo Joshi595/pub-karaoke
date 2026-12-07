@@ -1519,6 +1519,26 @@ def test_the_new_lyric_screens_show_their_lines_and_keep_the_words_in_time(brows
                                   headers={"X-Pin": "999999"}).json["ok"]
 
 
+def test_the_tv_changes_its_lyric_screen_by_itself_each_song_and_at_long_breaks(browser, stage):
+    web, local, _ = stage
+    p = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(local + "/tv?demo=cover&variety=during&t=14")              # the hook, sung twice in the demo song
+        wait_js(p, "document.querySelector('#lines .line.now .w')")
+        assert p.evaluate("JSON.stringify(pairAt(0)) === JSON.stringify(pairAt(3))")   # no long break between them
+        assert p.evaluate("JSON.stringify(pairAt(3)) !== JSON.stringify(pairAt(4))")   # 12 s of music before line 4
+        layout = p.evaluate("pairAt(3)[0]")
+        assert p.evaluate(f"document.getElementById('lyrics').classList.contains('layout-{layout}')")
+        assert p.evaluate("document.getElementById('lines').classList.contains('lift')")  # the most repeated line
+        assert p.evaluate("planVariety(); const a = pairAt(0); planVariety(); JSON.stringify(a) !== JSON.stringify(pairAt(0))")
+        assert not errors
+    finally: p.close()
+    pin = {"X-Pin": "999999"}
+    assert web.test_client().post("/api/admin/settings", json={"display": {"variety": "song"}}, headers=pin).json["ok"]
+    assert web.test_client().post("/api/admin/settings", json={"display": {"variety": "always"}}, headers=pin).status_code == 400
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

@@ -514,7 +514,7 @@ def tunnel_online(url, wait=60):
 LIBRARY_FILES = {"instrumental.m4a", "vocals.m4a", "lyrics.json", "song.json", "cover.jpg"}
 THEME_NAMES = ("celtic", "neon80s", "disco", "rock", "ballad", "pop", "cover", "halloween")
 DEFAULT_DISPLAY = {"layout": "auto", "highlight": "auto", "size": "L", "position": "middle", "next_line": True,
-                   "dots": True, "band": False, "theme": "auto", "screen_delay_ms": 0, "motion": "full"}
+                   "dots": True, "band": False, "theme": "auto", "screen_delay_ms": 0, "motion": "full", "variety": "off"}
 
 
 def one_of(*options):
@@ -627,7 +627,8 @@ EDITABLE = {
                 "highlight": one_of("auto", "wipe", "glow", "pop", "spot"),
                 "size": one_of("S", "M", "L", "XL"), "position": one_of("middle", "lower"), "next_line": flag, "dots": flag,
                 "band": flag, "theme": one_of("auto", "venue", *THEME_NAMES),  # venue: tonight's theme everywhere
-                "screen_delay_ms": number(-1000, 1000, int), "motion": one_of("full", "calm", "still")},  # the TV backdrops' movement
+                "screen_delay_ms": number(-1000, 1000, int), "motion": one_of("full", "calm", "still"),  # the TV backdrops' movement
+                "variety": one_of("off", "song", "during")},  # the TV changes its lyric screen by itself
     "songs_per_singer": number(1, 5, int),
     "upnext_seconds": number(5, 60, int),
     "max_wait_seconds": number(0, 600, int),

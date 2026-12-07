@@ -15,10 +15,52 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 **Languages**
 - Spanish and French, besides English and German. On the staff page under *Venue look*, pick your main language and which others phones offer; the TV and the table cards show the first two. After this update a venue keeps English and German.
 
-**Staff page**
+**Staff desk**
+- The staff page is a desk for the laptop by the TV: *Tonight*, *Songs* and *Setup* tabs. From 1024 px wide the stage,
+  the running order and tonight's controls sit side by side; on a phone they stack, with the tabs at the bottom.
+- Add a singer with the song search, give a song a place in the line (everyone else stays fair around it), rename a
+  singer, block a phone for the night, and "Come back later" for a singer who isn't there. A remove or a skip can be
+  undone for a minute.
+- A song the TV can't play keeps the singer's turn, and staff see it with *Put back*. Status chips and alerts say what
+  to do; an offline bar says when the page last heard from the PC.
+- *Songs*: have songs made ahead, see the song maker's queue and cancel from it, search the library.
+- Keyboard shortcuts on the laptop: Space pauses, S skips, R starts again, N adds a singer, / searches, [ and ] move
+  the lyrics, ? lists them all.
+- A message on the TV, with *Last call* (also closes requests) and *Back in 10 minutes* (holds the next singer).
+- Tonight's summary (songs, singers, the most picked, the most cheered), copied as text.
+- *Setup* has a first-night checklist, the guest Wi-Fi, the call-up time, the video wait, the card between songs, and
+  the other screens with their codes.
 - Take every song one phone picked off the queue with two taps.
 - "Saved." only shows when the setting was written to disk. A lockout after wrong PINs says how long it lasts, and that the PC itself can still unlock.
 - A forgotten sync test switches itself off after five minutes. "Add a night" no longer changes tonight's look.
+
+**TV**
+- Readable from the room: one type scale inside safe margins, a dark stage in every look, a soft shade behind the
+  words, and the word being sung is the brightest thing on screen.
+- The join code reads from further back: a labelled card in the corner during songs, a card with a big code between
+  songs, and *Show the join code* for staff.
+- The venue keeps its own look around the song; a song's theme colours only the song. The scenes say who is next,
+  why the TV is waiting and when the night is over. Long names fit without breaking inside a word.
+- Every song's backdrop is redrawn to run on the PC's graphics chip, and stays dark behind the words. Each venue look has scenes of its own: a stage curtain and follow-spots, brass light for a pub, neon tubes, an evening sky.
+- Staff choose how the backdrop moves (full, calm or still) and hear when the TV draws without its graphics chip or
+  under 45 frames a second. `/tv?demo=cover&meter=1` shows what a scene costs on your PC.
+- New lyric screens: *verse*, *kinetic* and *card* (the album cover beside the words), and the *spot* highlight. The TV
+  can change screen and backdrop by itself, each song or also at long breaks (*Setup*, *Variety*).
+- Cheers from phones rise as sparks at the sides, and the applause card counts them.
+
+**Guests**
+- A pick opens a sheet that says "Adding…" until the answer. Tickets say truthfully when you're next, and your place
+  stays in sight as you scroll. "You're up" takes the whole phone with the countdown, and you can let the next singer
+  go first.
+- A name is checked before it is kept, and two phones can't both wait as Sam. Every problem says what happened and
+  what to do next; the recovery code is offered after your first song.
+- Tonight's line-up, *Bring a friend* (the join code across the whole phone), *Cheer* while someone sings, and *Sing
+  along on your phone*.
+
+**More screens and print**
+- `/board` is a second TV with the line-up and the join code; `/stage` is a screen for the singer (or any phone) with
+  the words in time with the TV; `/preview` shows a look on a phone.
+- Table cards in one language each, a staff sheet you can read at a glance, and an A4 poster with a 160 mm code.
 
 **Safer nights**
 - The TV and phones no longer wait behind a slow search, a library reload or a disk measurement.
@@ -53,7 +95,6 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - One phone can hold songs for three people, but can no longer fill the queue alone.
 
 **TV and table cards**
-- Every song's backdrop is redrawn to run on the PC's graphics chip, and stays dark behind the words. Each venue look has scenes of its own: a stage curtain and follow-spots, brass light for a pub, neon tubes, an evening sky.
 - A song that won't play says so to the singer instead of silently calling the next name.
 - The Wi-Fi QR code works for open networks; German possessives read "Hans' Song"; a tidier lobby.
 

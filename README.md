@@ -47,7 +47,8 @@ flowchart LR
 
 There are two parts:
 
-- **The live app** serves three pages: the guests' page at `/`, the staff page at `/admin` and the TV at `/tv`.
+- **The live app** serves the guests' page at `/`, the staff page at `/admin` and the TV at `/tv`, plus a second
+  TV at `/board`, a screen for the singer at `/stage` and the printables at `/print`.
 - **The song maker** turns `Artist - Title` into a karaoke song:
   1. It fetches timed lyrics and downloads the song.
   2. It removes the vocals with AI.
@@ -78,9 +79,31 @@ cd pub-karaoke
 
 **First start:** setup creates `settings.json` with a random **staff PIN**. Open that file locally in a text editor to read or change it. Staff open `/admin` using the guest/internet address and enter it there. An existing default PIN is backed up and replaced automatically on startup.
 
-**What's new:** each version's changes are in [CHANGELOG.md](CHANGELOG.md). Updating keeps your settings, songs and logos.
-
 **The full song list:** at first, guests can only find the songs in `starter-songs.txt`. To let them search about 90,000 songs, download the CSV song list from [KaraFun's song list page](https://www.karafun.com/karaoke-song-list.html) and save it as `library/karafuncatalog.csv`, then restart. Download it again now and then for new songs.
+
+## Updating
+
+Updating keeps your `settings.json`, your songs (`library/`), logos and backups. Each version's changes, and anything
+to switch on afterwards, are in [CHANGELOG.md](CHANGELOG.md).
+
+- **A pub PC set up with `Setup-Pub-PC.bat`:** download `Setup-Pub-PC.bat` from the
+  [latest release](https://github.com/Joshi595/pub-karaoke/releases/latest) and run it again. It checks the package
+  and replaces the app's files.
+- **Installed with `setup.bat` or `setup.sh`:** close the TV screen and the server window (with autostart, end the
+  tasks **Pub Karaoke server** and **Pub Karaoke TV** in Task Scheduler), then `git pull`, or unzip the new code over
+  the folder, and run the setup script again.
+
+Pages that are open load the new version by themselves; the TV waits until no song is playing.
+
+## Uninstalling
+
+1. Stop it: close the server window. With autostart on Windows, delete the tasks **Pub Karaoke server** and **Pub
+   Karaoke TV** in Task Scheduler; on Linux run `systemctl --user disable --now pub-karaoke.service` and delete
+   `~/.config/autostart/pub-karaoke.desktop`.
+2. With `Setup-Pub-PC.bat`, also remove its firewall rule in an administrator PowerShell:
+   `Remove-NetFirewallRule -Name PubKaraoke-In`.
+3. Delete the **Pub Karaoke** desktop icon and the app's folder (`%LOCALAPPDATA%\PubKaraoke\App` with
+   `Setup-Pub-PC.bat`). To come back later, keep `settings.json`, `library/` and `backups/`: put them in a new install.
 
 ## Make it yours
 
@@ -278,12 +301,15 @@ rehearsal at the venue.
 
 | Path | What it is |
 |---|---|
-| `app.py` | The live app: queue, routes, PIN, internet link. |
+| `app.py` | The live app: routes, PIN, the TV, the song maker, internet link. |
+| `party.py` | Tonight's queue: the fair order, staff places, undo, the night's record. |
+| `config.py` | Settings: defaults, how each one is checked, safe file writes. |
 | `catalog.py` | Search and song lists. |
 | `make_songs.py` | The song maker. |
-| `static/` | The pages. `looks.css` holds the looks; `themes.js` holds the TV's song backgrounds. A look with a backdrop of the same name (`halloween`) shows it for every song: a new holiday look is one palette, one backdrop and its name in `LOOKS` and `THEME_NAMES`. |
+| `static/` | The pages. `looks.css` holds the looks; `backdrop.js` and `themes.js` draw the TV's song backgrounds. A look with a backdrop of the same name (`halloween`) shows it for every song: a new holiday look is one palette, one backdrop and its name in `LOOKS` and `THEME_NAMES`. |
 | `tests/` | The tests. |
 
+How the parts fit together, and the rules that keep a night running: [docs/architecture.md](docs/architecture.md).
 Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the checks and the house rules.
 
 ## Credits

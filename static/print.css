@@ -19,7 +19,7 @@ h1 { font: 400 2.1em/1.05 var(--headline-font); color: var(--on-paper); margin: 
 .qrs figure { margin: 0; text-align: center; }
 .qrs svg { width: 75%; height: auto; display: block; margin: 0 auto; }  /* 32 mm: easy to scan, and the card's rules still fit */
 .qrs figure:only-child svg { width: 50%; }
-.qrs figcaption { font-size: .76em; margin-top: 1mm; overflow-wrap: anywhere; }
+.qrs figcaption { font-size: .86em; margin-top: 1mm; overflow-wrap: anywhere; }  /* 9 pt: the Wi-Fi password is read, not glanced at */
 ol.steps { margin: 4mm 0 0; padding-left: 5mm; }
 ol.steps li { margin-bottom: 1.5mm; }
 .rules { margin-top: 3mm; padding-top: 2.5mm; border-top: 1px solid var(--rule); font-size: .86em; }

@@ -1296,6 +1296,29 @@ def test_the_recovery_code_is_offered_after_the_first_pick_and_when_the_limit_bl
     finally: ctx.close()
 
 
+def test_a_guest_sees_tonights_line_up_and_can_bring_a_friend_with_the_join_code(browser, stage):
+    web, _, public = stage
+    tv = web.test_client()
+    for name, device in (("Ben", "d2"), ("Cara", "d3")):
+        tv.post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    ctx = browser.new_context(viewport={"width": 320, "height": 640}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        wait_js(p, "state && !document.getElementById('lineup').hidden")
+        assert p.locator("#lineupTitle").inner_text() == "Tonight's line-up (2)"
+        p.locator("#lineupTitle").click()
+        assert p.locator("#lineupList li").all_inner_texts() == ["Ben", "Cara"]   # as on the TV
+        p.locator("#friendOpen").click()
+        assert p.evaluate("document.getElementById('friend').open")
+        assert p.locator("#friendQr svg").count() == 1 and p.locator("#friendUrl").inner_text() == p.evaluate("state.join_url")
+        assert p.locator("#friendQr").bounding_box()["width"] >= 260           # the code fills the phone's width
+        p.keyboard.press("Escape")
+        assert not p.evaluate("document.getElementById('friend').open")
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

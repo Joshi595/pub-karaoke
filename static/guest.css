@@ -175,6 +175,23 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
 .keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); margin: var(--space-sm) 0 0;
   padding: var(--space-sm); border-radius: var(--radius-control); background: var(--surface); }
 .keep p { flex: 1 1 100%; margin: 0; }
+/* tonight's line-up, folded to one line, and a way to bring a friend */
+.night { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 var(--space-md); margin: var(--space-sm) 0 0; }
+.lineup { flex: 1 1 auto; }
+.lineup[open] { flex-basis: 100%; }
+.lineup summary { display: flex; align-items: center; min-height: var(--control-min); cursor: pointer; font-weight: 700; }
+.lineup ol { margin: 0 0 var(--space-sm); padding-left: 1.8em; }
+.lineup li { padding: var(--space-xxs) 0; overflow-wrap: anywhere; }
+.lineup li.mine { font-weight: 700; color: var(--accent-text); }
+#friendOpen { min-height: var(--control-min); }
+/* the join code, as big as the phone allows, for a friend's camera */
+dialog.friend { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border-radius: 0; text-align: center; }
+dialog.friend[open] { display: grid; place-content: center; justify-items: center; gap: var(--space-md); }
+dialog.friend h2 { font-size: var(--text-headline); margin: 0; }
+dialog.friend .qr { width: min(86vw, 58vh); background: var(--qr-light); padding: var(--space-sm); border-radius: var(--radius-control); line-height: 0; }
+dialog.friend .qr svg { display: block; width: 100%; height: auto; }
+dialog.friend .url { margin: 0; color: var(--fg); overflow-wrap: anywhere; max-width: 86vw; }
+dialog.friend .actions { justify-content: center; margin: 0; }
 .recovery { margin: var(--space-lg) 0; overflow-wrap: anywhere; }
 .recovery summary { cursor: pointer; min-height: var(--control-min); padding: var(--space-xs) 0; }
 .recovery label { display: block; margin-top: var(--space-sm); }

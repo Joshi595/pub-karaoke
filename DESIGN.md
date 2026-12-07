@@ -260,6 +260,8 @@ bright red that is never quieter than a warning) and all four font roles
 accent as text; the text colour when a venue's accent is under 4.5:1), `--focus` (the focus ring), `--scrim`
 (behind words on the TV), `--paper-bad` (the failed-action toast) and `--on-danger`. A test computes every text,
 edge and accent pair in all five looks (`test_every_look_reads_in_a_dark_room`).
+The one colour no look sets is `--qr-light` (tokens.css): a join code is dark squares on white in every look, so
+phones scan it.
 
 ## Typography
 

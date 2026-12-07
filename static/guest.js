@@ -288,8 +288,31 @@ function renderState() {
     chime();
   }
   if (!(np && np.mine) && $("upNow").open) $("upNow").close();
+  renderLineup();
 }
 const upNow = { id: null, left: 0, at: 0 };
+
+// Tonight's line-up: the next names, as on the TV, with your own in the accent.
+function renderLineup() {
+  const next = state.queue.slice(0, 8);
+  $("lineup").hidden = !next.length;
+  const key = lang + JSON.stringify([state.queue.length, next.map(e => [e.name, !!e.mine])]);
+  if (key === renderLineup.key) return;
+  renderLineup.key = key;
+  $("lineupTitle").textContent = t().lineupTitle(state.queue.length);
+  $("lineupList").replaceChildren(...next.map(e => { const li = el("li", e.mine ? "mine" : null); li.append(el("bdi", null, e.name)); return li; }));
+}
+// Bring a friend: the TV's join code on this phone, as big as it goes, and the phone's share menu where it has one.
+$("friendOpen").onclick = () => {
+  const url = state?.join_url || location.origin + "/";
+  const q = qrcode(0, "M"); q.addData(url); q.make();
+  $("friendQr").innerHTML = q.createSvgTag({ cellSize: 1, margin: 4, scalable: true });  // the four-module quiet zone
+  $("friendUrl").textContent = url;
+  $("friendShare").hidden = !navigator.share;  // plain http has no share menu: the address shows under the code
+  $("friend").showModal();
+};
+$("friendShare").onclick = () => navigator.share({ title: state?.pub_name, url: $("friendUrl").textContent }).catch(() => {});
+$("friendClose").onclick = () => $("friend").close();
 function countUp() {  // the call-up's seconds, as on the TV; then "Grab the mic"
   const left = Math.ceil(upNow.left - (performance.now() - upNow.at) / 1000);
   $("upNowCount").textContent = left > 0 ? t().upNowCount(left) : t().onNow;

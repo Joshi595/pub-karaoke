@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/static/looks.css">
 <script src="/static/words.js"></script>
 <script src="/static/look.js"></script>
+<script src="/static/vendor/qrcode.js"></script>
 <link rel="stylesheet" href="/static/guest.css">
 </head>
 <body>
@@ -38,6 +39,14 @@
       <button type="button" class="link" id="keepOk" data-t="noteOk"></button>
     </div>
   </section>
+
+  <div class="night">
+    <details class="lineup" id="lineup" hidden>
+      <summary id="lineupTitle"></summary>
+      <ol id="lineupList"></ol>
+    </details>
+    <button type="button" class="link" id="friendOpen" data-t="friend"></button>
+  </div>
 
   <div class="search">
     <input id="q" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" data-tp="search" aria-controls="songs">
@@ -110,6 +119,16 @@
   <p class="song" id="upNowSong" translate="no"></p>
   <p class="count" id="upNowCount"></p>
   <button type="button" class="ok" id="upNowOk" data-t="upNowOk"></button>
+</dialog>
+
+<dialog id="friend" class="friend" aria-labelledby="friendTitle">
+  <h2 id="friendTitle" data-t="friendTitle"></h2>
+  <div class="qr" id="friendQr" role="img" data-tl="friendQr"></div>
+  <p class="url" id="friendUrl" translate="no"></p>
+  <div class="actions">
+    <button type="button" class="ghost" id="friendClose" data-t="close"></button>
+    <button type="button" class="sing" id="friendShare" data-t="share" hidden></button>
+  </div>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

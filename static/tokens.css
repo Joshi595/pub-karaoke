@@ -9,6 +9,8 @@
   --space-xxs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 32px; --space-xxl: 48px;
   /* control heights: the touch minimum, standard buttons and inputs, the main action of a sheet or the desk */
   --control-min: 44px; --control: 52px; --control-main: 60px;
+  /* the one colour that is not a look's: a join code scans as dark squares on white, in every look */
+  --qr-light: #fff;
   /* radii: the ticket and thumbnails, controls and panels, a phone's bottom sheet, buttons and chips */
   --radius-ticket: 8px; --radius-control: 14px; --radius-sheet: 18px; --radius-pill: 999px;
   /* motion: a control's state, a toast or sheet, a scene on the TV, all on one curve */

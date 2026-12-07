@@ -22,7 +22,7 @@ Nobody has to sit at the laptop.
 
 | The TV | A guest's phone | The staff page |
 |---|---|---|
-| ![The TV lobby with QR codes and the queue](docs/screenshots/tv.png) | ![A guest's phone with their song ticket](docs/screenshots/guest.png) | ![The staff page](docs/screenshots/staff.png) |
+| ![The TV during a song: the words light up in time, the singer and who is next at the bottom](docs/screenshots/tv.png) | ![A guest's phone with their song ticket](docs/screenshots/guest.png) | ![The staff desk on a laptop: who is on stage, the line-up and tonight's event](docs/screenshots/staff.png) |
 
 ## Features
 
@@ -132,7 +132,7 @@ Everything else is on the staff page under **Venue look**, and saved in `setting
 - **Logos:** JPG, PNG or WebP pictures up to 1 MB, shown with your name on the TV (also beside the singer's name during songs), the phones and the table cards. Each is framed like a lit sign in the look's accent colour, so any logo fits any look. A look can have logos of its own, such as Halloween versions of yours: on those nights they show instead, and with several, the TV changes to another one with each song.
 - **Song lists on guests' phones:** choose from Ready now, Popular here, Top hits, Crowd favourites, Irish, German, Schlager, 80s, Rock, Country and Duets.
 
-![The four looks](docs/screenshots/looks.png)
+![A guest's phone in the four looks: stage, pub, neon and daylight](docs/screenshots/looks.png)
 
 **`starter-songs.txt`** is the hand-picked list: one `Artist - Title` per line, under `# Crowd favourites`, `# Irish` and `# German`. It fills those three lists and gives the song maker its first batch. The Irish and German sections are examples: edit them for your venue.
 

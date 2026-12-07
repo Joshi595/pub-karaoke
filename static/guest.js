@@ -259,6 +259,7 @@ function renderState() {
       tickets.push(ticket(e, String(i + 1), when, false, isNext(e), tickets.length > 0));
     });
     $("tickets").hidden = !tickets.length;
+    $("keep").hidden = !tickets.length || !!store.get("code_kept");  // after the first pick, until it's been taken
     $("ticketList").replaceChildren(...tickets);
   }
   // the pill by the search box: your place, once the tickets are out of sight
@@ -364,12 +365,20 @@ function pick(song) {
   $("sheetWait").textContent = song.wish ? t().sheetWish(wait) : t().sheetWait(wait, make);
   $("sheetVideo").hidden = !asVideo(song);
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
-  $("sheetErr").hidden = true;
+  $("sheetErr").hidden = true; $("sheetLost").hidden = true;
   $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false;
   if (!$("sheet").open) $("sheet").showModal();
   (name ? $("sheetAdd") : $("sheetName")).focus();
 }
-function sheetError(text) { $("sheetErr").textContent = text; $("sheetErr").hidden = false; }
+function sheetError(text, code) {
+  $("sheetErr").textContent = text; $("sheetErr").hidden = false;
+  // "another Mia is waiting" or "you have songs waiting" on a phone that shows none: maybe they're on the old phone
+  $("sheetLost").hidden = !(code === "name_taken" || code === "limit" && !state?.queue.some(e => e.mine));
+}
+$("sheetLost").onclick = () => {
+  pendingSong = null; $("sheet").close();
+  $("recovery").open = true; $("recoverInput").focus();
+};
 $("sheetForm").addEventListener("submit", async ev => {
   ev.preventDefault();
   const song = pendingSong, who = ($("sheetNameRow").hidden ? name : $("sheetName").value.trim()).slice(0, 24);
@@ -392,7 +401,7 @@ $("sheetForm").addEventListener("submit", async ev => {
   } catch (code) {
     adding = null;
     if (code === "no_lyrics") return pick({ ...song, video: true });  // no timed lyrics: the karaoke video instead
-    pick(song); sheetError(nameError(code, who));
+    pick(song); sheetError(nameError(code, who), code);
     if (code === "bad_name" || code === "name_taken") { $("sheetNameRow").hidden = false; $("sheetName").value = who; $("sheetName").focus(); }
   } finally { adding = null; renderList(); }
 });
@@ -455,7 +464,10 @@ $("recoverForm").addEventListener("submit", async ev => {
   setInterval(() => document.hidden || poll(), 2000);  // a phone in a pocket doesn't ask, for its battery and the laptop
   document.addEventListener("visibilitychange", () => document.hidden || poll());
 })();
-$("copyCode").onclick = async () => {
+async function copyCode() {
+  store.set("code_kept", "1"); $("keep").hidden = true;
   try { await navigator.clipboard.writeText(guestToken); toast(t().copied); }
-  catch { $("recoveryCode").select(); toast(t().copyManual); }  // plain http has no clipboard: highlight the code instead
-};
+  catch { $("recovery").open = true; $("recoveryCode").select(); toast(t().copyManual); }  // plain http has no clipboard: highlight it
+}
+$("copyCode").onclick = $("keepCopy").onclick = copyCode;
+$("keepOk").onclick = () => { store.set("code_kept", "1"); $("keep").hidden = true; };

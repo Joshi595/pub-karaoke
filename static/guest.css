@@ -171,6 +171,10 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
 .asof { margin: 0 0 var(--space-xs); color: var(--muted); font-size: var(--text-label); }
 .way { margin: 0 0 var(--space-sm); max-width: 100%; overflow-wrap: anywhere; }
 .connection { padding: var(--space-sm); border: 2px solid var(--accent); border-radius: var(--radius-control); }
+/* the private code, offered once a guest has a song: changed phones or lost songs come back with it */
+.keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); margin: var(--space-sm) 0 0;
+  padding: var(--space-sm); border-radius: var(--radius-control); background: var(--surface); }
+.keep p { flex: 1 1 100%; margin: 0; }
 .recovery { margin: var(--space-lg) 0; overflow-wrap: anywhere; }
 .recovery summary { cursor: pointer; min-height: var(--control-min); padding: var(--space-xs) 0; }
 .recovery label { display: block; margin-top: var(--space-sm); }

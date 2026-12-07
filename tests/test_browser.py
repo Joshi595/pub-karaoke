@@ -1264,6 +1264,38 @@ def test_every_guest_state_says_what_happened_and_offers_a_way_on(browser, stage
     finally: ctx.close()
 
 
+def test_the_recovery_code_is_offered_after_the_first_pick_and_when_the_limit_blocks_a_pick(browser, stage, tmp_path):
+    web, _, public = stage
+    web.test_client().post("/api/admin/settings", json={"songs_per_singer": 1}, headers={"X-Pin": "999999"})
+    second = tmp_path / "library" / "test-second"  # a second ready song: the limit, not the duplicate rule, stops the next pick
+    shutil.copytree(tmp_path / "library" / "test-track", second)
+    (second / "song.json").write_text(json.dumps({"artist": "Test", "title": "Second", "duration": 1.5, "theme": "cover"}))
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        wait_js(p, "state && rows.length === 2")
+        assert p.locator("#keep").is_hidden()                                 # nothing to keep yet
+        p.locator("#songs .row").first.click(); p.locator("#sheetName").fill("Mia"); p.locator("#sheetAdd").click()
+        wait_js(p, "!document.getElementById('keep').hidden")
+        assert "Changed phones or lost your songs?" in p.locator("#keep").inner_text()
+        p.locator("#keepOk").click()
+        p.reload(); wait_js(p, "state && document.querySelectorAll('#ticketList .ticket').length === 1")
+        assert p.locator("#keep").is_hidden()                                 # offered once
+        p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetAdd").click()
+        wait_js(p, "!document.getElementById('sheetErr').hidden")             # the limit, on a phone that shows its song
+        assert p.locator("#sheetLost").is_hidden()
+        p.locator("#sheetCancel").click()
+        p.evaluate("localStorage.removeItem('guest_token'); localStorage.removeItem('device')")
+        p.reload(); wait_js(p, "state && rows.length")                       # a lost ticket: no songs show, Mia still waits
+        p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetAdd").click()  # the phone still says Mia
+        wait_js(p, "!document.getElementById('sheetLost').hidden")
+        p.locator("#sheetLost").click()
+        assert p.evaluate("document.getElementById('recovery').open && document.activeElement.id === 'recoverInput'")
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

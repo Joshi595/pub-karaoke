@@ -122,6 +122,8 @@ const WORDS = {
       copy: "Copy code",
       copied: "Copied. Keep it somewhere safe.",
       copyManual: "Selected: copy it with your phone's menu.",
+      keepText: "Changed phones or lost your songs? This private code brings them back. Keep a copy.",
+      lostSongs: "Changed phones or lost your songs? Use your code",
     },
     de: {
       tagline: "Such dir einen Song aus. Wir rufen dich auf.",
@@ -240,6 +242,8 @@ const WORDS = {
       copy: "Code kopieren",
       copied: "Kopiert. Gut aufbewahren.",
       copyManual: "Markiert: über das Menü deines Handys kopieren.",
+      keepText: "Handy gewechselt oder Songs weg? Mit diesem privaten Code kommen sie zurück. Heb ihn dir auf.",
+      lostSongs: "Handy gewechselt oder Songs weg? Nimm deinen Code",
     },
     es: {
       tagline: "Elige una canción. Te llamaremos.",
@@ -358,6 +362,8 @@ const WORDS = {
       copy: "Copiar código",
       copied: "Copiado. Guárdalo en un lugar seguro.",
       copyManual: "Seleccionado: cópialo con el menú de tu móvil.",
+      keepText: "¿Cambiaste de móvil o perdiste tus canciones? Este código privado las recupera. Guarda una copia.",
+      lostSongs: "¿Cambiaste de móvil o perdiste tus canciones? Usa tu código",
     },
     fr: {
       tagline: "Choisis une chanson. On t'appellera.",
@@ -479,6 +485,8 @@ const WORDS = {
       copy: "Copier le code",
       copied: "Copié. Garde-le en lieu sûr.",
       copyManual: "Sélectionné\u00a0: copie-le avec le menu de ton téléphone.",
+      keepText: "Nouveau téléphone ou chansons perdues\u00a0? Ce code privé les retrouve. Garde-le de côté.",
+      lostSongs: "Nouveau téléphone ou chansons perdues\u00a0? Utilise ton code",
     },
   },
   staff: {

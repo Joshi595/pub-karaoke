@@ -32,6 +32,11 @@
     <h2 id="ticketsTitle" data-t="mine"></h2>
     <p class="asof" id="asOf" hidden></p>
     <div id="ticketList"></div>
+    <div class="keep" id="keep" hidden>
+      <p data-t="keepText"></p>
+      <button type="button" class="ghost" id="keepCopy" data-t="copy"></button>
+      <button type="button" class="link" id="keepOk" data-t="noteOk"></button>
+    </div>
   </section>
 
   <div class="search">
@@ -54,7 +59,7 @@
       <button class="ghost" data-t="wishButton"></button>
     </form>
   </section>
-  <details class="recovery">
+  <details class="recovery" id="recovery">
     <summary data-t="recovery"></summary>
     <p data-t="recoveryHelp"></p>
     <label for="recoveryCode" data-t="recoveryCode"></label>
@@ -92,6 +97,7 @@
       <input id="sheetName" maxlength="24" autocomplete="nickname">
     </div>
     <p class="err" id="sheetErr" role="alert" hidden></p>
+    <button type="button" class="link" id="sheetLost" data-t="lostSongs" hidden></button>
     <div class="actions">
       <button type="button" class="ghost" id="sheetCancel" data-t="cancel"></button>
       <button class="sing" id="sheetAdd"></button>

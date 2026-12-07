@@ -196,6 +196,11 @@ dialog.friend .qr { width: min(86vw, 58vh); background: var(--qr-light); padding
 dialog.friend .qr svg { display: block; width: 100%; height: auto; }
 dialog.friend .url { margin: 0; color: var(--fg); overflow-wrap: anywhere; max-width: 86vw; }
 dialog.friend .actions { justify-content: center; margin: 0; }
+/* a cheer for whoever is singing: a quick pop to say it went */
+.cheer { margin: var(--space-xs) 0 0; }
+.cheer.pop { animation: pop var(--quick) var(--ease); }
+@keyframes pop { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .cheer.pop { animation: none; } }
 .recovery { margin: var(--space-lg) 0; overflow-wrap: anywhere; }
 .recovery summary { cursor: pointer; min-height: var(--control-min); padding: var(--space-xs) 0; }
 .recovery label { display: block; margin-top: var(--space-sm); }

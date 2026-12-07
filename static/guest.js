@@ -49,7 +49,7 @@ function errorText(code) {
   return typeof e === "function" ? e(state ? state.songs_per_singer : 2) : e;
 }
 async function api(method, url, body, ms = 20000) {
-  if (method === "POST" && /^\/api\/(queue|wish|name)$/.test(url) && !guestToken) await ensureGuest();
+  if (method === "POST" && /^\/api\/(queue|wish|name|cheer)$/.test(url) && !guestToken) await ensureGuest();
   let r;
   try { r = await fetch(url, { method, headers: { "Content-Type": "application/json", "X-Guest-Token": guestToken },
     signal: timeout(ms), body: body ? JSON.stringify(body) : undefined }); }
@@ -235,6 +235,10 @@ function renderState() {
   } else {
     stage.textContent = state.queue.length ? t().waiting(state.queue.length).trim() : t().stageFree;
   }
+  // a cheer for someone else's song, once they're singing, when staff allow it
+  const cheer = !!(np && !np.mine && state.cheers && np.phase !== "callup");
+  $("cheer").hidden = !cheer;
+  if (cheer) $("cheer").setAttribute("aria-label", t().cheerFor(np.name));
   // the music between singers: it's made, so it can be sung at once
   const idle = !np && state.event?.open !== false && state.idle?.song;
   $("playing").hidden = !idle;
@@ -307,6 +311,12 @@ function renderState() {
   renderLineup();
 }
 const upNow = { id: null, left: 0, at: 0 };
+$("cheer").onclick = async () => {
+  const b = $("cheer");
+  b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");  // again on every tap
+  try { await api("POST", "/api/cheer", { device }); }
+  catch (code) { if (code !== "busy" && code !== "no_song") toast(errorText(code), true); }  // too many: the button just rests
+};
 
 // Tonight's line-up: the next names, as on the TV, with your own in the accent.
 function renderLineup() {

@@ -1384,6 +1384,30 @@ def test_staff_words_show_in_the_lobby_and_once_along_the_top_of_a_song_never_ov
     finally: staff.close(); tv.close()
 
 
+def test_phones_cheer_the_singer_sparks_rise_on_the_tv_and_the_applause_says_how_many(browser, stage, tmp_path):
+    web, local, public = stage
+    web.config["settings"]["display"]["motion"] = "full"                                          # sparks are motion
+    long_stems(tmp_path / "library" / "test-track", 8)
+    c = web.test_client()
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    tv = browser.new_page(viewport={"width": 1280, "height": 720}, reduced_motion="reduce")
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        tv.goto(local + "/tv")
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en")
+        wait_js(p, "state?.now_playing?.phase === 'singing' && !document.getElementById('cheer').hidden", timeout=15000)
+        assert p.locator("#cheer").get_attribute("aria-label") == "Cheer for Anna"
+        for _ in range(3): p.locator("#cheer").click()
+        wait_js(tv, "document.querySelectorAll('#sparks i').length > 0")
+        xs = tv.evaluate("[...document.querySelectorAll('#sparks i')].map(s => s.getBoundingClientRect().left / innerWidth)")
+        assert all(x < 0.1 or x > 0.9 for x in xs)                                               # along the sides
+        wait_js(tv, "scene === 'applause'", timeout=15000)
+        assert tv.locator("#clapCheers").inner_text().startswith("3 cheers from the room")
+        assert not errors
+    finally: tv.close(); ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

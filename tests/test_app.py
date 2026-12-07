@@ -1979,3 +1979,16 @@ def test_a_break_ends_by_itself_and_survives_a_restart(tmp_path):
     assert q.next() is None                                                      # still on the break after a restart
     clock[0] += 601
     assert q.next()["name"] == "Anna"
+
+
+def test_phones_cheer_the_singer_within_limits_and_staff_can_switch_cheers_off(client):
+    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    assert client.post("/api/cheer", json={"device": "d2"}).json["error"] == "no_song"  # nobody on stage
+    client.post("/api/next", json={})
+    assert all(client.post("/api/cheer", json={"device": "d2"}).json["ok"] for _ in range(10))
+    assert client.post("/api/cheer", json={"device": "d2"}).status_code == 429          # one phone can't flood it
+    st = client.get("/api/state").json
+    assert st["now_playing"]["cheers"] == 10 and st["cheers"] is True
+    client.post("/api/admin/settings", json={"cheers": False}, headers=PIN)
+    assert client.post("/api/cheer", json={"device": "d3"}).json["error"] == "cheers_off"
+    assert client.get("/api/state").json["cheers"] is False

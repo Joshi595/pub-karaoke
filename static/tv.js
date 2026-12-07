@@ -426,6 +426,21 @@ function writeLines(node, said) {
   if (node.textContent !== said.join("")) node.replaceChildren(...said.flatMap((s, i) => i ? [document.createElement("br"), s] : [s]));
 }
 function sayAll(node, key, ...args) { writeLines(node, both(key, ...args)); }
+// Cheers from phones: a spark for each along the sides, at most 12 a second; the applause card says how many.
+function cheered() {
+  const np = state.now_playing;
+  if (!current || !np || np.id !== current.id) return;
+  const now = Math.max(0, Math.floor(Number(np.cheers) || 0)), n = now - (current.cheers ?? now);
+  current.cheers = now;
+  if (scene !== "singing" || motionNow() !== "full") return;
+  for (let i = 0; i < Math.min(n, 12); i++) {
+    const s = document.createElement("i"), left = Math.random() < 0.5;
+    s.style.left = `${left ? 1 + Math.random() * 8 : 91 + Math.random() * 8}vw`;
+    s.style.animationDelay = `${i / 12}s`;  // spread over the second the poll covers
+    s.onanimationend = () => s.remove();
+    $("sparks").append(s);
+  }
+}
 // Staff's words for the room: in the lobby and between songs, and along the top of one song, once, never over the words.
 let msgSung = null, msgTimer = 0;
 function renderMessage() {
@@ -535,7 +550,7 @@ async function poll() {
     player.setVolume(Math.round(state.volume * 100));
     if (state.paused !== videoPaused) { videoPaused = state.paused; videoPaused ? player.pauseVideo() : player.playVideo(); }
   }
-  renderLobby(); renderBar(); renderNight(); renderMessage(); followMotion();
+  renderLobby(); renderBar(); renderNight(); renderMessage(); cheered(); followMotion();
   reloadIfUpdated(state.version, scene === "lobby" && !busy && !current);  // updated: the new files, between songs
   if (scene === "singing") applyLook();  // staff changed the look mid-song
   // only a state fetched after this song started can say it was skipped (an older response predates /api/next)
@@ -651,6 +666,9 @@ async function performSong(entry) {
   await finish(entry, alive);
   if (!alive()) return;
   $("clapWho").textContent = entry.name;
+  const cheers = current?.cheers || 0;  // the real number from the room, never a score
+  $("clapCheers").hidden = !cheers;
+  if (cheers) sayAll($("clapCheers"), "tvCheers", cheers);
   renderBar();  // who is next, from the newest state
   show("applause"); fitName($("clapWho"));
   cycleLobbyTheme();  // the venue's backdrop is back for the applause

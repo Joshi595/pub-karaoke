@@ -244,6 +244,14 @@ body { font-family: var(--body-font); }
 .lineup .msg, .inter .msg { margin: 0 0 3vh; font: 700 var(--tv-lyric)/1.2 var(--lyric-font); color: var(--accent); overflow-wrap: anywhere; }
 #songMsg { position: fixed; top: var(--safe-y); left: 50%; transform: translateX(-50%); z-index: 3; max-width: 56vw; margin: 0; padding: 1.5vh 2vw;
   background: var(--panel); border-radius: 2vh; font: 700 var(--tv-s)/1.3 var(--lyric-font); text-align: center; overflow-wrap: anywhere; }
+/* cheers from phones: sparks in the venue's colours rising along the sides, away from the words; none when calm */
+#sparks { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+#sparks i { position: absolute; bottom: 14vh; width: 1.6vh; height: 1.6vh; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 2vh var(--accent); animation: rise 2.4s var(--ease) both; }
+#sparks i:nth-child(even) { background: var(--tv-text); box-shadow: 0 0 2vh var(--tv-text); }
+@keyframes rise { from { transform: translateY(0) scale(.6); opacity: 0; } 15% { opacity: 1; } to { transform: translateY(-46vh) scale(1); opacity: 0; } }
+:root:not([data-motion="full"]) #sparks { display: none; }
+#applause .cheers { margin-top: 2vh; font: 700 var(--tv-s)/1.3 var(--lyric-font); }
 #applause { display: grid; place-content: center; text-align: center; }
 #applause p { margin: 0; font: 400 var(--tv-lyric)/1.2 var(--title-font); }  /* the label under the name's size */
 /* a burst of the venue's colours behind the name, then who sings next */

@@ -466,6 +466,7 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     # music between singers: off for a venue updating from before it existed, on in a new settings.json
                     "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True,
                     "interlude_seconds": 10,  # the card between two songs: the join code, who's next; 0 = none
+                    "cheers": True,  # phones can cheer the singer: sparks on the TV, the count on the applause card
                     # the pages' languages; the first two are on the TV and the table cards. A new settings.json: ["en"]
                     "ui_languages": ["en", "de"]}
 UI_LANGUAGES = ("en", "de", "es", "fr")  # every one has all its words in static/words.js
@@ -625,6 +626,7 @@ EDITABLE = {
     "idle_music": flag,
     "idle_volume": number(0.1, 1),
     "idle_lyrics": flag,
+    "cheers": flag,
 }
 
 
@@ -1113,7 +1115,8 @@ def create_app(root):
                  else "callup" if elapsed is None and party.now() - np.get("called", 0) < settings["upnext_seconds"] else "singing")
         left = max(0, round(settings["upnext_seconds"] - (party.now() - np.get("called", 0)))) if phase == "callup" else 0
         return {**info(np), **view(np, device), "yt": np.get("yt", []), "restarts": np.get("restarts", 0),
-                "phase": phase, "elapsed": elapsed, "callup_left": left}  # the singer's phone counts down with the TV
+                "phase": phase, "elapsed": elapsed, "callup_left": left,  # the singer's phone counts down with the TV
+                "cheers": np.get("cheers", 0)}
 
     def mark(v):
         """Search results: say which songs can only play as a YouTube video, and which one is being made now."""
@@ -1806,12 +1809,12 @@ def create_app(root):
                            making_minutes=math.ceil(make_estimate() / 60),
                            idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
-                           night=night_view or None, can_make=party.can_make,
+                           night=night_view or None, can_make=party.can_make, cheers=settings["cheers"],
                            show_code=max(0, math.ceil(show_code_until[0] - time.monotonic())),  # seconds left, a whole number
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
-                                                    "idle_music", "idle_volume", "idle_lyrics")})
+                                                    "idle_music", "idle_volume", "idle_lyrics", "cheers")})
 
     @app.post("/api/queue")
     def api_add():
@@ -1881,6 +1884,23 @@ def create_app(root):
             name = clean_name(b.get("name"))
             party.name_free(name, device)
         return jsonify(ok=True, name=name)
+
+    @app.post("/api/cheer")
+    def api_cheer():
+        """A cheer from a phone for the singer on stage: sparks on the TV and the count on the applause card."""
+        b = body()
+        device = guest_device(required=True) or str(b.get("device", ""))[:64]
+        with lock:
+            if not settings["cheers"]:
+                raise QueueError("cheers_off")
+            if not party.now_playing:
+                raise QueueError("no_song")
+        rate_limit("cheer", device or client_ip(), 10, 30)  # one phone: ten in half a minute
+        rate_limit("cheer-ip", client_ip(), 60, 30)  # one address, whatever phones are behind it
+        with lock:
+            if party.now_playing:
+                party.now_playing["cheers"] = min(9999, party.now_playing.get("cheers", 0) + 1)
+        return jsonify(ok=True)
 
     @app.post("/api/queue/<entry_id>/later")
     def api_later(entry_id):

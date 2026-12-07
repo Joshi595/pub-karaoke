@@ -1717,6 +1717,31 @@ def test_a_first_time_guest_sees_a_song_on_the_first_screen_of_a_small_phone(bro
     finally: ctx.close()
 
 
+def test_a_refused_add_keeps_the_name_and_a_failed_search_never_says_no_match(browser, stage):
+    web, _, public = stage
+    ctx = browser.new_context(viewport={"width": 390, "height": 780}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en"); wait_js(p, "state && rows.length")
+        p.route("**/api/queue", lambda r: r.fulfill(status=503, content_type="application/json", body='{"error": "busy"}'))
+        p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetName").fill("Zoe"); p.locator("#sheetAdd").click()
+        wait_js(p, "!document.getElementById('sheetErr').hidden")
+        assert p.locator("#sheetName").input_value() == "Zoe"                     # not typed again after a busy PC
+        p.locator("#sheetCancel").click(); p.unroute("**/api/queue")
+        p.route("**/api/search?*", lambda r: r.abort())
+        p.locator("#q").fill("queen"); wait_js(p, "view.kind === 'search' && listFailed")
+        assert "No match" not in p.locator("#hint").inner_text() and p.locator("#askFor").is_hidden()
+        def singing(r):                                                           # on stage, but the TV hasn't said where it is
+            resp = r.fetch(); body = resp.json()
+            body["now_playing"] = {"id": "x1", "name": "Cara", "title": "Track", "phase": "singing", "mine": False}
+            body["playhead"] = None
+            r.fulfill(response=resp, json=body)
+        s = ctx.new_page(); s.route("**/api/state", singing); s.goto(public + "/stage?lang=en")
+        wait_js(s, "document.getElementById('note').textContent === 'Waiting for the TV…'", 10000)
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

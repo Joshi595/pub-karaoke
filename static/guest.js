@@ -141,11 +141,11 @@ function renderList() {
   $("more").hidden = !hasMore;
   const hint = $("hint");
   hint.classList.toggle("heading", view.kind === "artist");
-  if (view.kind === "search") hint.textContent = rows.length || artists.length ? t().found(rows.length) : t().none;
+  if (view.kind === "search") hint.textContent = listFailed ? t().listFailed : rows.length || artists.length ? t().found(rows.length) : t().none;
   else if (view.kind === "artist") hint.textContent = view.artist;
-  else hint.textContent = rows.length ? "" : listFailed ? t().listFailed : !loaded ? t().loading : (t().shelfEmpty[view.shelf] || t().none);
+  else hint.textContent = rows.length ? "" : listFailed ? t().listFailed : !loaded ? t().loading : (t().shelfEmpty[view.shelf] || t().shelfNone);
   $("retry").hidden = !(listFailed && view.kind !== "artist");  // a list that didn't load says so, never "no songs"
-  const none = view.kind === "search" && !rows.length && !artists.length;
+  const none = view.kind === "search" && !rows.length && !artists.length && !listFailed;
   $("askFor").hidden = !none;  // nothing found: what was typed goes into the wish form
   if (none) $("askFor").textContent = t().askFor(view.q);
 }
@@ -337,7 +337,10 @@ const upNow = { id: null, left: 0, at: 0 };
 $("cheer").onclick = async () => {
   const b = $("cheer");
   b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");  // again on every tap
-  try { await api("POST", "/api/cheer", { device }); }
+  try {
+    await api("POST", "/api/cheer", { device });
+    clearTimeout(b.said); b.textContent = t().cheered; b.said = setTimeout(() => { b.textContent = t().cheer; }, 1500);
+  }
   catch (code) { if (code !== "busy" && code !== "no_song") toast(errorText(code), true); }  // too many: the button just rests
 };
 
@@ -438,7 +441,7 @@ function pick(song) {
   $("sheetTitle").textContent = song.wish || song.title;
   $("sheetBy").textContent = song.wish ? "" : song.artist; $("sheetBy").hidden = !!song.wish;
   $("sheetWait").textContent = song.wish ? (made ? t().sheetWish(wait) : t().sheetWishVideo(wait)) : t().sheetWait(wait, make);
-  $("sheetVideo").hidden = !asVideo(song);
+  $("sheetVideo").hidden = !asVideo(song) || noMaker();  // its reason is about making: not here
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
   $("sheetErr").hidden = true; $("sheetLost").hidden = true;
   $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false; $("sheetAdd").classList.remove("blocked");
@@ -463,7 +466,7 @@ $("sheetForm").addEventListener("submit", async ev => {
   if (!song || adding) return;
   if (!who) { sheetError(errorText("bad_name")); return $("sheetName").focus(); }
   adding = song; $("sheetAdd").disabled = $("sheetCancel").disabled = true; $("sheetAdd").textContent = t().adding; $("sheetErr").hidden = true;
-  if (song.wish || song.status !== "ready") $("sheetWait").textContent = t().finding;
+  if (!noMaker() && (song.wish || (song.status !== "ready" && !asVideo(song)))) $("sheetWait").textContent = t().finding;
   renderList();
   try {
     if (song.wish) await api("POST", "/api/wish", { text: song.wish, name: who, device });
@@ -479,7 +482,7 @@ $("sheetForm").addEventListener("submit", async ev => {
   } catch (code) {
     adding = null;
     if (code === "no_lyrics") return pick({ ...song, video: true });  // no timed lyrics: the karaoke video instead
-    pick(song); sheetError(nameError(code, who), code);
+    pick(song); if (!name) $("sheetName").value = who; sheetError(nameError(code, who), code);
     if (code === "bad_name" || code === "name_taken") { $("sheetNameRow").hidden = false; $("sheetName").value = who; $("sheetName").focus(); }
   } finally { adding = null; $("sheetCancel").disabled = false; renderList(); }
 });
@@ -533,7 +536,7 @@ $("recoverForm").addEventListener("submit", async ev => {
     guestToken = data.token; store.set("guest_token", guestToken); $("recoveryCode").value = guestToken;
     $("recoverInput").value = ""; $("recoverErr").hidden = true; $("recoverInput").removeAttribute("aria-invalid"); poll(); toast(t().recovered);
   } catch (code) {
-    $("recoverErr").textContent = errorText(code); $("recoverErr").hidden = false;
+    $("recoverErr").textContent = `${errorText(code)} ${t().recoverAsk}`; $("recoverErr").hidden = false;
     $("recoverInput").setAttribute("aria-invalid", "true"); $("recoverInput").focus();
   }
 });

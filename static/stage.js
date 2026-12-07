@@ -54,7 +54,7 @@ function frame() {
   if (!state) return;
   const np = state.now_playing, now = clock(), next = state.queue[0];
   setText($("who"), !np ? (next ? t().stageNext(next.name) : t().stageFree) : np.phase === "callup" ? t().stageUp(np.name) : `${np.name}: ${np.title}`);
-  setText($("note"), np?.phase === "video" ? t().stageVideo : np?.phase === "paused" ? t().stagePaused : np && lines && !lines.length ? t().stageNoWords : "");
+  setText($("note"), np?.phase === "video" ? t().stageVideo : np?.phase === "paused" ? t().stagePaused : np && lines && !lines.length ? t().stageNoWords : np && np.phase !== "callup" && !state.playhead ? t().stageWaitTv : "");
   const time = now == null ? null : now + (state.nudge || 0) + DELAY;
   if (!np || np.phase === "callup" || !lines || time == null) {
     if (shown !== -1) { $("lines").replaceChildren(); shown = -1; }

@@ -1168,7 +1168,8 @@ def test_your_turn_takes_the_whole_phone_and_you_can_let_the_next_singer_go_firs
         assert ctx.request.post(public + "/api/queue", headers=head, data={"name": "Mia", "catalog_id": "test-track"}).ok
         tv.post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "test-track"})
         wait_js(p, "document.querySelector('#ticketList .later')")
-        p.locator("#ticketList .later").click()                            # Mia needs a minute: Ben goes first
+        p.locator("#ticketList .later").click(); p.wait_for_timeout(700)   # Mia needs a minute: Ben goes first (two taps)
+        p.locator("#ticketList .later").click()
         wait_js(p, "state.queue[0]?.name === 'Ben'")
         assert not p.locator("#ticketList .later").count()                 # now last: nobody to let go first
         tv.post("/api/next", json={}, headers=th); tv.post("/api/done", json={"id": web.config["party"].now_playing["id"]}, headers=th)

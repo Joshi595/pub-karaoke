@@ -197,6 +197,9 @@ function qr(target, text) {
 //   scroll   the whole song scrolls past, the line being sung big in the middle
 //   bigline  one huge line and a small preview of the next
 //   ball     classic, with a ball hopping onto each word as it's sung
+//   verse    four lines at once, each replaced once it's sung
+//   kinetic  one big line at a time, from alternate sides
+//   card     classic beside the album cover
 let lyrics = null, titleUntil = 0, look = null, slots = [], ball = null, shownLine = -1;
 const wordsOf = line => line.words.length ? line.words : [{ w: line.text, t: line.start, e: line.end }];
 function wordEnd(line, k) {
@@ -237,7 +240,14 @@ function applyLook() {
   look = l;
   const box = $("lyrics");
   box.className = `layout-${l.layout} hl-${l.highlight} size-${l.size} pos-${l.position}${l.band ? " band" : ""}`;
+  $("cardCover").hidden = l.layout !== "card";
   buildLyrics();
+}
+// The card screen's picture: the song's cover, else the venue's logo, else none.
+function coverOf(url) {
+  const img = $("cardCover");
+  img.onerror = () => { img.onerror = () => img.removeAttribute("src"); const logo = state && logoNow(); if (logo) img.src = logo; else img.removeAttribute("src"); };
+  if (url) img.src = url; else img.onerror();
 }
 function buildLyrics() {
   shownLine = -1;
@@ -245,7 +255,8 @@ function buildLyrics() {
   if (look.layout === "scroll") {  // every line once; the holder slides up as the song goes on
     slots = (lyrics || []).map((line, i) => { const p = document.createElement("p"); p.className = "line"; fillLine(p, line, i); return p; });
   } else {
-    slots = [0, 1].map(() => { const p = document.createElement("p"); p.className = "line"; p.dataset.i = -1; return p; });
+    const n = look.layout === "verse" ? 4 : look.layout === "kinetic" ? 1 : 2;
+    slots = Array.from({ length: n }, () => { const p = document.createElement("p"); p.className = "line"; p.dataset.i = -1; return p; });
   }
   holder.style.transform = "";
   holder.replaceChildren(...slots);
@@ -259,7 +270,7 @@ function updateLyrics(t) {
   if (i < 0) i = lines.length;
   const line = lines[i], showTitle = t < titleUntil;
   $("title").classList.toggle("gone", !showTitle);
-  $("lyrics").style.visibility = showTitle ? "hidden" : "visible";
+  $("lyrics").style.visibility = $("cardCover").style.visibility = showTitle ? "hidden" : "visible";
   const soon = j => lines[j] && lines[j].start - t < 8;  // lines more than 8 s away wait; the gap bar shows instead
   $("joinCard").classList.toggle("big", showTitle || !soon(i) || state?.show_code > 0);  // nothing to read, or staff asked: a bigger code
   if (look.layout === "scroll") {
@@ -271,12 +282,13 @@ function updateLyrics(t) {
     }
     paint(slots[i], line, t);
   } else {
-    // bigline: line i big on top, the next one small below. classic and ball: line j always sits in slot j % 2.
-    const big = look.layout === "bigline";
-    [i, i + 1].forEach(j => {
-      const p = big ? slots[j - i] : slots[j % 2], show = soon(j) && (j === i || look.next_line), key = show ? j : -1;
+    // bigline: line i big on top, the next one small below; kinetic: line i alone. classic, ball and card: line j
+    // always sits in slot j % 2, verse in slot j % 4, so nothing jumps.
+    const big = look.layout === "bigline" || look.layout === "kinetic", n = slots.length;
+    slots.forEach((_, k) => {
+      const j = i + k, p = big ? slots[k] : slots[j % n], show = soon(j) && (j === i || look.next_line), key = show ? j : -1;
       if (+p.dataset.i !== key) fillLine(p, show && lines[j], key);
-      p.className = j === i ? "line now" : "line next";
+      p.className = (j === i ? "line now" : "line next") + (look.layout === "kinetic" ? (j % 2 ? " right" : " left") : "");
       if (show) paint(p, lines[j], t);
     });
     if (ball) moveBall(slots[i % 2], line, t);
@@ -755,6 +767,7 @@ async function sing(entry, bufs, alive) {
                  `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`, entry.song_id);
   if (!alive()) return;
   song = bufs; lyrics = bufs.lyrics; look = null; applyLook();
+  coverOf(`/library/${encodeURIComponent(entry.song_id)}/cover.jpg`);
   $("tTitle").textContent = entry.title; $("tArtist").textContent = entry.artist; $("tSinger").textContent = entry.name;
   $("outroWho").textContent = entry.name;
   titleUntil = Math.max(0, Math.min(5, (lyrics[0] ? lyrics[0].start : 5) - 0.5));
@@ -857,6 +870,7 @@ function startDemo(name) {
   $("barSinger").textContent = "Anna"; $("barSong").textContent = `Theme: ${name} – Demo Artist`; sayNext($("barNext"), "Ben");
   titleUntil = 0; $("reconnecting").hidden = true; $("outroWho").textContent = "Anna";
   setTheme(name, null, "demo").then(() => { look = null; applyLook(); });
+  coverOf(null);
   show("singing");
   requestAnimationFrame(frame);
   const follow = async () => {  // the staff's settings, and the join code as during a real song

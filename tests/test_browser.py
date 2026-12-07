@@ -1493,6 +1493,32 @@ def test_staff_list_the_other_screens_and_preview_a_look_on_any_phone(browser, s
     finally: staff.close(); phone.close()
 
 
+@pytest.mark.parametrize("layout, lines", [("verse", 4), ("kinetic", 1), ("card", 2)])
+def test_the_new_lyric_screens_show_their_lines_and_keep_the_words_in_time(browser, stage, layout, lines):
+    web, local, _ = stage
+    p = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(local + f"/tv?demo=cover&layout={layout}&highlight=spot&t=6.3")  # the second line is being sung
+        wait_js(p, "document.querySelector('#lines .line.now .w')")
+        assert p.locator("#lines .line").count() == lines
+        assert p.locator("#lines .line.now").inner_text() == "Every word lights up in time"
+        assert p.evaluate("document.getElementById('lyrics').classList.contains('hl-spot')")
+        assert p.locator("#lines .line.now .w.on").count() == 1                  # one word in the spot
+        if layout == "kinetic":
+            assert "right" in p.locator("#lines .line.now").get_attribute("class")  # line 1: the other side from line 0
+        if layout == "verse":
+            assert p.evaluate("[...document.querySelectorAll('#lines .line.next')].filter(l => l.textContent).length") == 2  # due within 8 s
+        assert p.locator("#cardCover").is_visible() == (layout == "card")
+        if layout == "card":
+            cover, words = p.locator("#cardCover").bounding_box(), p.locator("#lines").bounding_box()
+            assert cover["x"] + cover["width"] <= words["x"]                       # beside the words, never under them
+        assert not errors
+    finally: p.close()
+    assert web.test_client().post("/api/admin/settings", json={"display": {"layout": layout, "highlight": "spot"}},
+                                  headers={"X-Pin": "999999"}).json["ok"]
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

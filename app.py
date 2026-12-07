@@ -623,7 +623,8 @@ def image_kind(data):
 
 # What staff may change from the admin page, and what each value may be. Anything else (the PIN!) stays in Notepad.
 EDITABLE = {
-    "display": {"layout": one_of("auto", "classic", "scroll", "bigline", "ball"), "highlight": one_of("auto", "wipe", "glow", "pop"),
+    "display": {"layout": one_of("auto", "classic", "scroll", "bigline", "ball", "verse", "kinetic", "card"),
+                "highlight": one_of("auto", "wipe", "glow", "pop", "spot"),
                 "size": one_of("S", "M", "L", "XL"), "position": one_of("middle", "lower"), "next_line": flag, "dots": flag,
                 "band": flag, "theme": one_of("auto", "venue", *THEME_NAMES),  # venue: tonight's theme everywhere
                 "screen_delay_ms": number(-1000, 1000, int), "motion": one_of("full", "calm", "still")},  # the TV backdrops' movement

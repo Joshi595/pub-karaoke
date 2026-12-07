@@ -168,6 +168,20 @@ body { font-family: var(--body-font); }
 .layout-scroll #lines .line.past .w { filter: none; }
 .layout-scroll #dots { position: absolute; left: 0; right: 0; top: calc(50% - 10vh); }
 
+/* verse: four lines at once, each replaced once it's sung; a size down, so wrapped lines stay clear of the bar */
+#lyrics.layout-verse #lines .line { font-size: calc(var(--tv-lyric) * var(--scale) * .82); }
+#lyrics.layout-verse #lines .line + .line { margin-top: 1.2vh; }
+/* kinetic: one big line at a time, from alternate sides; it fades in and never slides */
+#lyrics.layout-kinetic #lines .line { font-size: calc(var(--tv-l) * var(--scale)); }
+#lyrics.layout-kinetic #lines .line.left { text-align: left; }
+#lyrics.layout-kinetic #lines .line.right { text-align: right; }
+/* card: the album cover beside the words (the venue's logo when the song has none) */
+#cardCover { position: fixed; z-index: 1; left: var(--safe-x); top: 50%; transform: translateY(-55%); width: 36vh; height: 36vh;
+  object-fit: cover; border-radius: 2vh; box-shadow: 0 2vh 6vh #000a; background: var(--panel); }
+#lyrics.layout-card { left: calc(var(--safe-x) + 36vh + 4vw); text-align: left; }
+/* spot: the word being sung stands out; the words already sung step back */
+#lyrics.hl-spot #lines .line.now .w.done { opacity: .55; }
+#lyrics.hl-spot .w.on { filter: brightness(1.2) drop-shadow(0 0 .22em var(--sung)); }
 /* each word: --sung-lit is set here, not on :root, because the theme sets --sung on the body */
 .w { --sung-lit: var(--sung); }
 @supports (color: oklch(from red l c h)) { .w { --sung-lit: oklch(from var(--sung) 0.97 min(c, 0.09) h); } }

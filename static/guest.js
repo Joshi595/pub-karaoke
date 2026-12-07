@@ -34,9 +34,16 @@ const t = () => voiced(WORDS.for("guest", lang), lang);  // in tonight's voice, 
 
 function toast(msg, bad) {
   const box = $("toast");
-  box.textContent = msg; box.classList.toggle("bad", !!bad); box.classList.add("show");
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => box.classList.remove("show"), 3500);
+  box.replaceChildren(el("span", null, msg)); box.classList.toggle("bad", !!bad); box.classList.add("show");
+  clearTimeout(toast.timer);
+  if (bad) {  // a problem stays until it's been read and closed
+    const x = el("button", null, "✕");
+    x.type = "button"; x.setAttribute("aria-label", t().close); x.onclick = () => box.classList.remove("show");
+    box.append(x);
+  } else toast.timer = setTimeout(() => box.classList.remove("show"), Math.min(9000, 2500 + 60 * msg.length));  // longer words, longer
 }
+// A name inside a sentence goes in <bdi>, so a name in another script can't reorder the words around it.
+function withName(say, name) { const [a, b] = say("\u0001").split("\u0001"); return [a, el("bdi", null, name), b]; }
 function errorText(code) {
   const e = t().err[code] || (typeof code === "string" && code !== "network" ? t().err.generic : t().err.network);
   return typeof e === "function" ? e(state ? state.songs_per_singer : 2) : e;
@@ -87,7 +94,7 @@ function renderChips() {
   const chips = view.kind === "artist" ? [el("button", "chip", `‹ ${t().back}`)] : shown.map(s => el("button", "chip", t().shelf[s]));
   chips.forEach((b, i) => {
     b.type = "button";
-    if (view.kind === "artist") { b.onclick = () => openShelf("ready"); return; }
+    if (view.kind === "artist") { b.onclick = () => history.state?.artist ? history.back() : leaveArtist(); return; }
     b.setAttribute("aria-pressed", view.kind === "shelf" && view.shelf === shown[i]);
     b.onclick = () => openShelf(shown[i]);
   });
@@ -162,7 +169,15 @@ async function openShelf(shelf, page = 0) {
   loading(false); loaded = true;
   renderChips(); renderList();
 }
+let artistFrom = null;  // the list an artist's songs were opened from: the back button and "‹ Back" return to it
+function leaveArtist() {
+  const from = artistFrom || { kind: "shelf", shelf: "ready" };
+  if (from.kind === "search") { $("q").value = from.q; search(); } else openShelf(from.shelf || "ready");
+}
+// ponytail: leaving an artist by a chip or a search leaves its history entry, so one back press then does nothing
+addEventListener("popstate", () => { if (view.kind === "artist") leaveArtist(); });
 async function openArtist(artist) {
+  if (view.kind !== "artist") { artistFrom = view; history.pushState({ artist }, ""); }
   const my = ++seq;
   view = { kind: "artist", artist };
   $("q").value = "";
@@ -215,7 +230,8 @@ function renderState() {
   const np = state.now_playing;
   if (np) {
     const [a, who, b] = t().stageOn(np.name, np.title);
-    stage.replaceChildren(a, el("strong", null, who), b + t().waiting(state.queue.length));
+    const strong = el("strong"); strong.append(el("bdi", null, who));
+    stage.replaceChildren(a, strong, b + t().waiting(state.queue.length));
   } else {
     stage.textContent = state.queue.length ? t().waiting(state.queue.length).trim() : t().stageFree;
   }
@@ -228,7 +244,7 @@ function renderState() {
     $("singThis").onclick = () => pick({ id: idle.catalog_id, title: idle.title, artist: idle.artist, status: "ready" });
   }
   $("me").hidden = !name;
-  $("meText").textContent = name ? t().singingAs(name) : "";
+  $("meText").replaceChildren(...(name ? withName(t().singingAs, name) : []));
   $("eventClosed").hidden = state.event?.open !== false;
   // Why a song of yours left the line, until it's read: staff took it off, you weren't there, or the TV couldn't play it.
   const notes = (state.notes || []).filter(n => !seenNotes.includes(n.id) && t().note[n.why]);
@@ -280,7 +296,7 @@ function renderState() {
   // You're up: the whole phone says so, once a turn, with a tone if the phone lets the page play one.
   if (np && np.mine && upNow.id !== np.id) {
     Object.assign(upNow, { id: np.id, left: np.callup_left || 0, at: performance.now() });
-    $("upNowTitle").textContent = t().upNow(np.name);
+    $("upNowTitle").replaceChildren(...withName(t().upNow, np.name));
     $("upNowSong").textContent = `${np.title}, ${np.artist}`;
     countUp();
     if (!$("upNow").open) $("upNow").showModal();
@@ -483,7 +499,8 @@ $("recoverForm").addEventListener("submit", async ev => {
   applyLang();
   try { await ensureGuest(); } catch { $("connection").hidden = false; }
   await poll();
-  openShelf("ready");
+  await openShelf("ready");
+  if (!rows.length && !listFailed && state?.shelves.includes("top")) openShelf("top");  // nothing made yet: the songs people love
   setInterval(() => document.hidden || poll(), 2000);  // a phone in a pocket doesn't ask, for its battery and the laptop
   document.addEventListener("visibilitychange", () => document.hidden || poll());
 })();

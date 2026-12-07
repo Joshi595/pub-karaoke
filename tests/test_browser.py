@@ -1319,6 +1319,34 @@ def test_a_guest_sees_tonights_line_up_and_can_bring_a_friend_with_the_join_code
     finally: ctx.close()
 
 
+def test_guest_page_details_toasts_long_names_top_hits_and_the_back_button(browser, stage):
+    web, _, public = stage
+    web.test_client().post("/api/admin/settings", json={"pub_name": "Thelongestpubnameinthewholecountryyes"}, headers={"X-Pin": "999999"})
+    ctx = browser.new_context(viewport={"width": 320, "height": 640}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.route(lambda url: "shelf=ready" in url, lambda r: r.fulfill(status=200, content_type="application/json", body='{"songs": []}'))
+        p.goto(public + "/?lang=en")
+        wait_js(p, "state && view.shelf === 'top' && rows.length")           # nothing made yet: Top hits, not an empty list
+        assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")  # a long venue name wraps
+        p.evaluate("toast(errorText('busy'), true)")
+        p.wait_for_timeout(4000)
+        assert p.locator("#toast.show").count() == 1                         # a problem stays until it's closed
+        p.locator("#toast button").click()
+        assert p.locator("#toast.show").count() == 0
+        p.evaluate("toast('Copied.')")
+        p.wait_for_timeout(3500)
+        assert p.locator("#toast.show").count() == 0                         # a short word goes by itself
+        p.evaluate("localStorage.setItem('name', 'Mia')"); p.reload(); wait_js(p, "state && rows.length")
+        assert p.locator("#meText bdi").inner_text() == "Mia"                # a name can't reorder the words around it
+        p.evaluate("openArtist('Test')"); wait_js(p, "view.kind === 'artist'")
+        p.go_back()
+        wait_js(p, "view.kind === 'shelf'")                                  # back leaves the artist, not the page
+        assert p.url.startswith(public)
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

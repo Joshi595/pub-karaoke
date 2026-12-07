@@ -5,7 +5,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // This screen, to the server: only one TV runs the queue (a second window waits until this one has gone)
 const PLAYER = Math.random().toString(36).slice(2) + Date.now().toString(36);
 async function post(url, body) {
-  const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(10000),
+  const r = await fetch(url, { method: "POST", signal: timeout(10000),
     headers: { "Content-Type": "application/json", "X-Player": PLAYER }, body: JSON.stringify(body || {}) });
   const data = await r.json();
   if (!r.ok && r.status !== 403) throw new Error(data.error || `HTTP ${r.status}`);
@@ -34,7 +34,7 @@ let sources = [], startedAt = 0;
 
 async function loadSong(slug) {
   const base = `/library/${encodeURIComponent(slug)}/`;
-  const get = async name => { const r = await fetch(base + name, { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error(`${slug}/${name} ${r.status}`); return r; };
+  const get = async name => { const r = await fetch(base + name, { signal: timeout(30000) }); if (!r.ok) throw new Error(`${slug}/${name} ${r.status}`); return r; };
   const audio = async name => ctx.decodeAudioData(await (await get(name)).arrayBuffer());
   const [inst, voc, lyrics, song] = await timed(Promise.all([
     audio("instrumental.m4a"), audio("vocals.m4a"), get("lyrics.json").then(r => r.json()), get("song.json").then(r => r.json()),
@@ -111,7 +111,7 @@ const lookShown = () => state?.look && (state.look.night || state.look.look);  /
 // holiday look with a backdrop of its own name (Halloween). Each song gets another one of them (look.js LOOK_THEMES).
 function nightScenes() {
   const shown = lookShown();
-  return state?.display?.theme === "venue" || Object.hasOwn(THEMES, shown) ? LOOK_THEMES[shown] : null;
+  return state?.display?.theme === "venue" || Object.prototype.hasOwnProperty.call(THEMES, shown) ? LOOK_THEMES[shown] : null;
 }
 const another = (list, now) => { const rest = list.filter(n => n !== now); return rest.length ? rest[Math.floor(Math.random() * rest.length)] : list[0]; };
 // The logo on the TV: when tonight's look has several, another one with each scene.
@@ -152,7 +152,7 @@ let themeMotion = null, restartTheme = null;
 async function setTheme(name, coverUrl, seed) {
   if (state?.look?.logos?.length) logoPick = another(state.look.logos, logoPick);
   const pal = coverUrl ? await palette(coverUrl) : DEFAULT_PALETTE;
-  const t = Object.hasOwn(THEMES, name) ? THEMES[name] : THEMES.cover;
+  const t = Object.prototype.hasOwnProperty.call(THEMES, name) ? THEMES[name] : THEMES.cover;
   themeName = name;
   (restartTheme = () => {
     if (theme) theme.stop();
@@ -575,7 +575,7 @@ async function poll() {
   try {
   const headers = BOARD ? {} : { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off", "X-Draw": drawReport() };  // a board is no player
   if (scene === "singing" && current && startedAt) headers["X-Playhead"] = `${Math.max(0, songTime()).toFixed(1)} ${current.id}`;  // staff see how far the song is
-  const response = await fetch("/api/state", { headers, signal: AbortSignal.timeout(5000) });
+  const response = await fetch("/api/state", { headers, signal: timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");
   state = await response.json(); stateAt = asked;
   // staff pressed "Show the join code": the next card between songs is longer. In the lobby its big code is the answer.

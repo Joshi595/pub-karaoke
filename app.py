@@ -902,7 +902,7 @@ def create_app(root):
                 old = party.event_date
                 party.rollover()
                 if old != party.event_date:
-                    failed.clear(); prefetched.clear()
+                    failed.clear(); prefetched.clear(); message.clear()  # last night's "Last call" isn't tonight's
         if public_request() and request.method == "POST" and request.path in ("/api/queue", "/api/wish"):
             owner = guest_device(required=True)
             rate_limit("pick-guest", owner, 5, 60)
@@ -1565,7 +1565,7 @@ def create_app(root):
         return jsonify(ok=True, storage=storage(), worker={"available": party.can_make,
                        "running": bool(proc[0] and proc[0].poll() is None), "job": dict(making),
                        "timeout_seconds": settings["maker_timeout_seconds"], **worker_status, "last_song": last_song()},
-                       last_night=last_night[0] if last_night[0] and time.time() - last_night[0]["at"] < 86400 else None,
+                       last_night=last_night[0] if last_night[0] and not night and time.time() - last_night[0]["at"] < 86400 else None,
                        connection={"internet": bool(tunnel[0] or settings["public_url"]), "join_url": join_url(),
                                    "lan_url": f"http://{lan_ip()}:{settings['guest_port']}/"},
                        tv={"mode": player_mode(), "seen": player["seen"] or None, "connected": time.time() - player["seen"] < 15,

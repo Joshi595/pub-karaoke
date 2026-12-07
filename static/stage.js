@@ -28,8 +28,8 @@ async function poll() {
     document.documentElement.lang = lang;
     if (np && np.phase !== "video" && linesFor !== np.id) {  // a new song: its words, once
       linesFor = np.id; lines = null; shown = null;
-      const l = await fetch("/api/lyrics", { signal: timeout(5000) });
-      const data = l.ok ? await l.json() : null;
+      const l = await fetch("/api/lyrics", { signal: timeout(5000) }).catch(() => null);  // lost: asked again next time
+      const data = l?.ok ? await l.json().catch(() => null) : null;
       if (data?.id === np.id) lines = data.lines; else linesFor = null;  // asked too early or too late: again next time
     }
     if (!np) { linesFor = null; lines = null; }

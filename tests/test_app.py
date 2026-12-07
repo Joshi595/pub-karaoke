@@ -2031,3 +2031,19 @@ def test_screens_that_follow_get_the_songs_words_and_where_the_tv_is(client, tmp
     assert client.get("/api/state").json["playhead"] is None
     for page in ("/board", "/stage", "/preview"):
         assert client.get(page).status_code == 200
+
+
+def test_a_new_night_takes_down_last_nights_message(client):
+    client.post("/api/admin/message", json={"preset": "last_call"}, headers=PIN)   # no timer: up until cleared
+    client.application.config["party"].event_date = "2000-01-01"                   # the PC stayed on overnight
+    st = client.get("/api/state").json
+    assert st["message"] is None and st["event"]["open"] is True
+
+
+def test_last_nights_count_waits_until_the_night_is_over(tmp_path, monkeypatch):
+    web, _, switched = night_venue(tmp_path, monkeypatch)
+    c = web.test_client()
+    assert c.post("/api/admin/goodnight", json={"action": "start", "hours": 2}, headers=PIN).json["ok"]
+    assert c.get("/api/admin/health", headers=PIN).json["last_night"] is None         # not "0 songs" while it runs
+    c.post("/api/admin/goodnight", json={"action": "cancel"}, headers=PIN)
+    web.config["shutdown"]()

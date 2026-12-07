@@ -686,3 +686,13 @@ def test_every_page_shares_the_design_tokens():
         css = (static / sheet).read_text(encoding="utf-8")
         raw = [c for c in re.findall(r"#[0-9A-Fa-f]{3,8}\b", css) if c != "#000"]  # #000 only shapes the ticket's mask
         assert not raw and "999px" not in css and "var(--radius)" not in css, f"{sheet}: use the roles and tokens, not {raw}"
+
+
+def test_pages_phones_open_run_on_older_iphones():
+    """CONTRIBUTING: phone code uses look.js's timeout(), not AbortSignal.timeout (iOS 16), and no Object.hasOwn
+    (iOS 15.4). The TV's script counts: guests' phones and tablets open it as /board and /preview."""
+    static = Path(__file__).resolve().parents[1] / "static"
+    wrong = [f"{name}:{n}" for name in ("guest.js", "stage.js", "tv.js", "themes.js", "backdrop.js", "words.js")
+             for n, line in enumerate((static / name).read_text(encoding="utf-8").splitlines(), 1)
+             if "AbortSignal.timeout(" in line or "Object.hasOwn(" in line]
+    assert not wrong, wrong

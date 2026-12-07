@@ -1465,6 +1465,8 @@ def test_the_singers_screen_follows_the_tv_and_phones_get_a_sing_along_link(brow
     try:
         g = ctx.new_page(); g.goto(public + "/?lang=en")
         s = ctx.new_page(); errors = []; s.on("pageerror", lambda e: errors.append(str(e)))
+        lost = [1]                                                                 # the first ask for the words is lost on the Wi-Fi
+        s.route("**/api/lyrics", lambda r: (lost.pop(), r.abort()) if lost else r.continue_())
         s.goto(public + "/stage?lang=en")
         wait_js(s, "document.getElementById('who').textContent === 'Next up: Anna'")
         tv.goto(local + "/tv")

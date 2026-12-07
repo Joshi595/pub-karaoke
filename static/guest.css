@@ -201,6 +201,8 @@ dialog.friend .actions { justify-content: center; margin: 0; }
 .cheer.pop { animation: pop var(--quick) var(--ease); }
 @keyframes pop { 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .cheer.pop { animation: none; } }
+.singalong { display: inline-block; margin: var(--space-xs) 0 0 var(--space-xs); color: var(--accent-text); font-weight: 700; }
+.singalong[hidden] { display: none; }
 .recovery { margin: var(--space-lg) 0; overflow-wrap: anywhere; }
 .recovery summary { cursor: pointer; min-height: var(--control-min); padding: var(--space-xs) 0; }
 .recovery label { display: block; margin-top: var(--space-sm); }

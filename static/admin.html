@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/static/looks.css">
 <script src="/static/words.js"></script>
 <script src="/static/look.js"></script>
+<script src="/static/vendor/qrcode.js"></script>
 <link rel="stylesheet" href="/static/admin.css">
 </head>
 <body>
@@ -238,6 +239,12 @@
         <button type="button" class="btn" id="syncTest"></button>
         <a class="btn" id="preview" target="_blank" rel="noopener" data-t="preview"></a>
       </div>
+    </section>
+
+    <section class="group" id="screens" aria-labelledby="screensTitle">
+      <h2 id="screensTitle" data-t="screens"></h2>
+      <p class="sub" data-t="screensHint"></p>
+      <ul class="screens" id="screenList"></ul>
     </section>
 
     <section class="group" id="rules" aria-labelledby="rulesTitle">

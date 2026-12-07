@@ -1019,7 +1019,7 @@ def test_pages_pass_automated_accessibility_checks(browser, stage):
         for v in Axe().run(p).response["violations"]:
             if v["impact"] in ("serious", "critical"):
                 problems.append(f"{url} {v['id']}: {v['help']} ({len(v['nodes'])}x, e.g. {v['nodes'][0]['target']})")
-    for url in (public + "/", public + "/admin", local + "/tv", local + "/print"):
+    for url in (public + "/", public + "/admin", local + "/tv", local + "/print", public + "/board", public + "/stage"):
         p.goto(url); p.wait_for_timeout(1500)
         check(url)
     p.goto(public + "/admin"); p.locator("#pin").fill("999999"); p.locator("#pinForm button").click()  # the staff desk: each tab, each look
@@ -1425,6 +1425,72 @@ def test_staff_see_tonights_summary_and_can_copy_it(browser, stage):
         staff.locator("#summaryCopy").click()
         staff.get_by_text("Selected: copy it now.").or_(staff.get_by_text("Copied.")).first.wait_for()
     finally: staff.close()
+
+
+def test_a_second_tv_shows_the_line_up_and_who_sings_and_never_runs_the_queue(browser, stage, tmp_path):
+    web, local, public = stage
+    web.config["settings"]["wifi_name"] = "PubNet"
+    long_stems(tmp_path / "library" / "test-track", 8)
+    c = web.test_client()
+    for name in ("Anna", "Ben"): c.post("/api/queue", json={"name": name, "song_id": "test-track"})
+    board = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
+    tv = browser.new_page(viewport={"width": 1280, "height": 720}, reduced_motion="reduce")
+    try:
+        errors = []; board.on("pageerror", lambda e: errors.append(str(e)))
+        board.goto(public + "/board")                                              # on the guests' address, like a tablet
+        wait_js(board, "state && document.querySelectorAll('#lineup li').length === 2")
+        board.wait_for_timeout(2500)
+        assert web.config["party"].now_playing is None                              # it never calls a singer
+        assert board.locator("#wifi").is_hidden() and board.locator("#start").is_hidden()
+        assert board.evaluate("!unlocked")                                           # even where sound may start by itself
+        tv.goto(local + "/tv")
+        wait_js(board, "document.getElementById('boardNow').textContent.startsWith('Now singing: Anna, Track')", timeout=15000)
+        assert board.locator("#lineup li").count() == 1                             # Ben is next
+        assert not errors
+    finally: board.close(); tv.close()
+
+
+def test_the_singers_screen_follows_the_tv_and_phones_get_a_sing_along_link(browser, stage, tmp_path):
+    web, local, public = stage
+    song = tmp_path / "library" / "test-track"
+    long_stems(song, 9)
+    line = lambda start, end, text: {"start": start, "end": end, "text": text, "words": [
+        {"w": w, "t": start + i * 0.5, "e": start + i * 0.5 + 0.4} for i, w in enumerate(text.split())]}
+    (song / "lyrics.json").write_text(json.dumps([line(0.5, 3.5, "First line here"), line(3.6, 6, "Second line now"),
+                                                  line(6.1, 8, "Third and last")]))
+    c = web.test_client()
+    c.post("/api/queue", json={"name": "Anna", "song_id": "test-track"})
+    tv = browser.new_page(viewport={"width": 1280, "height": 720}, reduced_motion="reduce")
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        g = ctx.new_page(); g.goto(public + "/?lang=en")
+        s = ctx.new_page(); errors = []; s.on("pageerror", lambda e: errors.append(str(e)))
+        s.goto(public + "/stage?lang=en")
+        wait_js(s, "document.getElementById('who').textContent === 'Next up: Anna'")
+        tv.goto(local + "/tv")
+        wait_js(g, "!document.getElementById('singAlong').hidden", timeout=15000)
+        assert g.locator("#singAlong").get_attribute("href") == "/stage" and g.locator("#singAlong").inner_text() == "Sing along on your phone"
+        wait_js(s, "document.querySelector('#lines .line.now')?.textContent === 'Second line now'", timeout=15000)
+        assert s.locator("#who").inner_text() == "Anna: Track"
+        assert "second line now" in tv.locator("#lines").inner_text().lower()        # in time with the TV (some looks set it in capitals)
+        assert s.locator("#lines .line:visible").count() == 2                       # a phone held upright: two lines
+        assert not errors
+    finally: tv.close(); ctx.close()
+
+
+def test_staff_list_the_other_screens_and_preview_a_look_on_any_phone(browser, stage):
+    web, local, public = stage
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    phone = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        staff.goto(local + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state && document.querySelectorAll('#screenList li').length === 2")
+        links = staff.locator("#screenList a").evaluate_all("as => as.map(a => new URL(a.href).pathname)")
+        assert links == ["/board", "/stage"] and staff.locator("#screenList .qr svg").count() == 2
+        assert staff.locator("#preview").get_attribute("href").startswith("/preview?demo=")
+        phone.goto(public + "/preview?t=5")                                         # the guests' address: /tv is the PC's own
+        wait_js(phone, "scene === 'singing' && current.title === 'Theme: cover'")
+    finally: staff.close(); phone.close()
 
 
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):

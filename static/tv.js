@@ -55,7 +55,10 @@ function startSong(bufs, offset = 0) {
 function stopAudio() { sources.forEach(s => { try { s.stop(); } catch (e) {} }); sources = []; }
 // /tv?demo=<theme>[&layout=..&highlight=..&size=..&t=<seconds>]: preview a look with fake lyrics, no audio.
 // t= stops the demo clock at that moment, for tests and screenshots.
-const PARAMS = new URLSearchParams(location.search), DEMO = PARAMS.get("demo"), DEMO_LENGTH = 60;
+// /preview: the demo song in a look, on a phone too (staff's preview); /board: a second TV with the line-up and the code
+// that never runs the queue and makes no sound.
+const PARAMS = new URLSearchParams(location.search), DEMO = PARAMS.get("demo") || (location.pathname === "/preview" ? "cover" : null),
+  BOARD = location.pathname === "/board", DEMO_LENGTH = 60;
 const FROZEN = PARAMS.has("t") ? Number(PARAMS.get("t")) || 0 : null;
 const METER = PARAMS.has("meter");  // /tv?demo=<scene>&meter=1: what the scene costs on this PC (the owner's check)
 const songTime = () => DEMO ? FROZEN ?? (performance.now() / 1000) % DEMO_LENGTH : ctx.currentTime - startedAt;
@@ -474,14 +477,17 @@ function renderLobby() {
   document.title = state.pub_name;
   qr($("joinQr"), state.join_url);
   $("joinUrl").textContent = state.join_url.replace(/^https?:\/\//, "").replace(/\/$/, "");
-  const w = state.wifi;
+  const w = BOARD ? {} : state.wifi;  // a board can be on the guests' address, where the password is never sent
   $("wifi").hidden = !w.name;
   // a local address works on the venue's Wi-Fi only: the Wi-Fi first, numbered 1 and 2
   document.querySelector("#lobby .join").classList.toggle("steps", !!w.name && /^http:\/\/[\d.]+[:/]/.test(state.join_url));
   if (w.name) { qr($("wifiQr"), wifiCode(w)); $("wifiText").textContent = w.password ? `${w.name}
 ${both("tvPassword").join(" / ")}:
 ${w.password}` : w.name; }  // the label on its own line: the column stays narrow
-  const rows = lineup(filler ? 3 : 5);  // music playing: room for its words
+  const rows = lineup(BOARD ? 8 : filler ? 3 : 5);  // music playing: room for its words; a board has room for eight
+  const np = BOARD && state.now_playing;  // a board says who is singing: it shows no song of its own
+  $("boardNow").hidden = !np;
+  if (np) sayAll($("boardNow"), "tvNowSinging", np.name, np.title);
   $("lineup").replaceChildren(...rows);
   $("free").hidden = rows.length > 0 || !!state.now_playing || !!filler;  // the music's own line says it
   // nobody's song is ready yet: say so, so the room knows the screen isn't stuck
@@ -531,7 +537,7 @@ async function poll() {
   polling = true;
   const asked = performance.now();
   try {
-  const headers = { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off", "X-Draw": drawReport() };
+  const headers = BOARD ? {} : { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off", "X-Draw": drawReport() };  // a board is no player
   if (scene === "singing" && current && startedAt) headers["X-Playhead"] = `${Math.max(0, songTime()).toFixed(1)} ${current.id}`;  // staff see how far the song is
   const response = await fetch("/api/state", { headers, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");
@@ -793,7 +799,7 @@ const CAN_PLAY = !!new Audio().canPlayType('audio/mp4; codecs="mp4a.40.2"');
 // sound device can take a second to wake up. So the screen unlocks when the audio actually runs, whenever that is.
 // It stays unlocked after that: a staff pause suspends the audio on purpose.
 function audioStarted() {
-  if (ctx.state !== "running" || unlocked) return;
+  if (BOARD || ctx.state !== "running" || unlocked) return;  // a board never unlocks, even where sound starts by itself
   unlocked = true;
   $("start").hidden = true;
   navigator.wakeLock?.request("screen").catch(() => {});
@@ -809,6 +815,7 @@ function notice(key, arg) {
 }
 
 function unlock() {
+  if (BOARD) return;  // never unlocked, so it never calls a singer, plays music or runs the sync test
   if (!CAN_PLAY) {
     notice("tvBrowser");
     return;
@@ -866,7 +873,8 @@ function startDemo(name) {
   setInterval(cycleLobbyTheme, 60000);
   unlock();
   requestAnimationFrame(frame);
+  if (BOARD) navigator.wakeLock?.request("screen").catch(() => {});
   await poll();
   setInterval(poll, 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && unlocked) navigator.wakeLock?.request("screen").catch(() => {}); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && (unlocked || BOARD)) navigator.wakeLock?.request("screen").catch(() => {}); });
 })();

@@ -87,6 +87,8 @@ body { font-family: var(--body-font); }
 .lineup .free { font-size: var(--tv-s); margin: 0; opacity: .85; }
 .lineup .prep { font-size: var(--tv-floor); margin: 2vh 0 0; color: var(--accent); }
 .lineup .prep[hidden] { display: none; }
+.lineup .boardnow { margin: 0 0 2.5vh; font: 700 var(--tv-s)/1.25 var(--title-font); color: var(--accent); overflow-wrap: anywhere; }  /* a second TV */
+.lineup .boardnow[hidden] { display: none; }
 .lineup .prep p { margin: 0; }
 .lineup .prep .bar { height: 1vh; margin-top: 1vh; background: #ffffff33; border-radius: 1vh; overflow: hidden; }
 .lineup .prep .bar i { display: block; height: 100%; width: 0; background: var(--accent); }

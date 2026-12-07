@@ -16,6 +16,13 @@ h3 { font: 700 var(--text-body) var(--body-font); margin: var(--space-md) 0 var(
 p { margin: 0 0 var(--space-xs); }
 .sub, small { color: var(--muted); text-wrap: pretty; }  /* no word left alone on a last line */
 small { font-size: var(--text-caption); }
+/* other screens: what each is for, its address, and a code to open it with on a tablet */
+.screens { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.screens li { display: grid; grid-template-columns: 6rem 1fr; gap: var(--space-md); align-items: center; }
+.screens .qr { width: 6rem; aspect-ratio: 1; background: var(--qr-light); border-radius: var(--radius-sm); }
+.screens .qr svg { display: block; width: 100%; height: 100%; }
+.screens p { margin: 0 0 var(--space-xxs); }
+.screens a { overflow-wrap: anywhere; }
 
 /* the bar: the page's name, the three tabs, the language */
 .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;

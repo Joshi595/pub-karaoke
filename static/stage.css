@@ -1,0 +1,12 @@
+/* The singer's monitor and the phone sing-along: the words only, cream on black whatever tonight's look, sized by the
+   screen's shorter side so they read the same on a TV and a phone. */
+html, body { margin: 0; min-height: 100%; background: #000; color: #FFF8E7; font-family: var(--body-font); }
+.stage { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto auto;
+  gap: var(--space-sm); padding: max(var(--space-md), 3vmin) max(var(--space-md), 5vmin); }
+.who, .note { margin: 0; font-size: max(1rem, 3.4vmin); color: #FFF8E7cc; overflow-wrap: anywhere; }
+.lines { align-self: center; text-align: center; }
+.line { margin: 0 0 .45em; font: 700 max(1.5rem, 6.4vmin)/1.25 var(--body-font); color: #FFF8E7a6; overflow-wrap: anywhere; text-wrap: balance; }
+.line.now { color: #FFF8E7; font-size: max(1.7rem, 7.6vmin); }
+.line .w.done { color: #F4C54A; }  /* sung: the TV's own sung-word gold */
+.line:nth-child(n+3) { display: none; }  /* a phone held upright: the line and the next one */
+@media (min-aspect-ratio: 4/3) { .line:nth-child(n+3) { display: block; } }  /* a wide screen: four lines */

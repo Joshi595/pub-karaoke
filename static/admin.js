@@ -260,9 +260,9 @@ function render() {
   const q = new URLSearchParams({ demo: d.theme === "auto" ? "cover" : d.theme === "venue" ? (LOOK_THEMES[shown] || ["cover"])[0] : d.theme, size: d.size });
   if (d.layout !== "auto") q.set("layout", d.layout);
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
-  $("preview").href = `/tv?${q}`;
+  $("preview").href = `/preview?${q}`;  // opens on a phone too: /tv is the PC's own
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
-  renderAlerts(); renderChips(); renderQueue(); renderChecklist(); renderMaking(); renderSummary();
+  renderAlerts(); renderChips(); renderQueue(); renderChecklist(); renderMaking(); renderSummary(); renderScreens();
 }
 
 // Tonight: the song being made, for whom and about how long it has left (measured on this PC). Quiet nights wait on it.
@@ -289,6 +289,22 @@ $("summaryCopy").onclick = async () => {
   try { await navigator.clipboard.writeText(text); toast(t().summaryCopied, true); }
   catch { getSelection().selectAllChildren($("summaryText")); toast(t().summarySelected, true); }  // plain http: select it instead
 };
+// Other screens: a second TV and the singer's screen, by the address guests use, with a code to open each on a tablet.
+function renderScreens() {
+  const key = lang + state.join_url;
+  if (renderScreens.key === key) return;
+  renderScreens.key = key;
+  $("screenList").replaceChildren(...[["board", t().screenBoard], ["stage", t().screenStage]].map(([path, label]) => {
+    const url = new URL(`/${path}`, state.join_url).href, q = qrcode(0, "M"), code = el("div", "qr"), link = el("a", null, url);
+    q.addData(url); q.make();
+    code.innerHTML = q.createSvgTag({ cellSize: 1, margin: 4, scalable: true });
+    code.setAttribute("role", "img"); code.setAttribute("aria-label", `${label}: ${url}`);
+    link.href = url; link.target = "_blank"; link.rel = "noopener";
+    const text = el("div"); text.append(el("p", null, label), link);
+    const li = el("li"); li.append(code, text);
+    return li;
+  }));
+}
 function renderChecklist() {
   const c = state.checklist, here = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);  // /print opens on the PC only
   const key = JSON.stringify([lang, c, here]);

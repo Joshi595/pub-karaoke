@@ -239,6 +239,7 @@ function renderState() {
   const cheer = !!(np && !np.mine && state.cheers && np.phase !== "callup");
   $("cheer").hidden = !cheer;
   if (cheer) $("cheer").setAttribute("aria-label", t().cheerFor(np.name));
+  $("singAlong").hidden = !np || np.phase === "video";  // the words on this phone, in time with the TV
   // the music between singers: it's made, so it can be sung at once
   const idle = !np && state.event?.open !== false && state.idle?.song;
   $("playing").hidden = !idle;

@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   test:
+    # The 3.12 jobs keep the names main's branch rule waits for: "test (windows-latest)" and so on
+    name: ${{ matrix.python == '3.12' && format('test ({0})', matrix.os) || format('test ({0}, {1})', matrix.os, matrix.python) }}
     strategy:
       fail-fast: false
       matrix:

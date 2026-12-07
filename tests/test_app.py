@@ -1992,3 +1992,18 @@ def test_phones_cheer_the_singer_within_limits_and_staff_can_switch_cheers_off(c
     client.post("/api/admin/settings", json={"cheers": False}, headers=PIN)
     assert client.post("/api/cheer", json={"device": "d3"}).json["error"] == "cheers_off"
     assert client.get("/api/state").json["cheers"] is False
+
+
+def test_staff_see_a_summary_of_the_night_and_the_tv_says_the_totals(client):
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"})
+    for i in range(3):
+        np = client.post("/api/next", json={}).json["entry"]
+        if i == 0:
+            client.post("/api/cheer", json={"device": "d9"}); client.post("/api/cheer", json={"device": "d8"})
+        client.post("/api/done", json={"id": np["id"], **({"error": "MEDIA_ERR"} if i == 2 else {})})  # the last one failed
+    s = client.get("/api/admin/summary", headers=PIN).json
+    assert s["songs"] == 2 and s["singers"] == 2                                 # a failed song isn't counted
+    assert s["cheered"]["cheers"] == 2 and s["top"][0] == {"title": "B", "artist": "A", "count": 2}
+    assert client.get("/api/admin/summary").status_code in (401, 403)            # staff only
+    assert client.get("/api/state").json["event"]["singers"] == 2

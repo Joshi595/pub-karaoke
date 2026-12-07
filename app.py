@@ -15,6 +15,7 @@ import threading
 import time
 import unicodedata
 import uuid
+from collections import Counter
 from datetime import date, datetime, timedelta
 from functools import wraps
 from pathlib import Path
@@ -101,6 +102,7 @@ class Party:
         self.blocked = []  # phones (device ids and Wi-Fi addresses) staff stopped picking for tonight
         self.last_failed = None  # {entry, why, at}: the last song the TV couldn't play, for staff to put back
         self.break_until = 0.0  # staff's "Back in 10 minutes": nobody is called before then
+        self.sung = []  # tonight's finished songs ({name, title, artist, start, at, cheers}), for the night's summary
 
     def day(self):
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
@@ -108,6 +110,7 @@ class Party:
     def new_event(self, opened=True):
         self.queue, self.turns, self.now_playing, self.gone, self.notes, self.blocked = [], {}, None, [], [], []
         self.paused, self.synctest, self.nudge, self.last_failed, self.break_until = False, False, 0.0, None, 0.0
+        self.sung = []
         self.event_date, self.event_open = self.day(), opened
         self.save()
 
@@ -195,6 +198,15 @@ class Party:
         if order.index(e) + 1 >= len(order):
             raise QueueError("last")
         self.move(entry_id, order.index(e) + 1)
+
+    def summary(self):
+        """Tonight in numbers, for staff: songs sung, singers, the most picked songs, the most cheered, how long."""
+        top = Counter((s["title"], s["artist"]) for s in self.sung).most_common(3)
+        best = max(self.sung, key=lambda s: s["cheers"], default=None)
+        return {"songs": len(self.sung), "singers": len({s["name"].lower() for s in self.sung}),
+                "top": [{"title": t, "artist": a, "count": n} for (t, a), n in top],
+                "cheered": {k: best[k] for k in ("name", "title", "cheers")} if best and best["cheers"] else None,
+                "minutes": round((self.sung[-1]["at"] - self.sung[0]["start"]) / 60) if self.sung else 0}
 
     @staticmethod
     def same_phone(a, b):
@@ -396,6 +408,10 @@ class Party:
             self._uncount(self.now_playing)
             self.last_failed = {"entry": self.now_playing, "why": str(failed)[:200], "at": self.now()}
             self._note(self.now_playing, "failed")
+        if not skipped and not failed:  # sung: kept for the night's summary
+            e, song = self.now_playing, self.songs.get(self.now_playing["song_id"], {})
+            self.sung = self.sung[-499:] + [{"name": e["name"], "title": song.get("title") or e.get("wish", ""), "artist": song.get("artist", ""),
+                                             "start": e.get("called", self.now()), "at": self.now(), "cheers": e.get("cheers", 0)}]
         self.now_playing = None
         self.save()
         return True
@@ -407,7 +423,7 @@ class Party:
                 and isinstance(e.get("at"), (int, float)) and isinstance(e.get("pinned"), bool))
 
     SAVED = ("queue", "turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open", "blocked",
-             "break_until")
+             "break_until", "sung")
 
     def save(self):
         if self.path and not write_json(self.path, {**{k: getattr(self, k) for k in self.SAVED}, "saved_at": self.now()}):
@@ -429,7 +445,7 @@ class Party:
         checks = {"paused": flag, "event_open": flag, "volume": number(0, 1), "help_vocals": number(0, 1), "nudge": number(-5, 5),
                   "event_date": lambda v: v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None,
                   "blocked": lambda v: v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None,
-                  "break_until": number(0, 1e11)}
+                  "break_until": number(0, 1e11), "sung": sung_list}
         for k in cls.SAVED:
             v = state.get(k, getattr(p, k))
             if k in checks and checks[k](v) is None and not (k == "help_vocals" and v is None):  # None: the song's own
@@ -515,6 +531,13 @@ def number(lo, hi, kind=float):
 
 def flag(v):
     return v if isinstance(v, bool) else None
+
+
+def sung_list(v):
+    """The night's sung songs as this app writes them, or None."""
+    ok = lambda s: (isinstance(s, dict) and all(isinstance(s.get(k), str) for k in ("name", "title", "artist"))
+                    and all(isinstance(s.get(k), (int, float)) and not isinstance(s.get(k), bool) for k in ("start", "at", "cheers")))
+    return v if isinstance(v, list) and len(v) <= 500 and all(map(ok, v)) else None
 
 
 def names(v):
@@ -1791,7 +1814,7 @@ def create_app(root):
                     v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
                     v["placed"] = "place" in e  # staff gave it a place: Undo puts it back there, not in fair order
                     v["by_staff"] = e["device"].startswith("staff-")  # added at the desk: there is no phone to block
-                extra["alerts"], extra["checklist"] = alerts(), checklist()
+                extra["alerts"], extra["checklist"], extra["summary"] = alerts(), checklist(), party.summary()
             return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device), **extra,
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
@@ -1999,6 +2022,11 @@ def create_app(root):
             return None
         left = max(0, math.ceil(message["until"] - party.now())) if message["until"] else None
         return {"id": message["id"], "kind": message["kind"], "text": message["text"], "left": left}
+
+    @app.get("/api/admin/summary")
+    @admin
+    def admin_summary():
+        return jsonify(party.summary())
 
     @app.post("/api/admin/message")
     @admin

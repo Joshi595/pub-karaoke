@@ -1408,6 +1408,25 @@ def test_phones_cheer_the_singer_sparks_rise_on_the_tv_and_the_applause_says_how
     finally: tv.close(); ctx.close()
 
 
+def test_staff_see_tonights_summary_and_can_copy_it(browser, stage):
+    web, local, _ = stage
+    c, tv = web.test_client(), {"X-Player": "tv-1"}
+    c.get("/api/state", headers=tv)
+    for name in ("Anna", "Ben"):
+        c.post("/api/queue", json={"name": name, "device": "d" + name, "song_id": "test-track"})
+        np = c.post("/api/next", json={}, headers=tv).json["entry"]
+        c.post("/api/done", json={"id": np["id"]}, headers=tv)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    try:
+        staff.goto(local + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state && !document.getElementById('summaryBox').hidden")
+        text = staff.locator("#summaryText").inner_text()
+        assert text.startswith("2 songs from 2 singers") and "Most picked: Track, Test (2×)" in text
+        staff.locator("#summaryCopy").click()
+        staff.get_by_text("Selected: copy it now.").or_(staff.get_by_text("Copied.")).first.wait_for()
+    finally: staff.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

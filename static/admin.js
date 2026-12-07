@@ -262,7 +262,7 @@ function render() {
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
   $("preview").href = `/tv?${q}`;
   $("nextTitle").replaceChildren(t().upNext + " ", el("span", "count", `(${state.queue.length})`));
-  renderAlerts(); renderChips(); renderQueue(); renderChecklist(); renderMaking();
+  renderAlerts(); renderChips(); renderQueue(); renderChecklist(); renderMaking(); renderSummary();
 }
 
 // Tonight: the song being made, for whom and about how long it has left (measured on this PC). Quiet nights wait on it.
@@ -276,6 +276,19 @@ function renderMaking() {
 }
 
 // Setup's first-night list: each item done or to do, and a way straight to where it's done.
+// Tonight in numbers: songs, singers, the most picked, the most cheered. Copied as text for the venue's own notes.
+const summaryText = s => [t().sumSongs(s.songs, s.singers, s.minutes), s.top[0] && t().sumTop(s.top[0].title, s.top[0].artist, s.top[0].count),
+  s.cheered && t().sumCheered(s.cheered.name, s.cheered.title, s.cheered.cheers)].filter(Boolean).join(" ");
+function renderSummary() {
+  const s = state.summary;
+  $("summaryBox").hidden = !s?.songs;
+  if (s?.songs) setText($("summaryText"), summaryText(s));
+}
+$("summaryCopy").onclick = async () => {
+  const text = `${state.pub_name}, ${state.event.date}\n${summaryText(state.summary)}`;
+  try { await navigator.clipboard.writeText(text); toast(t().summaryCopied, true); }
+  catch { getSelection().selectAllChildren($("summaryText")); toast(t().summarySelected, true); }  // plain http: select it instead
+};
 function renderChecklist() {
   const c = state.checklist, here = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);  // /print opens on the PC only
   const key = JSON.stringify([lang, c, here]);

@@ -1211,6 +1211,59 @@ def test_a_name_another_phone_waits_under_is_refused_and_never_kept(browser, sta
     finally: ctx.close()
 
 
+def test_every_guest_state_says_what_happened_and_offers_a_way_on(browser, stage):
+    web, _, public = stage
+    party, tv, staff = web.config["party"], web.test_client(), {"X-Pin": "999999"}
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.route("**/api/browse*", lambda r: r.abort())                       # the first load fails
+        p.goto(public + "/?lang=en")
+        wait_js(p, "state && !document.getElementById('retry').hidden")
+        assert "Couldn't load the songs" in p.locator("#hint").inner_text()   # never "no songs yet"
+        p.unroute("**/api/browse*")
+        wait_js(p, "rows.length > 0", timeout=8000)                           # back by itself with the next good poll
+        assert p.locator("#retry").is_hidden()
+
+        p.locator("#q").fill("zzqx nothing")                                  # no results: what was typed, into the wish form
+        wait_js(p, "!document.getElementById('askFor').hidden")
+        p.locator("#askFor").click()
+        assert p.locator("#wishInput").input_value() == "zzqx nothing" and p.evaluate("document.activeElement.id") == "wishInput"
+
+        head = {"X-Guest-Token": p.evaluate("guestToken")}
+        add = lambda: ctx.request.post(public + "/api/queue", headers=head, data={"name": "Mia", "catalog_id": "test-track"}).ok
+        assert add()
+        tv.post("/api/admin/remove", json={"id": party.queue[-1]["id"]}, headers=staff)
+        wait_js(p, "document.querySelectorAll('#notes .note').length === 1")   # why it left the line, until read
+        assert "Staff took “Track” off the list" in p.locator("#notes").inner_text()
+        p.locator("#notes .note button").click()
+        wait_js(p, "!document.querySelector('#notes .note')")
+        p.reload(); wait_js(p, "state"); p.wait_for_timeout(500)
+        assert p.locator("#notes .note").count() == 0                        # read once is enough
+
+        assert add()
+        tv.post("/api/next", json={})
+        tv.post("/api/done", json={"id": party.now_playing["id"], "error": "MEDIA_ERR_DECODE"})
+        wait_js(p, "document.querySelectorAll('#notes .note.failed').length === 1")
+        assert "wouldn't play" in p.locator("#notes").inner_text() and "keep your place" in p.locator("#notes").inner_text()
+
+        tv.post("/api/admin/event", json={"action": "close"}, headers=staff)  # closed: in sight beside the search box
+        wait_js(p, "!document.getElementById('eventClosed').hidden")
+        assert p.evaluate("!!document.getElementById('eventClosed').closest('.search')")
+        assert p.locator("#songs .row").first.is_disabled()
+        tv.post("/api/admin/event", json={"action": "open"}, headers=staff)
+
+        assert add()
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 1")
+        p.route("**/api/state*", lambda r: r.abort())                        # the Wi-Fi drops
+        wait_js(p, "!document.getElementById('connection').hidden", timeout=8000)
+        assert "As of" in p.locator("#tickets").inner_text()                 # the tickets say how old they are
+        p.unroute("**/api/state*")
+        wait_js(p, "document.getElementById('connection').hidden && document.getElementById('asOf').hidden", timeout=8000)
+        assert not errors
+    finally: ctx.close()
+
+
 def test_a_song_being_made_shows_its_wait_and_a_way_to_sing_meanwhile(browser, stage, monkeypatch):
     web, local, public = stage
     monkeypatch.setattr(app, "karaoke_videos", lambda text: [])

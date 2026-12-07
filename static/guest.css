@@ -161,6 +161,15 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
 .toast.show { transform: none; visibility: visible; transition: transform var(--medium) var(--ease); }
 .toast.bad { background: var(--paper-bad); }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+/* requests closed: said beside the search box, so it stays in sight while the list scrolls */
+.search #eventClosed { margin: var(--space-xs) 0 0; padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-control);
+  background: var(--surface); border-left: 4px solid var(--warn); }
+/* why a song of yours left the line: stays until you've read it */
+.notes .note { display: flex; align-items: center; gap: var(--space-sm); margin: var(--space-sm) 0 0; padding: var(--space-sm);
+  border-radius: var(--radius-control); background: var(--surface); border-left: 4px solid var(--warn); }
+.notes .note button { margin-left: auto; flex: none; }
+.asof { margin: 0 0 var(--space-xs); color: var(--muted); font-size: var(--text-label); }
+.way { margin: 0 0 var(--space-sm); max-width: 100%; overflow-wrap: anywhere; }
 .connection { padding: var(--space-sm); border: 2px solid var(--accent); border-radius: var(--radius-control); }
 .recovery { margin: var(--space-lg) 0; overflow-wrap: anywhere; }
 .recovery summary { cursor: pointer; min-height: var(--control-min); padding: var(--space-xs) 0; }

@@ -25,6 +25,9 @@ async function ensureGuest() {
 let state = null, pendingSong = null, adding = null;  // adding: the song on its way to the PC; its row says so
 // What the list shows: a shelf, an artist's songs, or search results for what's typed.
 let view = { kind: "shelf", shelf: "ready", page: 0 }, rows = [], artists = [], hasMore = false, seq = 0, loaded = false;
+let listFailed = false, failedPolls = 0, lastGood = null;  // a list that didn't load; polls missed in a row; the last answer
+let seenNotes = [];  // notes already read on this phone: each is said once
+try { const s = JSON.parse(store.get("seen_notes")); if (Array.isArray(s)) seenNotes = s; } catch {}
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const t = () => voiced(WORDS.for("guest", lang), lang);  // in tonight's voice, when staff want the theme everywhere (look.js)
@@ -133,7 +136,11 @@ function renderList() {
   hint.classList.toggle("heading", view.kind === "artist");
   if (view.kind === "search") hint.textContent = rows.length || artists.length ? t().found(rows.length) : t().none;
   else if (view.kind === "artist") hint.textContent = view.artist;
-  else hint.textContent = rows.length ? "" : !loaded ? t().loading : (t().shelfEmpty[view.shelf] || t().none);
+  else hint.textContent = rows.length ? "" : listFailed ? t().listFailed : !loaded ? t().loading : (t().shelfEmpty[view.shelf] || t().none);
+  $("retry").hidden = !(listFailed && view.kind === "shelf");  // a list that didn't load says so, never "no songs"
+  const none = view.kind === "search" && !rows.length && !artists.length;
+  $("askFor").hidden = !none;  // nothing found: what was typed goes into the wish form
+  if (none) $("askFor").textContent = t().askFor(view.q);
 }
 
 function loading(on) {
@@ -147,8 +154,11 @@ async function openShelf(shelf, page = 0) {
   try {
     const got = (await api("GET", `/api/browse?shelf=${encodeURIComponent(shelf)}&page=${page}`)).songs;
     if (my !== seq) return;
-    rows = page ? rows.concat(got) : got; artists = []; hasMore = got.length === 30;
-  } catch (code) { if (my !== seq) return; toast(errorText(code), true); }
+    rows = page ? rows.concat(got) : got; artists = []; hasMore = got.length === 30; listFailed = false;
+  } catch (code) {
+    if (my !== seq) return;
+    if (page) toast(errorText(code), true); else { rows = []; artists = []; hasMore = false; listFailed = true; }
+  }
   loading(false); loaded = true;
   renderChips(); renderList();
 }
@@ -182,6 +192,10 @@ let typing;
 $("q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(search, 150); });
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("q").blur(); } });
 $("more").onclick = () => openShelf(view.shelf, view.page + 1);
+const retryList = () => { if (listFailed && !$("songs").hasAttribute("aria-busy")) openShelf(view.shelf); };
+$("retry").onclick = retryList;
+addEventListener("online", retryList);  // and with the next good poll
+$("askFor").onclick = () => { $("wishInput").value = view.q.slice(0, 120); $("wishInput").focus(); };
 
 // ---------------------------------------------------------------- your songs and the stage
 
@@ -216,6 +230,19 @@ function renderState() {
   $("me").hidden = !name;
   $("meText").textContent = name ? t().singingAs(name) : "";
   $("eventClosed").hidden = state.event?.open !== false;
+  // Why a song of yours left the line, until it's read: staff took it off, you weren't there, or the TV couldn't play it.
+  const notes = (state.notes || []).filter(n => !seenNotes.includes(n.id) && t().note[n.why]);
+  const noteKey = lang + notes.map(n => n.id).join();
+  if (noteKey !== renderState.notes) {
+    renderState.notes = noteKey;
+    $("notes").replaceChildren(...notes.map(n => {
+      const p = el("p", `note ${n.why}`, t().note[n.why](n.title)), ok = el("button", "ghost", t().noteOk);
+      ok.type = "button"; ok.setAttribute("aria-label", `${t().noteOk}: ${n.title}`);
+      ok.onclick = () => { seenNotes = seenNotes.concat(n.id).slice(-50); store.set("seen_notes", JSON.stringify(seenNotes)); renderState(); };
+      p.append(ok);
+      return p;
+    }));
+  }
 
   // "You're next" only when it's true: the next song that can play is this one (state.next_up skips songs not made yet).
   const isNext = e => state.next_up?.id === e.id;
@@ -398,11 +425,18 @@ async function poll() {
   try {
     state = await api("GET", `/api/state?device=${encodeURIComponent(device)}`, null, 8000);
     renderState();
-    $("connection").hidden = true;
+    failedPolls = 0; lastGood = new Date();
+    $("connection").hidden = true; $("asOf").hidden = true;
+    retryList();
     reloadIfUpdated(state.version, !adding && !document.querySelector("dialog[open]") && !document.activeElement?.matches("input, textarea"));
     const mine = state.queue.filter(e => e.mine).map(e => e.song.title).join() + (state.event?.open !== false);
     if (mine !== poll.mine) { poll.mine = mine; renderList(); }  // redraw the list only when its badges change, so taps aren't lost
-  } catch { $("connection").hidden = false; }
+  } catch {
+    if (++failedPolls >= 2) {  // one slow answer isn't news; two in a row are, and the tickets say how old they are
+      $("connection").hidden = false;
+      if (lastGood) { $("asOf").textContent = t().asOf(lastGood.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })); $("asOf").hidden = false; }
+    }
+  }
   finally { poll.active = false; }
 }
 $("recoverForm").addEventListener("submit", async ev => {

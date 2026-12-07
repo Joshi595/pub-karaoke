@@ -25,20 +25,24 @@
   <p class="playing" id="playing" hidden><span id="playingText"></span> <button type="button" class="sing" id="singThis" data-t="singThis"></button></p>
   <p class="sr-only" id="turn" role="status" aria-atomic="true"></p>
   <p id="connection" class="connection" role="status" data-t="reconnect" hidden></p>
-  <p id="eventClosed" role="status" data-t="closed" hidden></p>
+  <div class="notes" id="notes" aria-live="polite"></div>
   <p class="me" id="me" hidden><span id="meText"></span> <button type="button" class="link" id="rename" data-t="change"></button></p>
 
   <section class="tickets" id="tickets" hidden aria-labelledby="ticketsTitle">
     <h2 id="ticketsTitle" data-t="mine"></h2>
+    <p class="asof" id="asOf" hidden></p>
     <div id="ticketList"></div>
   </section>
 
   <div class="search">
     <input id="q" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" data-tp="search" aria-controls="songs">
     <a class="pill" id="placePill" href="#tickets" hidden></a>
+    <p id="eventClosed" role="status" data-t="closed" hidden></p>
   </div>
   <div class="chips" id="chips" role="group" data-tl="shelves"></div>
   <p class="hint" id="hint" aria-live="polite"></p>
+  <button type="button" class="ghost way" id="retry" data-t="retry" hidden></button>
+  <button type="button" class="ghost way" id="askFor" hidden></button>
   <ul class="songs" id="songs"></ul>
   <button type="button" class="more" id="more" data-t="more" hidden></button>
 

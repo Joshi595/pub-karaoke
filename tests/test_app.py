@@ -211,6 +211,7 @@ def test_staff_rename_a_singer_and_block_a_phone_for_the_night(tmp_path):
     with pytest.raises(QueueError, match="bad_name"): p.rename(anna["id"], "!!")
     p.next(); p.rename(anna["id"], "Anna C")                      # on stage too: the TV shows the new name
     assert p.now_playing["name"] == "Anna C"
+    assert p.turns.get("anna b", 0) == 0 and p.turns.get("anna c") == 1
     p.block(anna["id"])
     with pytest.raises(QueueError, match="blocked"): p.add("Zed", "d1", "s2")
     with pytest.raises(QueueError, match="blocked"): p.add("Zed", "d9", "s2", address="10.0.0.5")  # a new ticket, same phone
@@ -260,9 +261,26 @@ def test_save_load_and_new_night(tmp_path):
     clock = [1000.0]
     p = Party(dict(SONGS), path=f, now=lambda: clock[0]); p.add("Anna", "d1", "s1"); p.next()
     q = Party.load(f, dict(SONGS), 2, now=lambda: clock[0] + 60)
-    assert q.now_playing["song_id"] == "s1" and q.turns == {"anna": 1}
+    assert q.now_playing["song_id"] == "s1" and q.turns == {"anna": 1} and q.ticket_turns == {"d1": 1}
     r = Party.load(f, dict(SONGS), 2, now=lambda: clock[0] + 13 * 3600)
-    assert r.queue == [] and r.turns == {} and r.now_playing is None
+    assert r.queue == [] and r.turns == {} and r.ticket_turns == {} and r.now_playing is None
+
+
+def test_old_state_connects_known_turns_to_a_ticket_and_releases_a_failed_turn(tmp_path):
+    f = tmp_path / "state.json"
+    p = Party(dict(SONGS), path=f)
+    p.add("Anna", "phone", "s1")
+    playing = p.next()
+    old_state = json.loads(f.read_text(encoding="utf-8"))
+    old_state.pop("ticket_turns")
+    f.write_text(json.dumps(old_state), encoding="utf-8")
+
+    loaded = Party.load(f, dict(SONGS), 2)
+    assert loaded.ticket_turns == {"phone": 1}
+    loaded.rename_guest("phone", "Anna B")
+    assert loaded.ticket_turns == {"phone": 1}
+    loaded.done(playing["id"], failed="The link dropped")
+    assert loaded.ticket_turns == {"phone": 0}
 
 
 # ---------------------------------------------------------------- API
@@ -281,7 +299,7 @@ def complete_fixture(folder):
 
 @pytest.fixture
 def client(tmp_path):
-    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "port": 5000}))
+    (tmp_path / "settings.json").write_text(json.dumps({"pin": "9999", "port": 5000, "min_free_gb": 0}))
     (tmp_path / "static").mkdir()
     for page in ("guest", "admin", "tv", "print", "stage"):
         (tmp_path / "static" / f"{page}.html").write_text(page)
@@ -358,9 +376,10 @@ def test_each_staff_action_leaves_one_log_line(client, capsys):
 def test_staff_remove_every_song_from_one_phone_at_once(client):
     def pick(name, device, address):
         return client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"}, environ_base={"REMOTE_ADDR": address}).json["id"]
-    first = pick("P1", "d1", "10.0.0.5"); pick("P2", "d1", "10.0.0.5"); pick("P3", "d1", "10.0.0.5")
-    pick("P4", "d2", "10.0.0.5")  # the same phone with a fresh guest ticket
-    pick("Real", "d3", "10.0.0.6")
+    first = pick("P1", "d1", "10.0.0.5")
+    for i in range(2, 5):
+        pick(f"P{i}", f"d{i}", "10.0.0.5")  # further tickets seen at the same Wi-Fi address
+    pick("Real", "d5", "10.0.0.6")
     token = client.post("/api/admin/check", headers={"X-Pin": "9999"}).json["token"]
     staff_view = {e["name"]: e["phone_songs"] for e in client.get("/api/state", headers={"X-Staff": token}).json["queue"]}
     assert staff_view == {"P1": 4, "P2": 4, "P3": 4, "P4": 4, "Real": 1}
@@ -433,6 +452,7 @@ def test_guests_pick_from_the_whole_list(pub, client):
 
 
 def test_staff_add_a_singer_without_a_phone(pub, client):
+    client.application.config["party"].can_make = True
     add = lambda **kw: client.post("/api/admin/add", json=kw, headers=PIN)
     assert client.post("/api/admin/add", json={"name": "Anna", "song_id": "a-b"}).status_code == 403  # staff only
     for _ in range(2):  # Anna's phone has picked her two songs
@@ -463,6 +483,7 @@ def test_without_a_song_maker_a_pick_needs_a_video_first(pub, client, monkeypatc
 
 
 def test_staff_song_care(pub, client):
+    client.application.config["party"].can_make = True
     lib = pub / "library"
     (lib / "c-d").mkdir()
     (lib / "c-d" / "song.json").write_text(json.dumps({"artist": "C", "title": "D", "sync": {"v": 2, "aligned": 0.9}}))
@@ -1226,6 +1247,21 @@ def test_damaged_saved_values_fall_back_one_by_one(tmp_path):
     assert p.nudge == 0.0 and p.event_open is True and p.event_date == p.day()
 
 
+def test_damaged_timestamp_and_optional_fields_keep_an_active_queue(tmp_path):
+    p = Party(dict(SONGS), path=tmp_path / "state.json")
+    entry = p.add("Anna", "phone", "s1")
+    p.next()
+    state = json.loads(p.path.read_text(encoding="utf-8"))
+    state["saved_at"] = "damaged"
+    state["now_playing"].update(called="damaged", cheers=None, yt="damaged")
+    p.path.write_text(json.dumps(state), encoding="utf-8")
+
+    loaded = Party.load(p.path, p.songs, 2)
+    assert loaded.now_playing["id"] == entry["id"]
+    assert "called" not in loaded.now_playing and "cheers" not in loaded.now_playing and "yt" not in loaded.now_playing
+    assert loaded.done(entry["id"]) and loaded.summary()["songs"] == 1
+
+
 def test_staff_send_a_missing_singer_to_the_back_of_the_line(client):
     client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
     anna = client.post("/api/next", json={}).json["entry"]
@@ -1683,6 +1719,8 @@ def test_staff_search_the_library_a_page_at_a_time(client):
     assert rows() == {"total": 1, "page": 1, "pages": 1, "rows": [{"slug": "a-b", "artist": "A", "title": "B", "aligned": None}]}
     assert rows(q="a - b")["total"] == 1 and rows(q="zombie")["rows"] == []
     assert rows(page=2)["rows"] == [] and rows(page="x")["page"] == 1
+    assert rows(page="²")["page"] == 1
+    assert client.get("/api/browse", query_string={"page": "²"}).status_code == 200
     assert rows(weak=1)["total"] == 1                              # made before timing was checked: may be off
     assert client.post("/api/admin/make", json={"text": "X - Y"}, headers=PIN).json["error"] == "no_maker"
 
@@ -1923,6 +1961,28 @@ def test_without_a_song_maker_nothing_promises_a_song_will_be_made(client):
     assert client.get("/api/state").json["queue"][0]["status"] == "video"  # it plays as a karaoke video, it's never made
     party.can_make = True
     assert "auto_off" in {a["kind"] for a in client.get("/api/state", headers=staff).json["alerts"]}  # with one: switch it on
+
+
+def test_catalog_video_without_maker_needs_no_lyric_service_and_is_shown_next(pub, client, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "has_synced_lyrics", lambda *_: pytest.fail("A video-only request should skip the lyric service"))
+    pick = client.post("/api/queue", json={"name": "Anna", "catalog_id": "k2"}).json
+    assert pick["status"] == "video"
+    assert client.get("/api/state").json["next_up"] is None
+    client.post("/api/admin/settings", json={"max_wait_seconds": 0}, headers=PIN)
+    assert client.get("/api/state").json["next_up"]["id"] == pick["id"]
+    client.application.config["settings"]["upnext_seconds"] = 0
+    entry = client.post("/api/next", json={}).json["entry"]
+    assert entry["id"] == pick["id"] and entry["phase"] == "video"
+    assert client.get("/api/lyrics").status_code == 404
+
+
+def test_a_song_without_a_video_notifies_the_singer_if_the_maker_gives_up():
+    p = mk(can_make=True)
+    entry = p.add("Anna", "phone", "", wish="Artist - Song")
+    p.unmakeable("Artist - Song")
+    assert not p.queue and not p.turns
+    assert p.notes_for("phone") == [{"id": entry["id"], "title": "Artist - Song", "why": "failed"}]
 
 
 def test_come_back_later_can_be_undone_and_tells_staff_it_was_the_first_time(client):

@@ -167,7 +167,7 @@ function render() {
   $("pause").hidden = !np && !state.paused;
   setText($("stageMusic"), state.idle?.music ? t().idleNext : t().stagePlay);
   $("stageMusic").disabled = !!state.idle?.music && !idleSong;
-  const deck = state.queue[0];  // on a phone the mini bar says who is next as well
+  const deck = state.next_up;  // on a phone the mini bar says who can be called next
   $("miniWhat").textContent = [np?.title, deck && t().miniNext(deck.name)].filter(Boolean).join(" · ");
   // a pause is a silent room: the whole stage says so, and Resume is the one thing to press
   pausedAt = state.paused ? pausedAt || Date.now() : 0;
@@ -638,7 +638,7 @@ async function poll() {
   if (staff && Date.now() - (poll.healthAt || 0) > 10000) {
     poll.healthAt = Date.now(); loadHealth();
   }
-  if (tab === "songs") loadCare();
+  if (tab === "songs" && !offlineSince) loadCare();
 }
 
 async function loadHealth() {
@@ -667,12 +667,23 @@ async function loadHealth() {
 
 // Songs: what the song maker is doing, and the songs that need a hand.
 let care = null;
-let library = { q: "", weak: false, page: 1 }, careSeq = 0;
+let library = { q: "", weak: false, page: 1 }, careRequest = null;
 async function loadCare() {
-  const my = ++careSeq, { q, weak, page } = library;
-  const r = await fetch(`/api/admin/songs?q=${encodeURIComponent(q)}&page=${page}${weak ? "&weak=1" : ""}`,
-                        { headers: { "X-Staff": staff }, signal: timeout(10000) }).catch(() => null);
-  if (my === careSeq && r && r.ok) { care = await r.json(); renderCare(); }  // a slower, older answer doesn't win
+  const { q, weak, page } = library, token = staff;
+  const url = `/api/admin/songs?q=${encodeURIComponent(q)}&page=${page}${weak ? "&weak=1" : ""}`;
+  if (!token || careRequest?.url === url && careRequest.token === token) return;
+  const request = careRequest = { url, token };
+  try {
+    const r = await fetch(url, { headers: { "X-Staff": token }, signal: timeout(10000) });
+    const data = r.ok ? await r.json() : null;
+    if (careRequest !== request || staff !== token || q !== library.q || page !== library.page || weak !== library.weak || !data) return;
+    if (page > data.songs.pages) {
+      library.page = data.songs.pages;
+      return loadCare();
+    }
+    care = data; renderCare();
+  } catch {}  // the next poll can retry the same page
+  finally { if (careRequest === request) careRequest = null; }
 }
 // A list redrawn only when what it shows changes: a poll every 2 s mustn't take the focus off a button in it.
 function setList(list, key, rows, empty) {

@@ -504,6 +504,7 @@ def test_good_night_shows_on_the_tv_and_a_key_there_keeps_the_pc_on(browser, sta
     web, local, public = stage  # no song maker here: nothing to make, so the 60 s warning comes at once
     switched = []
     monkeypatch.setattr(app, "switch_off", lambda cancel=False: switched.append("cancel" if cancel else "off") or True)
+    monkeypatch.setattr(app, "CAN_SWITCH_OFF", True)  # Windows only: on Linux and macOS the button wouldn't show
     tv = browser.new_page(reduced_motion="reduce")
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
     for page in (tv, staff): page.on("pageerror", lambda e: errors.append(str(e)))

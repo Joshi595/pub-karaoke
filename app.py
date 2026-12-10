@@ -160,13 +160,20 @@ def address_block(key):
     return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else key
 
 
+_lan = ["127.0.0.1", -1e9]  # address, when looked up
+
+
 def lan_ip():
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
-            return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
+    """This PC's address on the Wi-Fi, looked up at most every 30 s: every poll of the TV and the phones asks for it."""
+    if time.monotonic() - _lan[1] > 30:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("10.255.255.255", 1))
+                _lan[0] = s.getsockname()[0]
+        except OSError:
+            _lan[0] = "127.0.0.1"
+        _lan[1] = time.monotonic()
+    return _lan[0]
 
 
 def bind_exclusive(port, host="127.0.0.1"):

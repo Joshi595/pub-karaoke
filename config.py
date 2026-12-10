@@ -81,8 +81,9 @@ def flag(v):
 
 def sung_list(v):
     """The night's sung songs as this app writes them, or None."""
+    stamp, cheers = number(0, 10**11), number(0, 9999, int)
     ok = lambda s: (isinstance(s, dict) and all(isinstance(s.get(k), str) for k in ("name", "title", "artist"))
-                    and all(isinstance(s.get(k), (int, float)) and not isinstance(s.get(k), bool) for k in ("start", "at", "cheers")))
+                    and stamp(s.get("start")) is not None and stamp(s.get("at")) is not None and cheers(s.get("cheers")) is not None)
     return v if isinstance(v, list) and len(v) <= 500 and all(map(ok, v)) else None
 
 
@@ -223,3 +224,8 @@ def read_json(path, default):
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
+
+
+def read_json_object(path):
+    data = read_json(path, {})
+    return data if isinstance(data, dict) else {}

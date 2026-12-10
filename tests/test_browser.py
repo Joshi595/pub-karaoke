@@ -104,6 +104,43 @@ def test_link_down_while_loading_keeps_the_singer(browser, stage):
     finally: p.close()
 
 
+def test_damaged_optional_metadata_does_not_stop_a_playable_track(browser, stage):
+    web, local, _ = stage
+    c = web.test_client()
+    c.post("/api/queue", json={"name": "Singer", "song_id": "test-track"})
+    p = browser.new_page(reduced_motion="reduce")
+    p.route("**/library/test-track/song.json", lambda r: r.fulfill(
+        content_type="application/json", body='{"sync":{"aligned":NaN}}'))
+    try:
+        p.goto(local + "/tv")
+        wait_js(p, "document.getElementById('clapWho').textContent === 'Singer'")
+        assert web.config["party"].summary()["songs"] == 1
+    finally: p.close()
+
+
+def test_skipping_while_youtube_loads_never_starts_the_skipped_video(browser, stage):
+    web, local, _ = stage
+    c = web.test_client()
+    entry = web.config["party"].add("Video singer", "phone", "", wish="Artist - Song", yt=["video"], video=True)
+    p = browser.new_page(reduced_motion="reduce")
+    pending = []
+    p.route("https://www.youtube.com/iframe_api", lambda route: pending.append(route))
+    try:
+        with p.expect_request("https://www.youtube.com/iframe_api", timeout=20000):
+            p.goto(local + "/tv", wait_until="domcontentloaded")
+        wait_js(p, "!!ytApi")
+        assert len(pending) == 1
+        c.post("/api/queue", json={"name": "Next singer", "song_id": "test-track"})
+        assert c.post("/api/admin/skip", headers={"X-Pin": "999999"}, json={"id": entry["id"]}).json["ok"]
+        wait_js(p, "current?.name === 'Next singer' || document.getElementById('clapWho').textContent === 'Next singer'")
+        pending[0].fulfill(content_type="text/javascript",
+                           body="window.YT = {Player: class {constructor() { window.videoStarted = true; }}}; onYouTubeIframeAPIReady();")
+        wait_js(p, "!!window.YT")
+        assert not p.evaluate("!!window.videoStarted")
+        wait_js(p, "document.getElementById('clapWho').textContent === 'Next singer'")
+    finally: p.close()
+
+
 def test_guest_recovery_on_a_new_browser(browser, stage):
     web, _, public = stage
     first = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
@@ -389,8 +426,9 @@ def test_tonight_shows_the_song_being_made_and_how_long_it_has_left(browser, sta
 
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
-    for name in ("Prank", "Prank Two", "Prank Three"):
-        web.test_client().post("/api/queue", json={"name": name, "device": "one-phone", "song_id": "test-track"})
+    for i, name in enumerate(("Prank", "Prank Two", "Prank Three")):  # one singer per ticket: fresh tickets, one Wi-Fi address
+        web.test_client().post("/api/queue", json={"name": name, "device": f"ticket-{i}", "song_id": "test-track"},
+                               environ_base={"REMOTE_ADDR": "10.0.0.5"})
     staff = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
@@ -405,7 +443,7 @@ def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
 
 def test_staff_run_the_line_from_a_menu_on_each_row_and_undo(browser, stage):
     web, _, public = stage
-    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3"), ("Cara Two", "d3")):
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3"), ("Cara Two", "d4")):
         web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
     staff.on("pageerror", lambda e: errors.append(str(e)))
@@ -466,6 +504,7 @@ def test_good_night_shows_on_the_tv_and_a_key_there_keeps_the_pc_on(browser, sta
     web, local, public = stage  # no song maker here: nothing to make, so the 60 s warning comes at once
     switched = []
     monkeypatch.setattr(app, "switch_off", lambda cancel=False: switched.append("cancel" if cancel else "off") or True)
+    monkeypatch.setattr(app, "CAN_SWITCH_OFF", True)  # Windows only: on Linux and macOS the button wouldn't show
     tv = browser.new_page(reduced_motion="reduce")
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
     for page in (tv, staff): page.on("pageerror", lambda e: errors.append(str(e)))
@@ -1669,6 +1708,53 @@ def test_a_guest_hears_the_limit_before_add_and_a_wrong_code_at_its_field(browse
     finally: ctx.close()
 
 
+def test_renaming_a_singer_keeps_the_same_ticket_and_request_limit(browser, stage, tmp_path):
+    web, _, public = stage
+    c = web.test_client()
+    c.post("/api/admin/settings", json={"songs_per_singer": 1}, headers={"X-Pin": "999999"})
+    second = tmp_path / "library" / "test-second"
+    shutil.copytree(tmp_path / "library" / "test-track", second)
+    (second / "song.json").write_text(json.dumps({"artist": "Test", "title": "Another Song", "duration": 1.5}))
+    p = browser.new_page(viewport={"width": 390, "height": 780}, reduced_motion="reduce")
+    try:
+        p.goto(public + "/?lang=en")
+        row = p.locator("#songs .row", has_text="Track")
+        row.click()
+        p.locator("#sheetName").fill("Zoe")
+        p.locator("#sheetAdd").click()
+        wait_js(p, "state?.queue.length === 1")
+        entry_id = p.evaluate("state.queue[0].id")
+        p.locator("#rename").click()
+        p.locator("#nameInput").fill("Kai")
+        p.locator("#nameForm button.sing").click()
+        wait_js(p, "state?.guest_name === 'Kai'")
+        assert row.is_disabled()
+        assert p.evaluate("state.queue[0].id") == entry_id
+        p.locator("#songs .row", has_text="Another Song").click()
+        assert p.locator("#sheetAdd").is_disabled()
+        assert "This phone can have one song waiting" in p.locator("#sheetErr").inner_text()
+    finally: p.close()
+
+
+def test_singalong_stops_advancing_when_its_connection_drops(browser, stage):
+    web, _, public = stage
+    c = web.test_client()
+    c.post("/api/queue", json={"name": "Singer", "song_id": "test-track"})
+    tv = {"X-Player": "test-tv"}
+    entry = c.post("/api/next", json={}, headers=tv).json["entry"]
+    c.get("/api/state", headers={**tv, "X-Playhead": f"0.3 {entry['id']}"})
+    p = browser.new_page()
+    try:
+        p.goto(public + "/stage?lang=en")
+        wait_js(p, "base && clock() > 0.3")
+        p.route("**/api/state", lambda r: r.abort())
+        wait_js(p, "!document.getElementById('lost').hidden && performance.now() >= base.freshUntil")
+        at = p.evaluate("clock()")
+        p.wait_for_timeout(300)
+        assert p.evaluate("clock()") == at
+    finally: p.close()
+
+
 def test_a_guest_is_told_next_only_when_true_and_called_on_the_sing_along_page(browser, stage):
     web, _, public = stage
     ctx = browser.new_context(viewport={"width": 320, "height": 640}, reduced_motion="reduce")
@@ -2634,11 +2720,13 @@ def test_long_names_and_words_fit_the_tv(browser, stage):
         who = tv.locator("#upWho"); tv.wait_for_timeout(300)
         assert 9 <= who.evaluate(size) < 16 and who.evaluate(lines) == 1           # smaller, on one line, never split
         assert who.evaluate("n => n.scrollWidth <= n.clientWidth")
-        nxt = tv.evaluate("""() => {  // two languages make a long label: it gives way, the next singer's name stays whole
-          state.queue[0].name = 'Maximilianus'; renderBar(); show('video');
+        nxt = tv.evaluate("""() => {  // the label wraps above the name when both languages need more room
+          state.next_up = {id: 'next', name: 'Maximilianus', song: {title: 'Track'}}; renderBar(); show('video');
+          const label = document.querySelector('#vidNext > :first-child');
           const who = document.querySelector('#vidNext > :last-child');
-          return who && [document.getElementById('vidNext').textContent, who.textContent, who.scrollWidth <= who.clientWidth]; }""")
-        assert nxt == ["Next / Als Nächstes: Maximilianus", "Maximilianus", True]
+          return who && [document.getElementById('vidNext').textContent, who.textContent,
+            who.scrollWidth <= who.clientWidth, label.getBoundingClientRect().bottom <= who.getBoundingClientRect().top]; }""")
+        assert nxt == ["Next / Als Nächstes: Maximilianus", "Maximilianus", True, True]
         made = tv.evaluate("state.queue[0].status = 'making'; lineup(1)[0].textContent")
         assert "being made" in made and "⏳" not in made                           # in words, not a sign to decode
         assert not errors

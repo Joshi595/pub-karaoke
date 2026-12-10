@@ -426,8 +426,9 @@ def test_tonight_shows_the_song_being_made_and_how_long_it_has_left(browser, sta
 
 def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
     web, _, public = stage
-    for name in ("Prank", "Prank Two", "Prank Three"):
-        web.test_client().post("/api/queue", json={"name": name, "device": "one-phone", "song_id": "test-track"})
+    for i, name in enumerate(("Prank", "Prank Two", "Prank Three")):  # one singer per ticket: fresh tickets, one Wi-Fi address
+        web.test_client().post("/api/queue", json={"name": name, "device": f"ticket-{i}", "song_id": "test-track"},
+                               environ_base={"REMOTE_ADDR": "10.0.0.5"})
     staff = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
@@ -442,7 +443,7 @@ def test_staff_take_a_whole_phones_songs_off_with_two_taps(browser, stage):
 
 def test_staff_run_the_line_from_a_menu_on_each_row_and_undo(browser, stage):
     web, _, public = stage
-    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3"), ("Cara Two", "d3")):
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3"), ("Cara Two", "d4")):
         web.test_client().post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
     staff.on("pageerror", lambda e: errors.append(str(e)))

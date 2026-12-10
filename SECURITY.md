@@ -56,7 +56,7 @@ rebinding).
   - Expensive lookups have bounded concurrency and caching. Submission and credential recovery endpoints are rate-limited.
   - Guests can only remove their own songs.
   - Names lose control and invisible characters.
-  - The queue holds at most 60 songs, and one phone at most three people's songs.
+  - The queue holds at most 60 songs. Each guest ticket shares one request limit and one rotation history across display-name changes.
   - Request bodies over 64 KB are refused (a staff logo upload may be 1 MB), and the server drops any body over
     1.1 MB before reading it.
   - Song wishes can't carry commands to the song maker.

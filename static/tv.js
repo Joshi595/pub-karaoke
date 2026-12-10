@@ -37,7 +37,8 @@ async function loadSong(slug) {
   const get = async name => { const r = await fetch(base + name, { signal: timeout(30000) }); if (!r.ok) throw new Error(`${slug}/${name} ${r.status}`); return r; };
   const audio = async name => ctx.decodeAudioData(await (await get(name)).arrayBuffer());
   const [inst, voc, lyrics, song] = await timed(Promise.all([
-    audio("instrumental.m4a"), audio("vocals.m4a"), get("lyrics.json").then(r => r.json()), get("song.json").then(r => r.json()),
+    audio("instrumental.m4a"), audio("vocals.m4a"), get("lyrics.json").then(r => r.json()),
+    get("song.json").then(r => r.json()).catch(() => null),  // optional timing details for music between singers
   ]), 35000, "Song loading timed out");  // the message marks it as a connection problem: see `offline`
   return { inst, voc, lyrics, song };
 }
@@ -149,9 +150,12 @@ const motionNow = () => state?.display?.motion || "full";
 const lyricBox = () => { const r = (scene === "lobby" ? document.querySelector("#lobby .join") : $("lyrics")).getBoundingClientRect(); return r.width ? r : null; };
 const clock = () => FROZEN ?? performance.now() / 1000;  // the demo's t= stops the backdrop too
 let themeMotion = null, restartTheme = null;
+let themeRequest = 0;
 async function setTheme(name, coverUrl, seed) {
-  if (state?.look?.logos?.length) logoPick = another(state.look.logos, logoPick);
+  const request = ++themeRequest;
   const pal = coverUrl ? await palette(coverUrl) : DEFAULT_PALETTE;
+  if (request !== themeRequest) return;
+  if (state?.look?.logos?.length) logoPick = another(state.look.logos, logoPick);
   const t = Object.prototype.hasOwnProperty.call(THEMES, name) ? THEMES[name] : THEMES.cover;
   themeName = name;
   (restartTheme = () => {
@@ -384,7 +388,7 @@ function drawSyncTest() {
 // and out over 1.5 s. It has its own sources and gain, and never touches `busy`, `current` or `run`: the next singer
 // is called exactly as without it.
 let filler = null, fillerFading = null, fillerAsking = false, fillerAskAt = 0, fillerEnded = null, stateAt = 0;
-const wantFiller = () => CAN_PLAY && unlocked && scene === "lobby" && !current && !!state?.idle?.music && !state.synctest;
+const wantFiller = () => CAN_PLAY && unlocked && scene === "lobby" && !current && !!state?.idle?.music && !state.synctest && !state.paused;
 
 function fadeOutFiller(seconds = 1.5) {
   const f = filler;
@@ -556,15 +560,14 @@ function renderBar() {
   if (!current) return;
   $("barSinger").textContent = current.name;
   $("barSong").textContent = [current.title, current.artist].filter(Boolean).join(" – ");  // title first, as on the call-up
-  const nxt = state.queue[0];
+  const nxt = state.next_up?.id === current.id ? null : state.next_up;
   sayNext($("barNext"), nxt?.name); sayNext($("vidNext"), nxt?.name);
   qr($("barQr"), state.join_url);
   qr($("upQr"), state.join_url);
   qr($("vidQr"), state.join_url);  // a wished video: the code stays up
   $("vidSinger").textContent = current.name; $("vidSong").textContent = $("barSong").textContent;
-  const nu = state.next_up;  // who follows: the first song that is ready
-  $("upThen").hidden = !nu;
-  if (nu) { sayAll($("upThen"), "tvThen", nu.name); sayAll($("clapNext"), "tvNextWith", nu.name, nu.song.title); } else $("clapNext").replaceChildren();
+  $("upThen").hidden = !nxt;
+  if (nxt) { sayAll($("upThen"), "tvThen", nxt.name); sayAll($("clapNext"), "tvNextWith", nxt.name, nxt.song.title); } else $("clapNext").replaceChildren();
   $("upPaused").hidden = !state.paused;
 }
 
@@ -588,9 +591,15 @@ async function poll() {
     if (state.paused && scene === "singing" && ctx.state === "running") ctx.suspend();
     if (!state.paused && ctx.state === "suspended") ctx.resume();
   }
-  if (player && player.setVolume) {
+  if (videoReady) {
     player.setVolume(Math.round(state.volume * 100));
     if (state.paused !== videoPaused) { videoPaused = state.paused; videoPaused ? player.pauseVideo() : player.playVideo(); }
+  }
+  const np = state.now_playing;
+  if (current && np?.id === current.id && current.name !== np.name) {
+    current.name = np.name;
+    for (const id of ["upWho", "tSinger", "outroWho"]) $(id).textContent = current.name;
+    if (scene === "upnext") fitName($("upWho"));
   }
   renderLobby(); renderBar(); renderNight(); renderMessage(); cheered(); followMotion();
   reloadIfUpdated(state.version, scene === "lobby" && !busy && !current);  // updated: the new files, between songs
@@ -598,7 +607,6 @@ async function poll() {
   // only a state fetched after this song started can say it was skipped (an older response predates /api/next)
   const skipped = current && asked > current.since && ["upnext", "singing", "video", "recovering"].includes(scene) && (!state.now_playing || state.now_playing.id !== current.id);
   if (skipped) return abort();
-  const np = state.now_playing;
   if (current && np && np.id === current.id && np.restarts !== current.restarts) { current.restarts = np.restarts; restartSong(); }
   if (unlocked && state.synctest && scene === "lobby" && !busy) startSyncTest();
   if (!state.synctest && scene === "synctest") stopSyncTest();
@@ -628,21 +636,24 @@ async function next() {
   finally { busy = false; }
 }
 
-function abort() { run++; stopAudio(); stopVideo(""); current = null; song = null; show("lobby"); next(); }
+function abort() {
+  run++; stopAudio(); stopVideo(""); current = null; song = null; show("lobby"); cycleLobbyTheme(); next();
+}
 // Staff pressed Start again: the same song from the top, title card and all. Still counting in: it starts there anyway.
 function restartSong() {
   if (scene === "singing" && song) { startSong(song); look = null; applyLook(); }
-  else if (scene === "video" && player?.seekTo) { player.seekTo(0, true); player.playVideo(); }
+  else if (scene === "video" && videoReady) { player.seekTo(0, true); player.playVideo(); }
 }
 
 async function perform(entry) {
-  try { await performSong(entry); }
+  const my = ++run, alive = () => my === run;
+  try { await performSong(entry, alive); }
   catch (e) {
     console.error(e);
-    if (current?.id !== entry.id) return;
+    if (!alive()) return;
     stopAudio(); stopVideo("");
-    await finish(entry, () => current?.id === entry.id, String(e));
-    if (current?.id === entry.id) { current = null; song = null; show("lobby"); next(); }
+    await finish(entry, alive, String(e));
+    if (alive()) { current = null; song = null; show("lobby"); next(); }
   }
 }
 
@@ -662,9 +673,7 @@ async function finish(entry, alive, error = "") {
   }
 }
 
-async function performSong(entry) {
-  const my = ++run;
-  const alive = () => my === run;
+async function performSong(entry, alive) {
   current = { ...entry, since: performance.now() };
   fadeOutFiller();
   $("upWho").textContent = entry.name;
@@ -689,7 +698,7 @@ async function performSong(entry) {
   }
   const bufs = loading && await loading;
   if (!alive()) return;
-  if (!loading) loadError = await playVideo(entry.yt || []);
+  if (!loading) loadError = await playVideo(entry.yt || [], alive);
   if (!alive()) return;
   if (offline) {  // the same singer goes again once the link is back: the server still has them on stage
     current = null; show("lobby"); return;
@@ -697,7 +706,7 @@ async function performSong(entry) {
   if (loadError) {  // a broken song folder or video must not block the night: say so, drop it and move on
     await finish(entry, alive, loadError);
     if (!alive()) return;
-    $("oopsWho").textContent = entry.name;  // the singer at the mic hears why, instead of the next name being called
+    $("oopsWho").textContent = current.name;
     show("oops");
     await sleep(8000);  // two languages to read from the back of the room
     if (!alive()) return;
@@ -707,7 +716,7 @@ async function performSong(entry) {
   if (!alive()) return;
   await finish(entry, alive);
   if (!alive()) return;
-  $("clapWho").textContent = entry.name;
+  $("clapWho").textContent = current.name;
   const cheers = current?.cheers || 0;  // the real number from the room, never a score
   $("clapCheers").hidden = !cheers;
   if (cheers) sayAll($("clapCheers"), "tvCheers", cheers);
@@ -741,7 +750,7 @@ async function interlude(alive) {
 }
 
 // YouTube's player: loaded only the first time a wish is played, so the TV works without internet otherwise.
-let ytApi = null, player = null, videoEnded = null, videoPaused = false, videoWatch = null;
+let ytApi = null, player = null, videoEnded = null, videoPaused = false, videoReady = false, videoWatch = null;
 const loadYt = () => ytApi ||= timed(new Promise((ok, fail) => {
   window.onYouTubeIframeAPIReady = ok;
   const s = document.createElement("script");
@@ -751,32 +760,42 @@ const loadYt = () => ytApi ||= timed(new Promise((ok, fail) => {
 }), 20000, "YouTube API timed out").catch(e => { ytApi = null; throw e; });
 function stopVideo(why) {
   clearInterval(videoWatch); videoWatch = null;
-  if (player) { player.destroy(); player = null; }
+  videoReady = false;
+  const old = player; player = null;
+  if (old) old.destroy();
   $("ytHolder").replaceChildren();
   if (videoEnded) { videoEnded(why); videoEnded = null; }
 }
 // Plays the first video that works (some don't allow playing outside YouTube). Resolves "" when one ends, else the error.
-async function playVideo(ids) {
+async function playVideo(ids, alive) {
   let error = "no karaoke video found on YouTube";
   for (const id of ids) {
+    if (!alive()) return "";
     try { await loadYt(); } catch (e) { return String(e); }
+    if (!alive()) return "";
     show("video");
     $("ytHolder").replaceChildren(document.createElement("div"));
     videoPaused = false;
+    videoReady = false;
     error = await new Promise(done => {
       videoEnded = done;
       let advanced = Date.now(), lastTime = -1;
       videoWatch = setInterval(() => {
-        const now = player?.getCurrentTime?.() ?? -1;
-        if (state?.paused || now > lastTime + 0.01) { advanced = Date.now(); lastTime = now; }
-        const length = player?.getDuration?.();
+        const now = videoReady ? player.getCurrentTime() : -1;
+        if ((videoReady && state?.paused) || now > lastTime + 0.01) { advanced = Date.now(); lastTime = now; }
+        const length = videoReady ? player.getDuration() : 0;
         $("vidProgress").style.width = length > 0 && now > 0 ? `${Math.min(100, 100 * now / length)}%` : "0";
         if (Date.now() - advanced > 30000) stopVideo("YouTube playback stalled");
       }, 1000);
-      player = new YT.Player($("ytHolder").firstChild, { videoId: id, playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, origin: location.origin }, events: {
-        onReady: e => { e.target.setVolume(Math.round((state ? state.volume : 1) * 100)); e.target.playVideo(); },
-        onStateChange: e => { if (e.data === YT.PlayerState.ENDED) stopVideo(""); },
-        onError: e => stopVideo(`YouTube error ${e.data} on video ${id}`),
+      player = new YT.Player($("ytHolder").firstChild, { videoId: id, playerVars: { controls: 0, rel: 0, playsinline: 1, origin: location.origin }, events: {
+        onReady: e => {
+          if (!alive() || e.target !== player) return;
+          videoReady = true; videoPaused = !!state?.paused;
+          player.setVolume(Math.round((state?.volume ?? 1) * 100));
+          if (!videoPaused) player.playVideo();
+        },
+        onStateChange: e => { if (e.target === player && e.data === YT.PlayerState.ENDED) stopVideo(""); },
+        onError: e => { if (e.target === player) stopVideo(`YouTube error ${e.data} on video ${id}`); },
       } });
     });
     if (!error) return "";
@@ -796,14 +815,14 @@ async function sing(entry, bufs, alive) {
   if (!alive()) return;
   song = bufs; lyrics = bufs.lyrics; planVariety(); look = null; applyLook();
   coverOf(`/library/${encodeURIComponent(entry.song_id)}/cover.jpg`);
-  $("tTitle").textContent = entry.title; $("tArtist").textContent = entry.artist; $("tSinger").textContent = entry.name;
-  $("outroWho").textContent = entry.name;
+  $("tTitle").textContent = entry.title; $("tArtist").textContent = entry.artist; $("tSinger").textContent = current.name;
+  $("outroWho").textContent = current.name;
   titleUntil = Math.max(0, Math.min(5, (lyrics[0] ? lyrics[0].start : 5) - 0.5));
   $("title").classList.remove("gone");
   show("singing");
   startSong(bufs);
   while (alive() && songTime() < bufs.inst.duration - 0.05) await sleep(200);
-  stopAudio();
+  if (alive()) stopAudio();
 }
 
 // ---------------------------------------------------------------- main loop
@@ -814,6 +833,7 @@ function cycleLobbyTheme() {
   if (scene === "singing" || scene === "video") return;  // the song's own theme, until the applause
   lobbyLook = lookShown();
   const next = another(LOOK_THEMES[lobbyLook] || LOOK_THEMES.stage, themeName);
+  if (next === themeName) themeRequest++;  // cancel a song backdrop that was still loading when it was skipped
   return next === themeName || setTheme(next, null, `lobby-${lobbyTheme++}`);
 }
 

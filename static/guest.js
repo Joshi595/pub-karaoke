@@ -10,7 +10,12 @@ const pickLang = offered => [param, store.get("lang"), (navigator.language || ""
 let lang = pickLang(Object.keys(WORDS.names));
 let device = store.get("device");
 if (!device) { device = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set("device", device); }
-let name = store.get("name") || "";
+let name = store.get("name") || "", nameRevision = 0;
+function rememberName(value) {
+  if (name === value) return;
+  name = value; nameRevision++;
+  store.set("name", name);
+}
 let guestToken = store.get("guest_token") || "", guestPending = null;
 async function ensureGuest() {
   if (!guestPending) guestPending = (async () => {
@@ -48,13 +53,18 @@ function errorText(code) {
   const e = t().err[code] || (typeof code === "string" && code !== "network" ? t().err.generic : t().err.network);
   return typeof e === "function" ? e(state ? state.songs_per_singer : 2) : e;
 }
-async function api(method, url, body, ms = 20000) {
-  if (method === "POST" && /^\/api\/(queue|wish|name|cheer)$/.test(url) && !guestToken) await ensureGuest();
+async function api(method, url, body, ms = 20000, renew = true) {
+  const needsGuest = method === "POST" && /^\/api\/(queue|wish|name|cheer)$/.test(url);
+  if (needsGuest && !guestToken) await ensureGuest();
   let r;
   try { r = await fetch(url, { method, headers: { "Content-Type": "application/json", "X-Guest-Token": guestToken },
     signal: timeout(ms), body: body ? JSON.stringify(body) : undefined }); }
   catch { throw "network"; }
   const data = await r.json().catch(() => ({}));
+  if (needsGuest && renew && data.error === "guest_required") {
+    await ensureGuest();
+    return api(method, url, body, ms, false);
+  }
   if (!r.ok) throw data.error || (r.status >= 500 ? "busy" : "network");
   return data;
 }
@@ -102,8 +112,7 @@ function renderChips() {
 }
 
 function songRow(s, q) {
-  const mineIds = new Set(state ? state.queue.filter(e => e.mine).map(e => e.song.title + "\n" + e.song.artist) : []);
-  const mine = mineIds.has(s.title + "\n" + s.artist);
+  const mine = state?.queue.some(e => e.mine && e.song.title === s.title && e.song.artist === s.artist);
   const b = el("button", "row");
   b.type = "button"; b.disabled = mine || state?.event?.open === false; b.translate = false;
   const info = el("span", "info"), title = el("span", "t"), by = el("span", "a");
@@ -244,7 +253,7 @@ function renderState() {
   const cheer = !!(np && !np.mine && state.cheers && np.phase !== "callup");
   $("cheer").hidden = !cheer;
   if (cheer) $("cheer").setAttribute("aria-label", t().cheerFor(np.name));
-  $("singAlong").hidden = !np || np.phase === "video";  // the words on this phone, in time with the TV
+  $("singAlong").hidden = !np || np.status === "video" || np.phase === "video";
   // the music between singers: it's made, so it can be sung at once
   const idle = !np && state.event?.open !== false && state.idle?.song;
   $("playing").hidden = !idle;
@@ -288,8 +297,8 @@ function renderState() {
 
   // "You're next" only when it's true: the next song that can play is this one (state.next_up skips songs not made yet).
   const isNext = e => state.next_up?.id === e.id;
-  const key = JSON.stringify([lang, t().next, np && np.mine && np.id, state.next_up?.id,
-    state.queue.map((e, i) => e.mine && [e.id, i, e.status, e.pct, e.make_min, e.wait, e.song.title])]);
+  const key = JSON.stringify([lang, t().next, np?.mine && [np.id, np.name, np.title, np.artist], state.next_up?.id,
+    state.queue.map((e, i) => e.mine && [e.id, e.name, i, e.status, e.pct, e.make_min, e.wait, e.song])]);
   if (key !== renderState.tickets && !$("ticketList").querySelector("[data-armed]")) {
     renderState.tickets = key;
     const tickets = [];
@@ -305,7 +314,8 @@ function renderState() {
     $("ticketList").replaceChildren(...tickets);
   }
   // the pill by the search box: your place, once the tickets are out of sight
-  const at = state.queue.findIndex(e => e.mine), mine = state.queue[at];
+  const mineNext = state.next_up?.mine && state.next_up;
+  const at = state.queue.findIndex(e => e.mine), mine = mineNext || state.queue[at];
   const pill = np && np.mine ? [t().onNow, true] : mine ? [isNext(mine) ? t().next : t().pill(at + 1, mine.wait ?? 0), isNext(mine)] : null;
   $("placePill").textContent = pill ? pill[0] : "";
   $("placePill").classList.toggle("next", !!pill?.[1]);
@@ -313,10 +323,10 @@ function renderState() {
 
   // The one thing a guest waits for, said once when it changes (screen readers), with a buzz and in the tab's title.
   const first = np && np.mine ? "on" : state.queue.findIndex(e => e.mine);
-  const called = first === "on" || (first === 0 && isNext(state.queue[0]));  // first in line but not made yet: not next
-  const turn = first === "on" ? t().onNow : called ? t().next : first === 0 ? t().nextOnceReady : first > 0 ? t().before(first) : "";
-  if (renderState.called !== undefined && called && turn !== renderState.turn) navigator.vibrate?.(first === "on" ? [300, 150, 300] : 250);
-  renderState.called = called; renderState.turn = turn;
+  const called = first === "on" ? `on-${np.id}` : mineNext ? `next-${mineNext.id}` : null;
+  const turn = first === "on" ? t().onNow : mineNext ? t().next : first === 0 ? t().nextOnceReady : first > 0 ? t().before(first) : "";
+  if (renderState.called !== undefined && called && called !== renderState.called) navigator.vibrate?.(first === "on" ? [300, 150, 300] : 250);
+  renderState.called = called;
   if ($("turn").textContent !== turn) $("turn").textContent = turn;
   if (called) document.title = `🎤 ${turn}`;
 
@@ -338,7 +348,7 @@ $("cheer").onclick = async () => {
   const b = $("cheer");
   b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");  // again on every tap
   try {
-    await api("POST", "/api/cheer", { device });
+    await api("POST", "/api/cheer", { device, id: state?.now_playing?.id });
     clearTimeout(b.said); b.textContent = t().cheered; b.said = setTimeout(() => { b.textContent = t().cheer; }, 1500);
   }
   catch (code) { if (code !== "busy" && code !== "no_song") toast(errorText(code), true); }  // too many: the button just rests
@@ -445,7 +455,7 @@ function pick(song) {
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
   $("sheetErr").hidden = true; $("sheetLost").hidden = true;
   $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false; $("sheetAdd").classList.remove("blocked");
-  if (state && state.queue.filter(e => e.mine).length >= state.songs_per_singer) {  // the PC would say no: say it now
+  if (state && state.queue.filter(e => e.mine).length >= state.songs_per_singer) {
     sheetError(errorText("limit"), "limit"); $("sheetAdd").disabled = true; $("sheetAdd").classList.add("blocked"); $("sheetWait").textContent = "";
   }
   if (!$("sheet").open) $("sheet").showModal();
@@ -469,9 +479,10 @@ $("sheetForm").addEventListener("submit", async ev => {
   if (!noMaker() && (song.wish || (song.status !== "ready" && !asVideo(song)))) $("sheetWait").textContent = t().finding;
   renderList();
   try {
-    if (song.wish) await api("POST", "/api/wish", { text: song.wish, name: who, device });
-    else await api("POST", "/api/queue", { name: who, device, catalog_id: song.id, video: asVideo(song) });
-    if (who !== name) { name = who; store.set("name", name); }  // kept once the PC took it: a refused name is never saved
+    const entry = song.wish
+      ? await api("POST", "/api/wish", { text: song.wish, name: who, device })
+      : await api("POST", "/api/queue", { name: who, device, catalog_id: song.id, video: asVideo(song) });
+    rememberName(entry.name || who);
     pendingSong = null; adding = null; $("sheet").close();
     toast((song.wish && !noMaker()) || (!song.wish && song.status !== "ready" && !asVideo(song)) ? t().wished : t().added);
     if (song.wish) $("wishInput").value = "";
@@ -482,6 +493,7 @@ $("sheetForm").addEventListener("submit", async ev => {
   } catch (code) {
     adding = null;
     if (code === "no_lyrics") return pick({ ...song, video: true });  // no timed lyrics: the karaoke video instead
+    if (code === "name_changed") await poll();
     pick(song); if (!name) $("sheetName").value = who; sheetError(nameError(code, who), code);
     if (code === "bad_name" || code === "name_taken") { $("sheetNameRow").hidden = false; $("sheetName").value = who; $("sheetName").focus(); }
   } finally { adding = null; $("sheetCancel").disabled = false; renderList(); }
@@ -495,8 +507,8 @@ $("nameForm").addEventListener("submit", async ev => {  // checked by the PC fir
   ev.preventDefault();
   const v = $("nameInput").value.trim();
   try {
-    name = (await api("POST", "/api/name", { name: v, device })).name; store.set("name", name);
-    $("nameDialog").close(); renderState();
+    rememberName((await api("POST", "/api/name", { name: v, device })).name);
+    $("nameDialog").close(); renderState(); renderList();
   } catch (code) { $("nameErr").textContent = nameError(code, v); $("nameErr").hidden = false; $("nameInput").focus(); }
 });
 $("nameCancel").onclick = () => $("nameDialog").close();
@@ -512,15 +524,19 @@ $("wishForm").addEventListener("submit", async ev => {
 async function poll() {
   if (poll.active) return;
   poll.active = true;
+  const token = guestToken, revision = nameRevision;
   try {
-    state = await api("GET", `/api/state?device=${encodeURIComponent(device)}`, null, 8000);
+    const current = await api("GET", `/api/state?device=${encodeURIComponent(device)}`, null, 8000);
+    if (token !== guestToken) return;
+    state = current;
+    if (revision === nameRevision && state.guest_name) rememberName(state.guest_name);
     renderState();
     failedPolls = 0; lastGood = new Date();
     $("connection").hidden = true; $("asOf").hidden = true;
     retryList();
     reloadIfUpdated(state.version, !adding && !document.querySelector("dialog[open]") && !document.activeElement?.matches("input, textarea"));
-    const mine = state.queue.filter(e => e.mine).map(e => e.song.title).join() + (state.event?.open !== false);
-    if (mine !== poll.mine) { poll.mine = mine; renderList(); }  // redraw the list only when its badges change, so taps aren't lost
+    const badges = JSON.stringify([state.event?.open, state.can_make, state.queue.filter(e => e.mine).map(e => [e.name, e.song])]);
+    if (badges !== poll.badges) { poll.badges = badges; renderList(); }  // redraw only when row states change
   } catch {
     if (++failedPolls >= 2) {  // one slow answer isn't news; two in a row are, and the tickets say how old they are
       $("connection").hidden = false;

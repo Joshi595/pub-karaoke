@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from werkzeug.test import Client
@@ -94,6 +95,34 @@ def test_credentials_survive_server_restart(venue, tmp_path):
         restarted.config["shutdown"]()
 
 
+def test_one_singer_per_ticket_keeps_their_limit_and_turn_when_renamed(venue, tmp_path, monkeypatch):
+    _, local, public = venue
+    local.post("/api/admin/settings", json={"songs_per_singer": 1}, headers={"X-Pin": "999999"})
+    first, second = guest(public), guest(public)
+    pick = lambda client, ticket, name: client.post("/api/queue", json={"name": name, "song_id": "test-ready"}, headers=ticket)
+
+    entry = pick(public, first, "Anna").json
+    assert pick(public, first, "Alias").json["error"] == "name_changed"
+    assert public.post("/api/name", json={"name": "Anna B"}, headers=first).json["name"] == "Anna B"
+    state = public.get("/api/state", headers=first).json
+    assert state["guest_name"] == "Anna B" and state["queue"][0]["id"] == entry["id"]
+    assert state["queue"][0]["name"] == "Anna B"
+    assert public.get("/api/state", headers=second).json["guest_name"] is None
+    monkeypatch.setattr(app, "karaoke_videos", lambda _: pytest.fail("A full ticket should be refused before lookup"))
+    assert public.post("/api/wish", json={"text": "Test - Another", "name": "Anna B"}, headers=first).json["error"] == "limit"
+
+    assert local.post("/api/next", json={}).json["entry"]["id"] == entry["id"]
+    assert local.post("/api/done", json={"id": entry["id"]}).json["ok"]
+    restarted = app.create_app(tmp_path)
+    try:
+        public_again = Client(app.PublicIngress(restarted), Response)
+        assert pick(public_again, first, "New name").status_code == 200
+        ben = pick(public_again, second, "Ben").json
+        assert public_again.get("/api/state").json["next_up"]["id"] == ben["id"]
+    finally:
+        restarted.config["shutdown"]()
+
+
 def test_filter_cannot_be_bypassed_at_submission(venue, tmp_path, monkeypatch):
     _, local, _ = venue
     monkeypatch.setattr(app, "has_synced_lyrics", lambda *_: pytest.fail("hidden song reached external lookup"))
@@ -170,7 +199,8 @@ def test_completion_retries_cannot_finish_a_different_singer(venue):
     assert local.get("/api/state").json["now_playing"]["id"] == second["id"]
 
 
-def test_backup_restore_and_retention(tmp_path):
+def test_backup_restore_and_retention(tmp_path, monkeypatch):
+    monkeypatch.setattr(app.shutil, "disk_usage", lambda _: SimpleNamespace(free=20 * 10**9))
     (tmp_path / "settings.json").write_text('{"pin":"private"}')
     song(tmp_path / "library" / "test-ready")
     archive = backup(tmp_path, include_library=True)
@@ -201,7 +231,9 @@ def test_default_pin_rotation_is_backed_up(tmp_path):
 
 
 def test_sixty_phones_remain_responsive_during_slow_search(venue, monkeypatch):
-    _, local, public = venue
+    web, local, public = venue
+    web.config["party"].can_make = True
+    web.config["settings"]["min_free_gb"] = 0
     release, started = threading.Event(), threading.Event()
     def slow(*_):
         started.set(); release.wait(5); return True
@@ -221,8 +253,12 @@ def test_sixty_phones_remain_responsive_during_slow_search(venue, monkeypatch):
 def test_submission_rate_limit(venue):
     _, _, public = venue
     owner = guest(public)
-    results = [public.post("/api/queue", json={"name": str(i), "song_id": "test-ready"}, headers=owner).status_code for i in range(6)]
-    assert results == [200] * 5 + [429]
+    for _ in range(5):
+        response = public.post("/api/queue", json={"name": "Singer", "song_id": "test-ready"}, headers=owner)
+        assert response.status_code == 200
+        assert public.delete("/api/queue/" + response.json["id"], headers=owner).status_code == 200
+    response = public.post("/api/queue", json={"name": "Singer", "song_id": "test-ready"}, headers=owner)
+    assert response.status_code == 429
 
 
 @pytest.mark.parametrize("csv_text", ["Id;Song;Singer\n1;Ready;Test\n", "Id;Title;Artist;Year;Styles;Languages;Duo;Explicit\n1;Only;Three\n",
@@ -286,8 +322,9 @@ def test_the_backup_job_reports_any_error_and_carries_on(venue, monkeypatch):
     assert "something nobody expected" in local.get("/api/admin/health", headers={"X-Pin": "999999"}).json["backup"]["error"]
 
 
-def test_a_library_backup_with_a_mistyped_free_space_setting_still_runs(tmp_path):
+def test_a_library_backup_with_a_mistyped_free_space_setting_still_runs(tmp_path, monkeypatch):
     from operations import backup_library
+    monkeypatch.setattr(app.shutil, "disk_usage", lambda _: SimpleNamespace(free=20 * 10**9))
     song(tmp_path / "library" / "test-ready")
     (tmp_path / "settings.json").write_text(json.dumps({"min_free_gb": "lots"}))
     backup_library(tmp_path)
@@ -457,6 +494,32 @@ def test_wrong_kinds_of_values_fall_back_to_defaults(tmp_path):
         web.config["shutdown"]()
 
 
+def test_damaged_support_files_do_not_break_startup_or_the_stage(tmp_path):
+    (tmp_path / "work").mkdir()
+    (tmp_path / "backups").mkdir()
+    files = {"settings.json": {"pin": "999999", "internet_link": False, "auto_download": False, "upnext_seconds": float("nan")},
+             "history.json": {"bad": 4}, "catalog-status.json": ["bad"], "guests.json": {"bad": 1},
+             "backups/last-success.json": []}
+    for path, data in files.items():
+        (tmp_path / path).write_text(json.dumps(data), encoding="utf-8")
+    folder = tmp_path / "library" / "test-ready"
+    song(folder)
+    meta = json.loads((folder / "song.json").read_text(encoding="utf-8"))
+    meta.update(duration=float("inf"), sync="damaged")
+    (folder / "song.json").write_text(json.dumps(meta), encoding="utf-8")
+    web = app.create_app(tmp_path)
+    try:
+        c = web.test_client()
+        assert c.post("/api/guest").status_code == 200 and c.get("/api/browse?shelf=here").status_code == 200
+        assert c.post("/api/queue", json={"name": "Anna", "song_id": "test-ready"}).status_code == 200
+        assert c.post("/api/next", json={}).json["entry"]["duration"] is None
+        state = c.get("/api/state")
+        assert state.json["upnext_seconds"] == 15 and b"NaN" not in state.data and b"Infinity" not in state.data
+        assert c.post("/api/admin/nudge", json={"delta": 0.1}, headers={"X-Pin": "999999"}).status_code == 200
+    finally:
+        web.config["shutdown"]()
+
+
 def test_a_blank_pin_never_opens_the_staff_page(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"pin": "", "internet_link": False, "auto_download": False}))
     web = app.create_app(tmp_path)
@@ -485,8 +548,9 @@ def test_a_taken_tv_link_port_does_not_stop_the_app(tmp_path, monkeypatch, capsy
 def test_one_phone_cannot_fill_the_queue_with_invented_names(venue):
     _, local, _ = venue
     names = [f"Singer {i}" for i in range(8)]
-    results = [local.post("/api/queue", json={"name": n, "device": "one-phone", "song_id": "test-ready"}).status_code for n in names]
-    assert results == [200] * 6 + [400] * 2  # three friends' songs fit (2 each); a seventh name doesn't
+    results = [local.post("/api/queue", json={"name": n, "device": "one-phone", "song_id": "test-ready"}) for n in names]
+    assert results[0].status_code == 200
+    assert all(r.status_code == 400 and r.json["error"] == "name_changed" for r in results[1:])
 
 
 def test_a_full_guest_book_makes_room_instead_of_refusing_everyone(tmp_path):

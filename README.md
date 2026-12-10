@@ -26,7 +26,7 @@ Nobody has to sit at the laptop.
 
 ## Features
 
-- **Self-service queue.** Guests pick from about 90,000 songs, and the search forgives typos ("bohemain rapsody"), missing accents and word order. The order is fair: whoever has sung least goes next. Staff can skip, reorder and remove from their phone.
+- **Self-service queue.** Guests pick from about 90,000 songs, and the search forgives typos ("bohemain rapsody"), missing accents and word order. Each guest phone gets one place in the rotation. Guests with fewer turns go first and can correct their display name without losing their place. Staff can skip, reorder and remove from their phone.
 - **Songs made on demand.** A song nobody has picked before is made in 2–3 minutes (with an NVIDIA graphics card), before that guest's turn. While the laptop is idle, it makes the songs your venue is likely to want.
 - **Lyrics in time.** The song maker listens to the separated vocals and times every word against the singing. Staff can move a song's lyrics earlier or later, and one sync test sets the TV's delay.
 - **Your venue's look.** Five looks to choose from (stage, pub, neon, daylight, Halloween), plus your own name, logo, accent colour, icon and the song lists phones show. Special nights switch the look by date, by themselves. Each song also gets its own animated background on the TV.
@@ -149,7 +149,7 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `logos` | The logos next to `settings.json`, each for every look or for one look: `[{"file": "logo-….jpg", "look": "halloween"}]`. Added and removed on the staff page. |
 | `nights` | Special nights: `[{"date": "2026-12-31", "look": "neon", "yearly": true}]`. Set on the staff page under *Venue look*. |
 | `wifi_name`, `wifi_password` | Guest Wi-Fi, shown as a QR code on the TV and table cards. Set on the staff page under *Guest Wi-Fi*; the password is never sent back to a phone or over the internet link. |
-| `songs_per_singer` | How many songs one person may have waiting (2). |
+| `songs_per_singer` | How many songs each guest phone may have waiting (2). |
 | `upnext_seconds` | How long the "get to the mic" countdown runs (15). |
 | `interlude_seconds` | The card between two songs, with the join code and who's next (10; 0 switches it off). |
 | `max_wait_seconds` | Without the song maker: how long a picked song waits before playing as a YouTube karaoke video (90). |

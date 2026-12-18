@@ -238,6 +238,8 @@ def test_sixty_phones_remain_responsive_during_slow_search(venue, monkeypatch):
     def slow(*_):
         started.set(); release.wait(5); return True
     monkeypatch.setattr(app, "has_synced_lyrics", slow)
+    # these phones have no address, so the app looks up this PC's own name: GitHub's Macs take about 35 s for that
+    monkeypatch.setattr(app.socket, "gethostbyname_ex", lambda name: (name, [], ["127.0.0.1"]))
     owner = guest(public)
     with ThreadPoolExecutor(max_workers=16) as pool:
         pending = pool.submit(lambda: public.post("/api/queue", json={"name": "New", "catalog_id": "k3"}, headers=owner))

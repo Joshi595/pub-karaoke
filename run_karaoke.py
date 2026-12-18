@@ -176,8 +176,9 @@ def _kiosk(root):
         while True:
             if not ready(f"http://127.0.0.1:{settings.get('port', 5000)}/api/health"):
                 time.sleep(2); continue
-            child = subprocess.Popen([browser, "--kiosk", "--no-first-run", "--autoplay-policy=no-user-gesture-required",
-                                      f"--user-data-dir={root / '.tv-profile'}", f"--window-position={os.environ.get('TV_X', '0')},0", url],
+            # full screen, but not the browser's own --kiosk: F11 must give staff a window they can drag to another screen
+            child = subprocess.Popen([browser, f"--app={url}", "--start-fullscreen", "--no-first-run", "--autoplay-policy=no-user-gesture-required",
+                                      f"--user-data-dir={root / '.tv-profile'}", f"--window-position={os.environ.get('TV_X', '0')},0"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      **({"start_new_session": True} if os.name != "nt" else {}))
             child.wait()

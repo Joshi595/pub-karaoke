@@ -241,7 +241,7 @@ While the app runs, it makes songs by itself. For days it isn't running, schedul
 
 ## On the night
 
-1. Switch on the TV and the sound. If the TV is a *second* screen to the right of the laptop's, set `TV_X=1920` in `start-karaoke.bat` (Windows).
+1. Switch on the TV and the sound. If the TV is a *second* screen to the right of the laptop's, set `TV_X=1920` in `start-karaoke.bat` (Windows). To move it by hand, press F11 on the karaoke screen, drag the window to the other screen and press F11 again.
 2. Start **Pub Karaoke**. The TV shows the welcome screen with the QR codes.
 3. Staff open `/admin` on their phone and enter the PIN. There they can skip singers who don't turn up, start a song again after a false start, let someone go next, turn the help vocals up or down, move a song's lyrics earlier or later, or change tonight's theme.
 

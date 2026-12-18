@@ -1706,9 +1706,11 @@ def test_staff_have_songs_made_ahead_after_guests_songs(tmp_path, monkeypatch):
     assert songs()["orders"] == ["Staff - One", "Staff - Two"]
     assert c.post("/api/admin/cancel_make", json={"wish": "Staff - Two"}, headers=PIN).json["ok"]
     assert c.post("/api/admin/cancel_make", json={"wish": "Staff - Two"}, headers=PIN).json["error"] == "not_found"
+    made = lambda: (tmp_path / "made.txt").read_text().splitlines() if (tmp_path / "made.txt").exists() else []
+    assert wait(lambda: made() == ["Staff - One"])                  # the maker has it: "making" is said before it has started
     c.post("/api/wish", json={"text": "Guest - Song", "name": "Anna", "device": "a"})  # a guest goes first
     assert wait(lambda: {"staff-one", "guest-song"} <= {r["slug"] for r in songs()["songs"]["rows"]})
-    assert (tmp_path / "made.txt").read_text().splitlines() == ["Staff - One", "Guest - Song", "Staff - One"]
+    assert made() == ["Staff - One", "Guest - Song", "Staff - One"]
     assert wait(lambda: songs()["orders"] == [])                    # the files show a moment before the list is cleared
     assert make(text="Staff - One").json["error"] == "ready"
     web.config["shutdown"]()

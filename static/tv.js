@@ -446,7 +446,7 @@ async function idleMusic() {
 // The words of the track between singers, the line being sung and the next, timed like a singer's lyrics.
 function idleLyrics() {
   const f = filler, lines = f?.bufs.lyrics || [], on = !!f && state?.idle?.lyrics !== false && lines.length > 0;
-  if ($("idleLines").hidden === on) $("idleLines").hidden = !on;
+  if ($("idleLines").hidden === on) { $("idleLines").hidden = !on; fitLobby(); }
   if (!on) return;
   const t = ctx.currentTime - f.at + (state.display?.screen_delay_ms || 0) / 1000 + (f.bufs.song?.sync?.nudge || 0)
     - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
@@ -461,7 +461,7 @@ function idleLyrics() {
 // ---------------------------------------------------------------- scenes
 
 let state = null, scene = "lobby", current = null, song = null, run = 0, busy = false, unlocked = false, polling = false;
-function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden = s.id !== name); scene = document.documentElement.dataset.scene = name; }
+function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden = s.id !== name); scene = document.documentElement.dataset.scene = name; if (name === "lobby") fitLobby(); }
 const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // Words with more than one blank, in the venue's languages, a line each (speak() takes one).
@@ -536,6 +536,19 @@ ${w.password}` : w.name; }  // the label on its own line: the column stays narro
   if (none) {  // the wait is measured on this PC
     sayAll($("prepText"), "tvMaking", head.name, head.make_min || state.making_minutes || 6);  // a sentence: a line per language
     $("prepBar").style.width = `${head.status === "making" ? head.pct || 0 : 0}%`;
+  }
+  fitLobby();
+}
+// A full line-up never pushes the venue's name or the join code off the screen: what the room needs least goes first.
+// The next singer and their wait always stay. The lobby is centred, so its top tells when it is too tall.
+function fitLobby() {
+  if (scene !== "lobby") return;
+  const [, second, ...later] = $("lineup").children;
+  const drop = [$("idleHint"), $("idleNext"), ...later.reverse(), $("idleNow"), second].filter(Boolean);
+  drop.forEach(e => e.classList.remove("nofit"));
+  for (const e of drop) {
+    if (document.querySelector("#lobby .brand").getBoundingClientRect().top >= innerHeight * .05) break;  // --safe-y
+    e.classList.add("nofit");
   }
 }
 // A name as big as the screen allows: from 16vh down to 9vh on one line, then wrapped between its words, and smaller

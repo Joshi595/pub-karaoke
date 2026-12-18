@@ -47,6 +47,8 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - New lyric screens: *verse*, *kinetic* and *card* (the album cover beside the words), and the *spot* highlight. The TV
   can change screen and backdrop by itself, each song or also at long breaks (*Setup*, *Variety*).
 - Cheers from phones rise as sparks at the sides, and the applause card counts them.
+- The welcome screen always keeps the venue's name and the join code in view, also with several singers waiting, a song
+  being made and music playing at once.
 - F11 turns the full-screen TV into a window you can drag to another screen; F11 again fills that screen.
 - The TV's browser runs without extensions or account sync, so a page opened by one can't cover the karaoke screen.
 

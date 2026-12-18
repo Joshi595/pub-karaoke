@@ -1111,6 +1111,34 @@ def test_the_room_can_sing_along_to_the_music_between_singers(browser, stage):
     finally: p.close()
 
 
+def test_a_full_welcome_screen_keeps_the_venues_name_and_the_join_code_in_view(browser, stage):
+    web, local, _ = stage
+    web.config["settings"].update(idle_music=True, pub_name="The Corner Pub", ui_languages=["en", "de"])
+    p = browser.new_page(reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    full = """([waiting, making]) => {
+      const song = ["Songs about Liam", "Total Eclipse of the Heart", "Dancing Queen", "Neon Nights", "Hold On"];
+      state.queue = ["Joshi", "Anna-Maria", "Sam", "Mia", "Ben"].slice(0, waiting).map((name, i) =>
+        ({ id: "q" + i, name, song: { title: song[i], artist: "Test" }, status: making ? "making" : "ready", make_min: 5, pct: 15, wait: 5 }));
+      for (const id of ["idleNow", "idleNext"]) document.getElementById(id).textContent = "Hiding somewhere in the long dark night";
+      renderLobby();
+      const at = s => document.querySelector(s).getBoundingClientRect(), shown = s => at(s).height > 0;
+      return { top: at("#lobby .brand").top / innerHeight, code: at("#joinQr").bottom / innerHeight, box: at("#lobby .lineup").bottom / innerHeight,
+               first: shown("#lineup li"), wait: shown("#prepText"), music: shown("#nowPlaying") };
+    }"""
+    try:
+        p.goto(local + "/tv")
+        for size in ((1920, 1080), (1920, 1200), (1366, 768), (1024, 768)):
+            p.set_viewport_size({"width": size[0], "height": size[1]})
+            for waiting, making in ((1, True), (3, True), (3, False), (5, False)):
+                wait_js(p, "filler !== null && !document.getElementById('idleLines').hidden", 15000)
+                seen = p.evaluate(full, [waiting, making])
+                assert seen["top"] >= 0.049 and seen["code"] <= 0.951 and seen["box"] <= 0.951, (size, waiting, making, seen)
+                assert seen["first"] and seen["wait"] == making and seen["music"], (size, waiting, making, seen)
+        assert not errors
+    finally: p.close()
+
+
 def test_a_guest_can_sing_the_song_that_is_playing_between_singers(browser, stage):
     web, _, public = stage
     web.config["settings"]["idle_music"] = True

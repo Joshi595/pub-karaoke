@@ -762,3 +762,20 @@ def test_pages_phones_open_run_on_older_iphones():
              for n, line in enumerate((static / name).read_text(encoding="utf-8").splitlines(), 1)
              if "AbortSignal.timeout(" in line or "Object.hasOwn(" in line]
     assert not wrong, wrong
+
+
+def test_the_tv_browser_can_be_moved_and_runs_without_extensions(tmp_path, monkeypatch):
+    import run_karaoke
+    opened = []
+    def popen(args, **_):
+        opened.extend(args); raise KeyboardInterrupt  # the first window is enough
+    (tmp_path / "settings.json").write_text("{}")
+    monkeypatch.setattr(run_karaoke.shutil, "which", lambda name: sys.executable)  # any file that exists
+    monkeypatch.setattr(run_karaoke.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(run_karaoke, "ready", lambda url: True)
+    monkeypatch.setattr(run_karaoke.subprocess, "Popen", popen)
+    run_karaoke._kiosk(tmp_path)
+    assert "--start-fullscreen" in opened and "--kiosk" not in opened  # in --kiosk, F11 does nothing
+    root = Path(run_karaoke.__file__).parent  # a synced extension's welcome page once covered the TV
+    for start in (" ".join(opened), (root / "tv-laptop.bat").read_text("utf-8"), (root / "windows" / "laptop.ps1").read_text("utf-8-sig")):
+        assert "--disable-extensions" in start and "--disable-sync" in start

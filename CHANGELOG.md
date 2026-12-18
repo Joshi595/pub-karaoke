@@ -48,6 +48,7 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
   can change screen and backdrop by itself, each song or also at long breaks (*Setup*, *Variety*).
 - Cheers from phones rise as sparks at the sides, and the applause card counts them.
 - F11 turns the full-screen TV into a window you can drag to another screen; F11 again fills that screen.
+- The TV's browser runs without extensions or account sync, so a page opened by one can't cover the karaoke screen.
 
 **Guests**
 - A pick opens a sheet that says "Adding…" until the answer. Tickets say truthfully when you're next, and your place

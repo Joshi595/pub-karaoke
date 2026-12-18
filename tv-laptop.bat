@@ -19,7 +19,7 @@ exit /b 0
 start "Pub Karaoke link to the pub PC - keep this open" /min "%~f0" link
 :tv
 curl.exe -sf -m 5 -o nul http://127.0.0.1:%PORT%/api/health || (timeout /t 2 /nobreak >nul & goto tv)
-start "" /wait msedge --kiosk --no-first-run --autoplay-policy=no-user-gesture-required "--user-data-dir=%LOCALAPPDATA%\PubKaraokeTV" --window-position=%TV_X%,0 http://localhost:%PORT%/tv
+start "" /wait msedge --kiosk --no-first-run --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required "--user-data-dir=%LOCALAPPDATA%\PubKaraokeTV" --window-position=%TV_X%,0 http://localhost:%PORT%/tv
 timeout /t 5 /nobreak >nul
 goto tv
 

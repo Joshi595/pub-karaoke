@@ -110,7 +110,7 @@ try {
         if (-not $browser -or $browser.HasExited) {
             try { $health = Invoke-RestMethod "$local/api/health" -TimeoutSec 3 } catch { $health = $null }
             if ($health.ok -and $health.player_mode -eq 'laptop' -and -not $link.HasExited) {
-                $browser = Start-Process $edge -ArgumentList @('--kiosk','--edge-kiosk-type=fullscreen','--no-first-run',
+                $browser = Start-Process $edge -ArgumentList @('--kiosk','--edge-kiosk-type=fullscreen','--no-first-run','--disable-extensions','--disable-sync',
                     '--autoplay-policy=no-user-gesture-required',('--user-data-dir="' + (Join-Path $playerDir 'Edge') + '"'),
                     "--window-position=$xy","$local/tv?lite=1") -PassThru
             }

@@ -93,13 +93,15 @@ body { font-family: var(--body-font); }
 .lineup .prep .bar { height: 1vh; margin-top: 1vh; background: #ffffff33; border-radius: 1vh; overflow: hidden; }
 .lineup .prep .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
 .lineup .later { opacity: .6; }
+#lobby .nofit { display: none; }  /* no room for it just now: fitLobby() in tv.js */
 /* music between singers: in the line-up panel, so the join code and the names keep their sizes */
 .singalong { margin-top: 2vh; }
 .singalong[hidden], .singalong .lines[hidden] { display: none; }
 .singalong .playing { margin: 0; font-size: var(--tv-floor); color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .singalong .lines { margin-top: 1vh; text-shadow: none;  /* a text shadow paints over the word wipe: outline it instead */
   filter: drop-shadow(0 0 .05em var(--ink)) drop-shadow(0 0 .05em var(--ink)); }
-.singalong .lines p { margin: 0; min-height: 1.25em; font: var(--lyric-weight) var(--tv-s)/1.25 var(--lyric-font); }
+.singalong .lines p { margin: 0; min-height: 2.5em;  /* most lines wrap: room for two, so the screen never jumps with the words */
+  font: var(--lyric-weight) var(--tv-s)/1.25 var(--lyric-font); }
 .singalong .lines .next { opacity: .6; }
 .singalong .hint { margin: 1.5vh 0 0; font-size: var(--tv-floor); line-height: 1.3; opacity: .85; }
 

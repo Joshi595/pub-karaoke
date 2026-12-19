@@ -1282,8 +1282,83 @@ def test_a_name_another_phone_waits_under_is_refused_and_never_kept(browser, sta
     finally: ctx.close()
 
 
-def test_every_guest_state_says_what_happened_and_offers_a_way_on(browser, stage):
+OFFERS = {"songs": [{"artist": "Bushido", "title": "Glänzen"}, {"artist": "Haftbefehl", "title": "Glänzen"}],
+          "videos": [{"title": "Haftbefehl - Glänzen", "by": "Sing King", "yt": ["v7", "v8"]}]}
+
+
+def test_a_guest_picks_a_song_the_list_doesnt_have_by_its_artist(browser, stage, monkeypatch):
+    import app
     web, _, public = stage
+    party, answer = web.config["party"], threading.Event()
+    monkeypatch.setattr(app, "offers", lambda text, songs: answer.wait(10) and ({} if text == "qqqq" else OFFERS))
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    monkeypatch.setattr(party, "can_make", True)                              # with a song maker: songs to make and videos
+    ctx = browser.new_context(viewport={"width": 390, "height": 780}, reduced_motion="reduce")
+    try:
+        p = ctx.new_page(); errors = []; p.on("pageerror", lambda e: errors.append(str(e)))
+        p.goto(public + "/?lang=en"); wait_js(p, "state && rows.length")
+        p.locator("#wishInput").fill("glänzen"); p.locator("#wishForm button").click()
+        assert p.locator("#sheetWait").inner_text() == "Looking for it…" and p.locator("#sheetAdd").is_hidden()
+        answer.set()
+        p.locator("#sheetFound .row").first.wait_for()
+        assert [r.inner_text().split("\n")[:2] for r in p.locator("#sheetFound .row").all()] == [
+            ["Haftbefehl - Glänzen", "YouTube: Sing King"], ["Glänzen", "Bushido"], ["Glänzen", "Haftbefehl"]]  # plays soonest first
+        assert p.locator("#sheetAdd").is_hidden() and party.queue == []       # nothing goes into the line unseen
+        p.locator("#sheetFound .row", has_text="Bushido").click()
+        assert (p.locator("#sheetTitle").inner_text(), p.locator("#sheetBy").inner_text()) == ("Glänzen", "Bushido")
+        p.locator("#sheetCancel").click()                                     # not that one: asked again, the list is back
+        p.locator("#wishForm button").click(); p.locator("#sheetFound .row").first.click()
+        assert p.locator("#sheetAdd").inner_text() == "Add the video" and p.locator("#sheetVideo").is_hidden()
+        p.locator("#sheetName").fill("Zoe"); p.locator("#sheetAdd").click()
+        wait_js(p, "document.querySelectorAll('#ticketList .ticket').length === 1")
+        assert "Haftbefehl - Glänzen" in p.locator("#ticketList .ticket").inner_text()
+        assert [(e["name"], e["yt"], e["video"]) for e in party.queue] == [("Zoe", ["v7", "v8"], True)]
+        p.locator("#wishInput").fill("qqqq"); p.locator("#wishForm button").click()
+        p.locator("#sheetErr").wait_for()
+        assert "no karaoke version" in p.locator("#sheetErr").inner_text() and p.locator("#sheetAdd").is_hidden()
+        p.locator("#sheetCancel").click()
+        p.locator("#q").fill("track"); wait_js(p, "view.kind === 'search' && rows.length > 0")
+        assert p.locator("#askFor").is_visible()                              # songs found, but maybe not the right one
+        assert not errors
+    finally: ctx.close()
+
+
+def test_staff_pick_a_song_the_list_doesnt_have_by_its_artist(browser, stage, monkeypatch):
+    import app
+    web, _, public = stage
+    party = web.config["party"]
+    monkeypatch.setattr(app, "offers", lambda text, songs: {} if text == "qqqq" else OFFERS)
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: [])
+    monkeypatch.setattr(party, "can_make", True)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state !== null")
+        staff.locator("#addOpen").click(); staff.locator("#addName").fill("Dean"); staff.locator("#addSearch").fill("qqqq")
+        staff.locator("#addFurther").wait_for()
+        staff.keyboard.press("Enter")                                         # nothing in the list: Enter looks further
+        wait_js(staff, "document.getElementById('addError').textContent.startsWith('No karaoke version found')")
+        staff.locator("#addSearch").fill("glänzen")
+        wait_js(staff, "document.getElementById('addFurther')?.textContent.includes('glänzen')")
+        staff.keyboard.press("Enter")
+        staff.locator("#addResults .pick").nth(2).wait_for()
+        assert [r.inner_text().split("\n")[0] for r in staff.locator("#addResults .pick").all()] == [
+            "Haftbefehl - Glänzen, YouTube: Sing King", "Glänzen, Bushido", "Glänzen, Haftbefehl"]
+        assert staff.locator("#addResults input:checked").count() == 0        # staff say which one: Enter alone adds nothing
+        staff.keyboard.press("Enter")
+        assert staff.locator("#addError").inner_text() == "Pick a song." and party.queue == []
+        staff.keyboard.press("ArrowDown"); staff.keyboard.press("ArrowDown"); staff.keyboard.press("Enter")
+        wait_js(staff, "state.queue.length === 1")
+        assert [(e["name"], e["wish"]) for e in party.queue] == [("Dean", "Haftbefehl - Glänzen")] and "video" not in party.queue[0]
+        assert "Glänzen, Haftbefehl" in staff.locator("#queue li .song").first.inner_text()
+        assert not errors
+    finally: staff.close()
+
+
+def test_every_guest_state_says_what_happened_and_offers_a_way_on(browser, stage, monkeypatch):
+    web, _, public = stage
+    monkeypatch.setattr("app.offers", lambda text, songs: {})
     party, tv, staff = web.config["party"], web.test_client(), {"X-Pin": "999999"}
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     try:
@@ -1299,7 +1374,8 @@ def test_every_guest_state_says_what_happened_and_offers_a_way_on(browser, stage
         p.locator("#q").fill("zzqx nothing")                                  # no results: what was typed, straight to the sheet
         wait_js(p, "!document.getElementById('askFor').hidden")
         p.locator("#askFor").click()
-        assert p.evaluate("document.getElementById('sheet').open") and p.locator("#sheetTitle").inner_text() == "zzqx nothing"
+        p.locator("#sheetErr").wait_for()                                     # none elsewhere either: what to try next
+        assert "Check the spelling" in p.locator("#sheetErr").inner_text() and p.locator("#sheetBy").inner_text() == "zzqx nothing"
         p.locator("#sheetCancel").click()
 
         head = {"X-Guest-Token": p.evaluate("guestToken")}
@@ -1669,8 +1745,9 @@ def test_a_guest_with_large_text_on_a_small_phone_gets_whole_words(browser, stag
     finally: ctx.close()
 
 
-def test_a_guest_page_that_tells_the_truth_and_asks_twice_before_a_place_is_given_away(browser, stage):
+def test_a_guest_page_that_tells_the_truth_and_asks_twice_before_a_place_is_given_away(browser, stage, monkeypatch):
     web, _, public = stage
+    monkeypatch.setattr("app.offers", lambda text, songs: {"songs": [], "videos": [{"title": "Zzz Top - La Grange", "by": "Sing King", "yt": ["v1"]}]})
     assert web.config["party"].can_make is False                              # this test PC has no song maker
     found = lambda songs: lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"songs": songs, "artists": []}))
     ctx = browser.new_context(viewport={"width": 390, "height": 780}, reduced_motion="reduce")
@@ -1686,8 +1763,8 @@ def test_a_guest_page_that_tells_the_truth_and_asks_twice_before_a_place_is_give
         p.locator("#sheetCancel").click()
         p.locator("#q").fill("zzz"); wait_js(p, "!document.getElementById('askFor').hidden")
         p.locator("#askFor").click()                                              # one tap from nothing found to the sheet
-        assert p.evaluate("document.getElementById('sheet').open") and p.locator("#sheetTitle").inner_text() == "zzz"
-        assert p.locator("#sheetWait").inner_text().startswith("We look for a karaoke video")
+        p.locator("#sheetFound .row").click()                                     # what was found, by name
+        assert p.locator("#sheetTitle").inner_text() == "Zzz Top - La Grange" and p.locator("#sheetAdd").inner_text() == "Add the video"
         p.locator("#sheetCancel").click(); p.locator("#q").fill("")
         wait_js(p, "view.kind === 'shelf' && rows.length")
         p.locator("#songs .row:not([disabled])").first.click(); p.locator("#sheetName").fill("Zoe"); p.locator("#sheetAdd").click()
@@ -2476,8 +2553,8 @@ def test_staff_errors_sit_by_their_cause_and_good_night_waits_for_an_empty_line(
         staff.get_by_role("button", name="Add a singer").click(); staff.locator("#addGo").click()
         assert staff.locator("#addNameError").inner_text() and staff.locator("#addName").get_attribute("aria-invalid") == "true"
         staff.locator("#addName").fill("Eve"); staff.locator("#addSearch").fill("zzqx")
-        staff.locator("#addResults input").first.wait_for()
-        assert not staff.locator("#addResults input").first.is_checked()          # a typo is never added by Enter alone
+        staff.locator("#addFurther").wait_for()
+        assert staff.locator("#addResults input").count() == 0                    # a typo is never added by Enter alone
         staff.locator("#addSearch").press("Escape")
         assert not staff.locator("#addDialog").evaluate("d => d.open")              # one Esc leaves
         assert staff.locator("#nightHours").is_hidden() and "Once the line is empty" in staff.locator("#nightNote").inner_text()
@@ -2639,7 +2716,8 @@ def test_the_desk_says_what_the_room_hears_and_guards_the_line(browser, stage, m
     finally: staff.close()
 
 
-def test_the_desk_says_why_a_change_failed_and_what_undo_will_do(browser, stage):
+def test_the_desk_says_why_a_change_failed_and_what_undo_will_do(browser, stage, monkeypatch):
+    monkeypatch.setattr("app.offers", lambda text, songs: {})
     web, _, public = stage
     party = web.config["party"]
     staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
@@ -2682,9 +2760,10 @@ def test_the_desk_says_why_a_change_failed_and_what_undo_will_do(browser, stage)
         staff.locator("#undoBtn").wait_for()
         assert staff.locator("#undoBtn").inner_text() == "Put back next"          # it does not put her back on stage
         staff.locator("#addOpen").click(); staff.locator("#addSearch").fill("zzqx nothing like it")
-        staff.locator("#addName").fill("Eve"); staff.locator("#addResults input").first.wait_for()
-        staff.locator("#addGo").click()                                          # nothing matched: said, not "type one"
-        assert staff.locator("#addError").inner_text() == "Nothing matched “zzqx nothing like it”. To ask for it anyway, pick “Ask for” above."
+        staff.locator("#addName").fill("Eve"); staff.locator("#addFurther").wait_for()
+        staff.locator("#addGo").click()                                          # nothing in the list: looked for elsewhere
+        wait_js(staff, "document.getElementById('addError').textContent !== ''")
+        assert staff.locator("#addError").inner_text() == "No karaoke version found. Check the spelling, or type the artist's name too."
         staff.keyboard.press("Escape")
         staff.route("**/api/state", lambda r: r.abort())
         wait_js(staff, "document.body.classList.contains('offline')")

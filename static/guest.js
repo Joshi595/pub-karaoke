@@ -154,9 +154,9 @@ function renderList() {
   else if (view.kind === "artist") hint.textContent = view.artist;
   else hint.textContent = rows.length ? "" : listFailed ? t().listFailed : !loaded ? t().loading : (t().shelfEmpty[view.shelf] || t().shelfNone);
   $("retry").hidden = !(listFailed && view.kind !== "artist");  // a list that didn't load says so, never "no songs"
-  const none = view.kind === "search" && !rows.length && !artists.length && !listFailed;
-  $("askFor").hidden = !none;  // nothing found: what was typed goes into the wish form
-  if (none) $("askFor").textContent = t().askFor(view.q);
+  const ask = view.kind === "search" && !listFailed;  // under the songs found too: the right one may not be among them
+  $("askFor").hidden = !ask;
+  if (ask) $("askFor").textContent = t().askFor(view.q);
 }
 
 function loading(on) {
@@ -224,7 +224,7 @@ $("more").onclick = () => openShelf(view.shelf, view.page + 1);
 const retryList = () => { if (listFailed && !$("songs").hasAttribute("aria-busy")) view.kind === "search" ? search() : openShelf(view.shelf); };
 $("retry").onclick = retryList;
 addEventListener("online", retryList);  // and with the next good poll
-$("askFor").onclick = () => pick({ wish: view.q.slice(0, 120) });
+$("askFor").onclick = () => lookFor(view.q.slice(0, 120));
 
 // ---------------------------------------------------------------- your songs and the stage
 
@@ -448,22 +448,43 @@ function ticket(e, count, when, on, next = false, compact = false, away = false)
 
 // Tapping a song opens a sheet: the song, about how long until your turn, and "Add my song" (a first pick asks the name
 // there too). The button says "Adding…" until the PC answers, which can take 20 s for a song still to be made; a second
-// tap adds nothing. A problem stays in the sheet until it's closed.
+// tap adds nothing. A problem stays in the sheet until it's closed. A song the list doesn't have is looked up first
+// (lookFor): the guest sees artist and title of what there is and picks the right one.
 const noMaker = () => state?.can_make === false;
 const asVideo = song => song.status === "video" || !!song.video || (noMaker() && song.status === "make");
+const atLimit = () => !!state && mySongs().length >= state.songs_per_singer;
+let lookSeq = 0;
+async function lookFor(text) {
+  if (adding) return;
+  if (atLimit()) return pick({ wish: text });  // says so before anything is looked up
+  const my = ++lookSeq;
+  pendingSong = null;
+  $("sheetTitle").textContent = t().whichSong; $("sheetBy").textContent = text; $("sheetBy").hidden = false;
+  $("sheetWait").textContent = t().looking; $("sheetWait").hidden = false;
+  for (const id of ["sheetFound", "sheetVideo", "sheetNameRow", "sheetErr", "sheetLost", "sheetAdd"]) $(id).hidden = true;
+  if (!$("sheet").open) $("sheet").showModal();
+  const { songs, error } = await findElsewhere(text);
+  if (my !== lookSeq) return;  // closed, or something else was picked meanwhile
+  $("sheetWait").hidden = !songs?.length;
+  if (!songs?.length) return sheetError(error ? errorText(error) : t().noneFound);
+  $("sheetWait").textContent = t().pickRight;
+  $("sheetFound").replaceChildren(...songs.map(s => songRow(s, text))); $("sheetFound").hidden = false;
+  $("sheetFound").querySelector("button:not([disabled])")?.focus();
+}
 function pick(song) {
   if (adding) return;
-  pendingSong = song;
-  const made = song.wish && !noMaker(), make = !song.wish && !asVideo(song) && song.status !== "ready";
+  pendingSong = song; lookSeq++;  // an answer still on its way is for nobody
+  $("sheetFound").hidden = true; $("sheetWait").hidden = $("sheetAdd").hidden = false;
+  const made = song.wish && !song.yt && !noMaker(), make = !song.wish && !asVideo(song) && song.status !== "ready";
   const wait = Math.max(state?.new_wait ?? 0, make || made ? state?.making_minutes || 6 : 0);
-  $("sheetTitle").textContent = song.wish || song.title;
-  $("sheetBy").textContent = song.wish ? "" : song.artist; $("sheetBy").hidden = !!song.wish;
-  $("sheetWait").textContent = song.wish ? (made ? t().sheetWish(wait) : t().sheetWishVideo(wait)) : t().sheetWait(wait, make);
-  $("sheetVideo").hidden = !asVideo(song) || noMaker();  // its reason is about making: not here
+  $("sheetTitle").textContent = song.title || song.wish;
+  $("sheetBy").textContent = song.artist || ""; $("sheetBy").hidden = !song.artist;
+  $("sheetWait").textContent = !song.wish || song.yt ? t().sheetWait(wait, make) : made ? t().sheetWish(wait) : t().sheetWishVideo(wait);
+  $("sheetVideo").hidden = !asVideo(song) || !!song.yt || noMaker();  // its reason is about making: not here
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
   $("sheetErr").hidden = true; $("sheetLost").hidden = true;
   $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false; $("sheetAdd").classList.remove("blocked");
-  if (state && mySongs().length >= state.songs_per_singer) {
+  if (atLimit()) {
     sheetError(errorText("limit"), "limit"); $("sheetAdd").disabled = true; $("sheetAdd").classList.add("blocked"); $("sheetWait").textContent = "";
   }
   if (!$("sheet").open) $("sheet").showModal();
@@ -484,15 +505,16 @@ $("sheetForm").addEventListener("submit", async ev => {
   if (!song || adding) return;
   if (!who) { sheetError(errorText("bad_name")); return $("sheetName").focus(); }
   adding = song; $("sheetAdd").disabled = $("sheetCancel").disabled = true; $("sheetAdd").textContent = t().adding; $("sheetErr").hidden = true;
-  if (!noMaker() && (song.wish || (song.status !== "ready" && !asVideo(song)))) $("sheetWait").textContent = t().finding;
+  const toMake = !noMaker() && song.status !== "ready" && !asVideo(song);  // a wish has no status: it's to be made
+  if (toMake) $("sheetWait").textContent = t().finding;
   renderList();
   try {
     const entry = song.wish
-      ? await api("POST", "/api/wish", { text: song.wish, name: who, device })
+      ? await api("POST", "/api/wish", { text: song.wish, yt: song.yt, name: who, device })
       : await api("POST", "/api/queue", { name: who, device, catalog_id: song.id, video: asVideo(song) });
     rememberName(entry.name || who);
     pendingSong = null; adding = null; $("sheet").close();
-    toast((song.wish && !noMaker()) || (!song.wish && song.status !== "ready" && !asVideo(song)) ? t().wished : t().added);
+    toast(toMake ? t().wished : t().added);
     if (song.wish) $("wishInput").value = "";
     $("q").value = "";
     renderState(); poll();
@@ -508,6 +530,7 @@ $("sheetForm").addEventListener("submit", async ev => {
 });
 $("sheetCancel").onclick = () => { if (!adding) { pendingSong = null; $("sheet").close(); } };
 $("sheet").addEventListener("cancel", e => { if (adding) e.preventDefault(); else pendingSong = null; });  // Esc waits for the answer
+$("sheet").addEventListener("close", () => lookSeq++);
 
 // "another Sam is waiting": the name the guest typed, so they can see which one and add a letter
 const nameError = (code, who) => code === "name_taken" ? t().err.name_taken(who) : errorText(code);
@@ -526,7 +549,7 @@ $("wishForm").addEventListener("submit", async ev => {
   ev.preventDefault();
   const wish = $("wishInput").value.trim();
   if (!wish) return toast(errorText("empty"), true);
-  pick({ wish });
+  lookFor(wish);
 });
 
 async function poll() {

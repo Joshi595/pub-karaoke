@@ -190,6 +190,7 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
 .notes .note .text { flex: 1 1 100%; }  /* the words get the width, the buttons go under them */
 .asof { margin: 0 0 var(--space-xs); color: var(--muted); font-size: var(--text-label); }
 .way { margin: 0 0 var(--space-sm); max-width: 100%; overflow-wrap: anywhere; }
+.songs:not(:empty) + .way { margin-top: var(--space-md); }
 .connection { padding: var(--space-sm); border: 2px solid var(--accent); border-radius: var(--radius-control); }
 /* the private code, offered once a guest has a song: changed phones or lost songs come back with it */
 .keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); margin: var(--space-sm) 0 0;

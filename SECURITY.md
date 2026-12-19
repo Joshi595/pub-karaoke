@@ -56,10 +56,11 @@ rebinding).
   - Expensive lookups have bounded concurrency and caching. Submission and credential recovery endpoints are rate-limited.
   - Guests can only remove their own songs.
   - Names lose control and invisible characters.
-  - The queue holds at most 60 songs. Each guest ticket shares one request limit and one rotation history across display-name changes.
+  - The queue holds at most 60 songs. Each guest ticket shares one request limit across display-name changes.
   - Request bodies over 64 KB are refused (a staff logo upload may be 1 MB), and the server drops any body over
     1.1 MB before reading it.
   - Song wishes can't carry commands to the song maker.
+  - A phone can't put any YouTube video on the TV: only one the app itself found and offered for the words typed.
 - **Pages:** a strict Content Security Policy lets the pages run only their own scripts (and YouTube's player on the TV), and no other site may put them in a frame. Guests' text is always inserted as text, never as HTML.
 - **Secrets:** `settings.json` (PIN, Wi-Fi password) is never committed: it's in `.gitignore`. The Wi-Fi password is only sent through the local TV listener, never through the guest listener or internet link.
 - **Song maker:** no shell command is ever built from a guest's text. yt-dlp is called through its Python API with a search prefix, so a wish can't turn into a command-line option. Song folders get names from a fixed alphabet (`a-z`, `0-9`, `-`), so a wish can't point outside `library/`.

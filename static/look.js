@@ -39,6 +39,21 @@ function contrast(a, b) {
 }
 // A request timeout that also works on older iPhones (AbortSignal.timeout came with iOS 16): there, none.
 const timeout = ms => AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined;
+
+// A song the list doesn't have: what there is elsewhere, what plays soonest first: made already, then karaoke videos
+// (on their turn), then what has to be made. Each is ready to be picked: wish and yt are what /api/wish takes.
+async function findElsewhere(text) {
+  let got;
+  for (let tries = 0; tries < 5; tries++) {  // the PC looks two up at a time: who has to wait asks again by itself
+    if (tries) await new Promise(r => setTimeout(r, 1500));
+    got = await fetch(`/api/find?q=${encodeURIComponent(text)}`, { signal: timeout(25000) }).then(r => r.json()).catch(() => ({ error: "offline" }));
+    if (got.error !== "busy") break;
+  }
+  if (got.error) return got;
+  const made = got.songs.map(s => s.id ? s : { ...s, wish: `${s.artist} - ${s.title}` });
+  const videos = got.videos.map(v => ({ wish: text, yt: v.yt, title: v.title, artist: v.by ? `YouTube: ${v.by}` : "YouTube", status: "video" }));
+  return { songs: [...made.filter(s => s.status === "ready"), ...videos, ...made.filter(s => s.status !== "ready")] };
+}
 // Two taps for anything that can't be undone: the first arms the button and says what the second one does.
 function confirmTap(button, sureText, action) {
   const disarm = () => {  // the button says its own name again, also after the action ran

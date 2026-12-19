@@ -1,0 +1,97 @@
+"""Songs that aren't in the song list: what YouTube (karaoke videos) and LRCLIB (timed lyrics, so the song maker can
+make it) know about what a guest typed. The guest sees artist and title and picks, so nobody gets another song."""
+import json
+import re
+import urllib.parse
+import urllib.request
+
+from catalog import fold, in_order
+from make_songs import UA
+
+SURE, NEAR = 80, 60  # how alike two names are, 0 to 100: played without anyone looking, or offered for a guest to check
+MOST_SONGS, MOST_VIDEOS = 6, 4  # a list to choose from on a phone
+
+
+def alike(text, title):
+    """How surely a video's title is the song in `text`. Of "Artist - Title" only the title has to be there (many
+    videos leave the artist out); of words a guest typed, all of them, in any order."""
+    from rapidfuzz import fuzz
+    _, sep, song = text.partition(" - ")
+    song, title = fold(re.sub(r"[(\[].*", "", song if sep else text)), fold(title)
+    if not song:  # Cyrillic, Japanese…: nothing to compare, so YouTube's word for it
+        return 100
+    return fuzz.partial_ratio(song, title) if sep else fuzz.token_set_ratio(song, title)
+
+
+def video_name(title):
+    """"Queen - Don't Stop Me Now (Karaoke Version) | Sing King" -> "Queen - Don't Stop Me Now"."""
+    s = re.sub(r"[(\[【][^)\]】]*(karaok|lyric|instrumental|\bhd\b|\bcc\b|video)[^)\]】]*[)\]】]|#\w+", " ", title, flags=re.I)
+    parts = []
+    for p in re.split(r"\s*[|•·]\s*|\s+[-–—]+\s+|-{3,}", s):
+        p = re.sub(r"^\W*karaok[eé]\b|\s*\b(karaok[eé]|with lyrics)\b.*", "", p.strip(), flags=re.I)  # in front: the song follows
+        p = re.sub(r"^[^\w(\"'¿¡]+|[\s*\-–—:/]+$", "", " ".join(p.split()))
+        if p and not re.fullmatch(r"version|songs?", p, re.I):
+            parts.append(p)
+    return " - ".join(parts[:2]) or title
+
+
+def _youtube(text):
+    """Karaoke videos YouTube answers with. None: it couldn't be asked (no internet, YouTube changed), which is not
+    the same as none found."""
+    try:
+        import yt_dlp
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extract_flat": True, "socket_timeout": 10}) as y:
+            found = y.extract_info(f"ytsearch10:{text} karaoke", download=False).get("entries") or []
+    except Exception as e:  # the maker may still make the song
+        print(f"YouTube search failed for {text!r}: {e}", flush=True)
+        return None
+    return [v for v in found if v and "karaoke" in (v.get("title") or "").lower() and (v.get("duration") or 0) < 600]
+
+
+def karaoke_videos(text):
+    """YouTube ids of karaoke versions of a song nobody has looked at: the TV's fallback while (or if) the maker can't
+    make it. Only videos named like the song: YouTube fills its answer up with others. None: couldn't be asked."""
+    found = _youtube(text)
+    return found if found is None else [v["id"] for v in found if alike(text, v["title"]) >= SURE][:5]
+
+
+def find_songs(text):
+    """Songs with timed lyrics, so the song maker can make them: [{artist, title}], the best known first. None: LRCLIB
+    couldn't be reached."""
+    plain = " ".join(re.sub(r"\b(by|von|par|de)\b", " ", text, flags=re.I).split())  # "Glänzen von Haftbefehl" finds nothing there
+    found = {}
+    try:
+        for q in dict.fromkeys((text, plain)):
+            url = "https://lrclib.net/api/search?" + urllib.parse.urlencode({"q": q})
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=5) as r:  # a fixed https:// address  # nosec B310
+                rows = json.load(r)
+            for row in rows:
+                artist, title = " ".join(str(row.get("artistName") or "").split()), " ".join(str(row.get("trackName") or "").split())
+                title = re.sub(rf"^{re.escape(artist)}\s+-\s+", "", title, flags=re.I)  # "Tarkan - Simarik" by Tarkan
+                if not (artist and title and row.get("syncedLyrics")):
+                    continue
+                # one line for "Akon" and "Akon feat. Eminem", for "069" and "069 (Frizzo Remix)"
+                first = re.split(r"[,;/&]|\b(?:feat|ft|und|and)\b", artist, flags=re.I)[0]
+                base = re.split(r"[(\[]|\s-\s", title)[0]
+                found.setdefault((fold(first) or first, fold(base) or base), []).append({"artist": artist, "title": title})
+            if found:
+                break
+    except (OSError, ValueError, AttributeError):  # no internet, or an answer that isn't its list of songs
+        return None
+    groups = sorted(found.values(), key=len, reverse=True)  # many entries: a song many people know
+    return [min(g, key=lambda s: len(s["artist"] + s["title"])) for g in groups][:MOST_SONGS]
+
+
+def offers(text, songs=True):
+    """What a guest can choose from: {"songs": [{artist, title}], "videos": [{title, by, yt}]}; yt: its id, then others
+    of exactly the same name in case it won't play. Songs only where there is a song maker. {}: nothing found.
+    None: nothing found, but not everybody could be asked."""
+    made, found = find_songs(text) if songs else [], _youtube(text)
+    videos = {}
+    for v in found or []:
+        name = video_name(v["title"])
+        if alike(text, v["title"]) >= NEAR:
+            videos.setdefault(in_order(fold(name)) or name, {"title": name, "by": v.get("channel") or "", "yt": []})["yt"].append(v["id"])
+    if not made and not videos:
+        return None if made is None or found is None else {}
+    return {"songs": made or [], "videos": list(videos.values())[:MOST_VIDEOS]}

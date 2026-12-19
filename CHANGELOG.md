@@ -75,6 +75,12 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
   what to do next; the recovery code is offered after your first song.
 - The search finds a song although the title or the artist is spelled wrong ("umbrella rihana"), and with "by" or "von"
   between them.
+- A song that isn't in the list is looked up first, and the guest picks the right one by title and artist: karaoke
+  videos with the channel they come from, and, with the song maker, songs it can make. Before, the typed words went
+  into the line and nobody knew which song would play. If there is nothing, the phone says so. *Look for … elsewhere*
+  also stands under the songs found, in case the right one isn't among them. Staff get the same choice in *Add a singer*.
+- A karaoke video that plays because a song couldn't be made has to be named like that song. Before, YouTube's first
+  answer played, even if it was another song.
 - Tonight's line-up, *Bring a friend* (the join code across the whole phone), *Cheer* while someone sings, and *Sing
   along on your phone*.
 

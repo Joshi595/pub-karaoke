@@ -50,8 +50,8 @@
   <div class="chips" id="chips" role="group" data-tl="shelves"></div>
   <p class="hint" id="hint" aria-live="polite"></p>
   <button type="button" class="ghost way" id="retry" data-t="retry" hidden></button>
-  <button type="button" class="ghost way" id="askFor" hidden></button>
   <ul class="songs" id="songs"></ul>
+  <button type="button" class="ghost way" id="askFor" hidden></button>
   <button type="button" class="more" id="more" data-t="more" hidden></button>
 
   <div class="night">
@@ -103,7 +103,8 @@
   <form id="sheetForm" novalidate>
     <h2 id="sheetTitle" translate="no"></h2>
     <p class="by" id="sheetBy" translate="no"></p>
-    <p class="wait" id="sheetWait"></p>
+    <p class="wait" id="sheetWait" role="status"></p>
+    <ul class="songs" id="sheetFound" hidden></ul>
     <p class="note" id="sheetVideo" data-t="videoText" hidden></p>
     <div class="field" id="sheetNameRow" hidden>
       <label for="sheetName" data-t="nameTitle"></label>

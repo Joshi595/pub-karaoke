@@ -1335,7 +1335,7 @@ def test_staff_pick_a_song_the_list_doesnt_have_by_its_artist(browser, stage, mo
     try:
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
         wait_js(staff, "state !== null")
-        staff.locator("#addOpen").click(); staff.locator("#addName").fill("Dean"); staff.locator("#addSearch").fill("qqqq")
+        staff.locator("#addOpen").click(); staff.locator("#addName").fill("Dora"); staff.locator("#addSearch").fill("qqqq")
         staff.locator("#addFurther").wait_for()
         staff.keyboard.press("Enter")                                         # nothing in the list: Enter looks further
         wait_js(staff, "document.getElementById('addError').textContent.startsWith('No karaoke version found')")
@@ -1350,7 +1350,7 @@ def test_staff_pick_a_song_the_list_doesnt_have_by_its_artist(browser, stage, mo
         assert staff.locator("#addError").inner_text() == "Pick a song." and party.queue == []
         staff.keyboard.press("ArrowDown"); staff.keyboard.press("ArrowDown"); staff.keyboard.press("Enter")
         wait_js(staff, "state.queue.length === 1")
-        assert [(e["name"], e["wish"]) for e in party.queue] == [("Dean", "Haftbefehl - Glänzen")] and "video" not in party.queue[0]
+        assert [(e["name"], e["wish"]) for e in party.queue] == [("Dora", "Haftbefehl - Glänzen")] and "video" not in party.queue[0]
         assert "Glänzen, Haftbefehl" in staff.locator("#queue li .song").first.inner_text()
         assert not errors
     finally: staff.close()

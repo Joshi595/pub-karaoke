@@ -270,7 +270,7 @@ function renderState() {
   const wishText = document.querySelector("#wishText"); wishText.textContent = noMaker() ? t().wishTextVideo : t().wishText;
   for (const n of [$("askFor"), ...$("wishForm").elements]) n.disabled = closed;
 
-  // Why a song of yours left the line, until it's read: staff took it off, you weren't there, or the TV couldn't play it.
+  // Why a song of yours left the line, until it's read: staff took it off, or the TV couldn't play it.
   const notes = (state.notes || []).filter(n => !seenNotes.includes(n.id) && t().note[n.why]);
   const noteKey = lang + notes.map(n => n.id).join();
   if (noteKey !== renderState.notes) {
@@ -280,11 +280,6 @@ function renderState() {
       p.append(el("span", "text", t().note[n.why](n.title)));
       ok.type = "button"; ok.setAttribute("aria-label", `${t().noteOk}: ${n.title}`);
       ok.onclick = () => { seenNotes = seenNotes.concat(n.id).slice(-50); store.set("seen_notes", JSON.stringify(seenNotes)); renderState(); };
-      if (n.why === "no_show") {
-        const again = el("button", "ghost", t().findAgain); again.type = "button";
-        again.onclick = () => { ok.onclick(); $("q").value = n.title; $("q").dispatchEvent(new Event("input")); $("q").scrollIntoView({ block: "start" }); };
-        p.append(again);
-      }
       if (n.why === "failed") {  // you keep your place: straight to another song
         const other = el("button", "ghost", t().pickOther); other.type = "button";
         other.onclick = () => { ok.onclick(); $("q").focus(); $("q").scrollIntoView({ block: "start" }); };
@@ -297,7 +292,8 @@ function renderState() {
 
   // "You're next" only when it's true: the next song that can play is this one (state.next_up skips songs not made yet).
   const isNext = e => state.next_up?.id === e.id;
-  const key = JSON.stringify([lang, t().next, np?.mine && [np.id, np.name, np.title, np.artist], state.next_up?.id,
+  const away = state.away.filter(e => e.mine);  // set aside by staff: not called until a tap on "I'm here"
+  const key = JSON.stringify([lang, t().next, np?.mine && [np.id, np.name, np.title, np.artist], state.next_up?.id, away,
     state.queue.map((e, i) => e.mine && [e.id, e.name, i, e.status, e.pct, e.make_min, e.wait, e.song])]);
   if (key !== renderState.tickets && !$("ticketList").querySelector("[data-armed]")) {
     renderState.tickets = key;
@@ -309,6 +305,7 @@ function renderState() {
       const when = isNext(e) ? t().next : i === 0 && unmade ? t().nextOnceReady : `${t().before(i)} · ${t().aboutMin(e.wait ?? 0)}`;
       tickets.push(ticket(e, String(i + 1), when, false, isNext(e), tickets.length > 0));
     });
+    away.forEach(e => tickets.push(ticket(e, "–", t().away, false, false, tickets.length > 0, true)));
     $("tickets").hidden = !tickets.length;
     $("keep").hidden = !tickets.length || !!store.get("code_kept");  // after the first pick, until it's been taken
     $("ticketList").replaceChildren(...tickets);
@@ -316,15 +313,15 @@ function renderState() {
   // the pill by the search box: your place, once the tickets are out of sight
   const mineNext = state.next_up?.mine && state.next_up;
   const at = state.queue.findIndex(e => e.mine), mine = mineNext || state.queue[at];
-  const pill = np && np.mine ? [t().onNow, true] : mine ? [isNext(mine) ? t().next : t().pill(at + 1, mine.wait ?? 0), isNext(mine)] : null;
+  const pill = np && np.mine ? [t().onNow, true] : mine ? [isNext(mine) ? t().next : t().pill(at + 1, mine.wait ?? 0), isNext(mine)] : away.length ? [t().away, true] : null;
   $("placePill").textContent = pill ? pill[0] : "";
   $("placePill").classList.toggle("next", !!pill?.[1]);
   $("placePill").hidden = !pill || ticketsInSight;
 
   // The one thing a guest waits for, said once when it changes (screen readers), with a buzz and in the tab's title.
   const first = np && np.mine ? "on" : state.queue.findIndex(e => e.mine);
-  const called = first === "on" ? `on-${np.id}` : mineNext ? `next-${mineNext.id}` : null;
-  const turn = first === "on" ? t().onNow : mineNext ? t().next : first === 0 ? t().nextOnceReady : first > 0 ? t().before(first) : "";
+  const called = first === "on" ? `on-${np.id}` : mineNext ? `next-${mineNext.id}` : away.length ? `away-${away[0].id}` : null;
+  const turn = first === "on" ? t().onNow : mineNext ? t().next : first === 0 ? t().nextOnceReady : first > 0 ? t().before(first) : away.length ? t().away : "";
   if (renderState.called !== undefined && called && called !== renderState.called) navigator.vibrate?.(first === "on" ? [300, 150, 300] : 250);
   renderState.called = called;
   if ($("turn").textContent !== turn) $("turn").textContent = turn;
@@ -391,12 +388,13 @@ function chime() {  // two short notes; a phone that hasn't been tapped yet stay
   } catch {}
 }
 
+const mySongs = () => [...state.queue, ...state.away].filter(e => e.mine);
 let ticketsInSight = true;
 new IntersectionObserver(([seen]) => { ticketsInSight = seen.isIntersecting; renderState(); }).observe($("tickets"));
-function ticket(e, count, when, on, next = false, compact = false) {
-  const card = el("article", "ticket" + (on ? " on" : "") + (next ? " next" : "") + (compact ? " compact" : ""));
+function ticket(e, count, when, on, next = false, compact = false, away = false) {
+  const card = el("article", "ticket" + (on ? " on" : "") + (next || away ? " next" : "") + (compact ? " compact" : ""));
   const c = el("div", "count", count);
-  if (!on) c.append(el("small", null, t().place));
+  if (!on && !away) c.append(el("small", null, t().place));
   card.append(c);
   if (!on) {
     const rm = el("button", "remove", t().remove);
@@ -412,6 +410,16 @@ function ticket(e, count, when, on, next = false, compact = false) {
   const song = el("p", "song", e.song.title), by = el("p", "by", e.song.artist);
   song.translate = by.translate = false;
   card.append(song, by, el("p", "when", when));
+  if (away && !compact) {  // one tap brings all their songs back
+    const here = el("button", "here", t().imHere);
+    here.type = "button";
+    here.onclick = async () => {
+      here.disabled = true;
+      try { await api("POST", `/api/queue/${encodeURIComponent(e.id)}/here?device=${encodeURIComponent(device)}`); toast(t().hereDone); poll(); }
+      catch (code) { here.disabled = false; toast(errorText(code), true); }
+    };
+    card.append(here);
+  }
   const after = state.queue.indexOf(e);
   if (!on && !compact && after >= 0 && after < state.queue.length - 1) {  // your top ticket, someone after it: let them go first
     const go = el("button", "link later", t().letNextFirst);
@@ -423,7 +431,7 @@ function ticket(e, count, when, on, next = false, compact = false) {
     });
     card.append(go);
   }
-  if (!on && (e.status === "making" || e.status === "waiting")) {
+  if (!on && !away && (e.status === "making" || e.status === "waiting")) {
     const n = e.make_min || state?.making_minutes || 6;  // measured on this PC
     card.append(el("p", "ready", `${e.status === "making" ? t().makingMin(n) : t().waitingMin(n)} ${t().whenReady}`));
     if (e.status === "making") { const bar = el("div", "bar"), fill = el("i"); fill.style.width = `${e.pct || 0}%`; bar.append(fill); card.append(bar); }
@@ -455,7 +463,7 @@ function pick(song) {
   $("sheetNameRow").hidden = !!name; $("sheetName").value = name;
   $("sheetErr").hidden = true; $("sheetLost").hidden = true;
   $("sheetAdd").textContent = asVideo(song) ? t().videoAdd : t().addMine; $("sheetAdd").disabled = false; $("sheetAdd").classList.remove("blocked");
-  if (state && state.queue.filter(e => e.mine).length >= state.songs_per_singer) {
+  if (state && mySongs().length >= state.songs_per_singer) {
     sheetError(errorText("limit"), "limit"); $("sheetAdd").disabled = true; $("sheetAdd").classList.add("blocked"); $("sheetWait").textContent = "";
   }
   if (!$("sheet").open) $("sheet").showModal();
@@ -464,7 +472,7 @@ function pick(song) {
 function sheetError(text, code) {
   $("sheetErr").textContent = text; $("sheetErr").hidden = false;
   // "another Mia is waiting" or "you have songs waiting" on a phone that shows none: maybe they're on the old phone
-  $("sheetLost").hidden = !(code === "name_taken" || code === "limit" && !state?.queue.some(e => e.mine));
+  $("sheetLost").hidden = !(code === "name_taken" || code === "limit" && state && !mySongs().length);
 }
 $("sheetLost").onclick = () => {
   pendingSong = null; $("sheet").close();
@@ -535,7 +543,7 @@ async function poll() {
     $("connection").hidden = true; $("asOf").hidden = true;
     retryList();
     reloadIfUpdated(state.version, !adding && !document.querySelector("dialog[open]") && !document.activeElement?.matches("input, textarea"));
-    const badges = JSON.stringify([state.event?.open, state.can_make, state.queue.filter(e => e.mine).map(e => [e.name, e.song])]);
+    const badges = JSON.stringify([state.event?.open, state.can_make, mySongs().map(e => [e.name, e.song])]);
     if (badges !== poll.badges) { poll.badges = badges; renderList(); }  // redraw only when row states change
   } catch {
     if (++failedPolls >= 2) {  // one slow answer isn't news; two in a row are, and the tickets say how old they are

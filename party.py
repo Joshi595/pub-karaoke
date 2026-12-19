@@ -1,4 +1,4 @@
-"""Tonight's queue: who sings when, kept fair, saved so a restart loses nobody."""
+"""Tonight's line: who sings when, in order of asking, saved so a restart loses nobody."""
 import json
 import re
 import time
@@ -12,7 +12,7 @@ from config import QueueError, flag, number, sung_list, tonight, write_json
 
 NEW_NIGHT_AFTER = 12 * 3600
 UNDO_SECONDS = 60  # staff can take back a remove or a skip for this long
-FAILED_SECONDS = 600  # a song the TV couldn't play is shown to staff, with "Put back", for this long
+FAILED_SECONDS = 600  # a song that couldn't play keeps its place this long: for "Put back", or for the singer's next pick
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 
 
@@ -30,11 +30,11 @@ def clean_name(s):
 
 
 class Party:
-    """Tonight's queue. Fair order: whoever has sung least goes next; staff can pin one song to the front."""
+    """Tonight's line. `queue` is in order of asking, as staff have left it; upcoming() is the order of singing."""
 
     def __init__(self, songs, songs_per_singer=2, path=None, now=time.time, max_wait=90, can_make=False):
         self.songs, self.songs_per_singer, self.path, self.now = songs, songs_per_singer, path, now
-        self.queue, self.turns, self.ticket_turns = [], {}, {}
+        self.queue, self.last = [], None  # last: the song sung before this one, so nobody sings twice in a row
         self.now_playing, self.paused, self.volume, self.help_vocals = None, False, 1.0, None
         self.nudge, self.synctest = 0.0, False  # nudge: seconds the current song's lyrics are moved earlier
         # can_make: this laptop has the song maker, so wished songs are waited for. Without it, a wish plays as a
@@ -45,7 +45,7 @@ class Party:
         self.gone = []  # staff's last removes and skips, for undo: in memory only
         self.notes = []  # why a phone's song left the line ({device, id, why, title, at}), for that phone
         self.blocked = []  # phones (device ids and Wi-Fi addresses) staff stopped picking for tonight
-        self.last_failed = None  # {entry, why, at}: the last song the TV couldn't play, for staff to put back
+        self.failures = []  # songs that couldn't play, {entry, why, at, ahead}: their place is kept (why: only for the TV's)
         self.break_until = 0.0  # staff's "Back in 10 minutes": nobody is called before then
         self.sung = []  # tonight's finished songs ({name, title, artist, start, at, cheers}), for the night's summary
 
@@ -53,9 +53,8 @@ class Party:
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
 
     def new_event(self, opened=True):
-        self.queue, self.turns, self.now_playing, self.gone, self.notes, self.blocked = [], {}, None, [], [], []
-        self.ticket_turns = {}
-        self.paused, self.synctest, self.nudge, self.last_failed, self.break_until = False, False, 0.0, None, 0.0
+        self.queue, self.last, self.now_playing, self.gone, self.notes, self.blocked = [], None, None, [], [], []
+        self.paused, self.synctest, self.nudge, self.failures, self.break_until = False, False, 0.0, [], 0.0
         self.sung = []
         self.event_date, self.event_open = self.day(), opened
         self.save()
@@ -84,7 +83,16 @@ class Party:
             entry["video"] = True
         if address:
             entry["address"] = address
-        self.queue.append(entry)
+        if staff:
+            self._here(entry)  # at the desk: they are back
+        elif any(e.get("away") and self.same_singer(e, entry) for e in self.queue):
+            entry["away"] = True  # set aside: this song waits for them too
+        kept = next((x for x in self.failures if self.same_singer(x["entry"], entry) and self.now() - x["at"] < FAILED_SECONDS), None)
+        if kept:  # their song couldn't play: this one takes its place
+            self.failures.remove(kept)
+            self._put_back(entry, kept["ahead"])
+        else:
+            self.queue.append(entry)
         self.save()
         return entry
 
@@ -149,24 +157,29 @@ class Party:
         e = self._find(entry_id)
         if not staff and e["device"] != device:
             raise QueueError("forbidden")
-        before = self.upcoming()
-        self.queue.remove(e)
-        self._shift(before)
         if staff:
-            self._gone(e, before.index(e))
+            self._gone(e)
             self._note(e, "removed")
+        self.queue.remove(e)
         self.save()
         return [e]
 
     def later(self, entry_id, device):
-        """A guest lets the singer after them go first: their song goes one place back, with no strike."""
+        """A guest lets the next singer go first: one who can sing there, so not whoever sings just before."""
         e = self._find(entry_id)
         if e["device"] != device:
             raise QueueError("forbidden")
         order = self.upcoming()
-        if order.index(e) + 1 >= len(order):
+        at = order.index(e) if e in order else len(order)
+        before = order[at - 1] if at else self.now_playing or self.last
+        others = [x for x in order[at + 1:] if not self.same_singer(x, e) and not self.same_singer(x, before)]
+        if not others:
             raise QueueError("last")
-        self.move(entry_id, order.index(e) + 1)
+        other = next((x for x in others if at or self.ready(x)), others[0])
+        order.remove(other)
+        order.insert(at, other)
+        self._set_order(order)
+        self.save()
 
     def summary(self):
         """Tonight in numbers, for staff: songs sung, singers, the most picked songs, the most cheered, how long."""
@@ -182,19 +195,31 @@ class Party:
         return a["device"] == b["device"] or bool(a.get("address")) and a.get("address") == b.get("address")
 
     def remove_phone(self, entry_id):
-        e, before = self._find(entry_id), self.upcoming()
-        self.queue = [x for x in self.queue if not self.same_phone(x, e)]
-        self._shift(before)
-        gone = [x for x in before if self.same_phone(x, e)]
+        e = self._find(entry_id)
+        gone = [x for x in self.queue if self.same_phone(x, e)]
         for x in gone:
-            self._gone(x, before.index(x))
+            self._gone(x)
             self._note(x, "removed")
+        self.queue = [x for x in self.queue if x not in gone]
         self.save()
         return gone
 
-    def _gone(self, e, place, skipped=False):
+    def _ahead(self, e):
+        """The songs ahead of this one, so it can go back to its place however the line moves. None: it was on stage."""
+        ids = [x["id"] for x in self.queue]
+        return ids[:ids.index(e["id"])] if e["id"] in ids else None
+
+    def _put_back(self, e, ahead):
+        self.queue.insert(sum(x["id"] in (ahead or ()) for x in self.queue), e)
+
+    def _gone(self, e):
         fresh = [g for g in self.gone if self.now() - g["at"] <= UNDO_SECONDS]
-        self.gone = fresh[-4:] + [{"at": self.now(), "entry": e, "place": place, "skipped": skipped}]
+        self.gone = fresh[-4:] + [{"at": self.now(), "entry": e, "ahead": self._ahead(e)}]
+
+    def _failed(self, e, why=None):
+        fresh = [x for x in self.failures if self.now() - x["at"] < FAILED_SECONDS]
+        self.failures = fresh[-9:] + [{"at": self.now(), "entry": e, "why": why, "ahead": self._ahead(e)}]
+        self._note(e, "failed")
 
     def _note(self, e, why):
         fresh = [n for n in self.notes if self.now() - n["at"] < 1800 and n["id"] != e["id"]]
@@ -224,10 +249,6 @@ class Party:
 
     def _rename_entries(self, entries, name):
         for e in entries:
-            old, new = e["name"].lower(), name.lower()
-            if e is self.now_playing and old != new:
-                self.turns[old] = max(0, self.turns.get(old, 0) - 1)
-                self.turns[new] = self.turns.get(new, 0) + 1
             e["name"] = name
         if entries:
             self.save()
@@ -238,156 +259,165 @@ class Party:
         self.blocked = (self.blocked + [x for x in (e["device"], e.get("address")) if x and x not in self.blocked])[-200:]
         self.save()
 
-    def _adjust_turn(self, e, delta):
-        name, ticket = e["name"].lower(), self.ticket(e["device"])
-        self.turns[name] = max(0, self.turns.get(name, 0) + delta)
-        if ticket:
-            self.ticket_turns[ticket] = max(0, self.ticket_turns.get(ticket, 0) + delta)
+    @classmethod
+    def same_singer(cls, a, b):
+        """One phone is one singer; a singer staff added has only a name."""
+        return bool(a and b) and (a["name"].lower() == b["name"].lower() or bool(cls.ticket(a["device"])) and a["device"] == b["device"])
+
+    def away(self):
+        """Singers set aside, in the order of the line."""
+        return [e for e in self.queue if e.get("away")]
 
     def defer(self, entry_id):
-        """"Come back later" for a singer who isn't there, on stage or in the line: they go back two places and
-        keep their turn. The second time they are taken off, and their phone says why. Answers whether they were."""
-        if self.now_playing and self.now_playing["id"] == entry_id:
-            e, self.now_playing = self.now_playing, None
-            self._adjust_turn(e, -1)  # they haven't sung
-            self.queue.append(e)
-            self.move(entry_id, 0)
+        """"Come back later" for a singer who isn't there, on stage or in the line: nobody calls them until they are
+        back, however long that takes, and their songs keep their places meanwhile."""
+        e = self._entry(entry_id)
+        if e is self.now_playing:
+            self.now_playing = None  # they haven't sung: first in line once they are back
+            self.queue.insert(0, e)
+        for x in self.queue:
+            if self.same_singer(x, e):
+                x["away"] = True
+        self.save()
+
+    def here(self, entry_id, device=None, staff=False):
+        """They are back: "I'm here" on their phone, or staff saw them."""
         e = self._find(entry_id)
-        if e.get("deferred"):
-            self.remove(entry_id, staff=True)
-            self._note(e, "no_show")
-            return True
-        e["deferred"] = True
-        self.move(entry_id, self.upcoming().index(e) + 2)
-        return False
+        if not staff and e["device"] != device:
+            raise QueueError("forbidden")
+        self._here(e)
+        self.save()
+
+    def _here(self, e):
+        for x in self.queue:
+            if self.same_singer(x, e):
+                x.pop("away", None)
 
     def restore(self, entry_id):
-        """Staff take back a remove or a skip from the last minute: the song goes back where it was, and a skipped
-        singer's turn no longer counts."""
-        g = next((g for g in self.gone if g["entry"]["id"] == entry_id and self.now() - g["at"] <= UNDO_SECONDS), None)
-        lf = self.last_failed if self.last_failed and self.last_failed["entry"]["id"] == entry_id else None
-        if not g and lf and self.now() - lf["at"] < FAILED_SECONDS:
-            g = {"entry": lf["entry"], "place": 0, "skipped": False}  # "Put back": it was a glitch, try it again
+        """Staff take back a remove or a skip from the last minute, or "Put back" a song the TV couldn't play: it goes
+        back where it was. From the stage that is next, even for a singer who has just sung."""
+        now = self.now()
+        g = next((g for g in self.gone if g["entry"]["id"] == entry_id and now - g["at"] <= UNDO_SECONDS), None)
+        g = g or next((x for x in self.failures if x["entry"]["id"] == entry_id and now - x["at"] < FAILED_SECONDS), None)
         if not g:
             raise QueueError("not_found")
         e = g["entry"]
         self.check(e["name"], e["song_id"], e.get("wish"), staff=True)  # not twice, not into a full queue
-        if g in self.gone:
-            self.gone.remove(g)
-        if lf:
-            self.last_failed = None
+        self.gone = [x for x in self.gone if x is not g]
+        self.failures = [x for x in self.failures if x["entry"] is not e]
         self.notes = [n for n in self.notes if n["id"] != entry_id]
-        if g["skipped"]:
-            self._adjust_turn(e, -1)
-        self.queue.append(e)
-        self.move(e["id"], g["place"])
+        e["pinned"] = e["pinned"] or g["ahead"] is None
+        self._put_back(e, g["ahead"])
+        self.save()
         return e
 
     def pin(self, entry_id):  # "Play next"
         self.move(entry_id, 0)
 
-    def places(self):
-        """Every waiting song's place (None: fair order), so Undo can put them all back as they were."""
-        return {e["id"]: e.get("place") for e in self.queue}
-
-    def set_places(self, places):
-        """Undo of a move: the places as places() gave them. Songs gone meanwhile are left out."""
-        for e in self.queue:
-            to = places.get(e["id"], e.get("place"))
-            if type(to) is int and to >= 0:
-                e["place"] = to
-            else:
-                e.pop("place", None)
-            e["pinned"] = "place" in e
-        self.save()
-
     def move(self, entry_id, to):
-        """Staff give a song a place in the line (0 plays next). Songs without one stay in fair order around it.
-        None takes the place away again: back in fair order."""
+        """Staff move a song in the line (0 plays next)."""
         e = self._find(entry_id)
-        if to is None:
-            e.pop("place", None)
-            e["pinned"] = False
-            return self.save()
+        self._here(e)
         order = [x for x in self.upcoming() if x is not e]
         order.insert(to, e)
-        for i, x in enumerate(order):
-            if x is e or "place" in x:
-                x["place"], x["pinned"] = i, True  # pinned: what saved files had before places, kept for them
+        self._as_staff_want(order)
+
+    def order(self):
+        """The line as ids, for put_in_order(): Undo of a move."""
+        return [e["id"] for e in self.upcoming()]
+
+    def put_in_order(self, ids):
+        """Songs gone meanwhile are left out, new ones stay at the end."""
+        place = {x: i for i, x in enumerate(ids) if isinstance(x, str)}
+        self._as_staff_want(sorted(self.upcoming(), key=lambda e: place.get(e["id"], len(ids))))
+
+    def _as_staff_want(self, order):
+        """The line exactly so. Where that has the same singer twice in a row, their second song is pinned there."""
+        self._set_order(order)
+        for e in order:
+            e["pinned"] = False
+        while (up := self.upcoming()) != order:
+            next(e for e, x in zip(order, up) if e is not x)["pinned"] = True
         self.save()
 
-    def _shift(self, before):
-        """Songs left the line: a song with a place moves up past each one that was ahead of it in `before`."""
-        here, gone = {e["id"] for e in self.queue}, 0
-        for i, e in enumerate(before):
-            if e["id"] not in here:
-                gone += 1
-            elif "place" in e:
-                e["place"] = i - gone
+    def _set_order(self, order):
+        """Those set aside keep their places between the others."""
+        order = iter(order)
+        self.queue = [e if e.get("away") else next(order) for e in self.queue]
+
+    def _after(self, last, entries):
+        """Who sings after `last`: the first in line who isn't the same singer (or whom staff put there), else the first."""
+        return next((e for e in entries if e["pinned"] or not self.same_singer(e, last)), entries[0] if entries else None)
 
     def upcoming(self):
-        """Fewest turns first, then first pick. Each guest ticket keeps its turns under every display name."""
-        placed = sorted((e for e in self.queue if "place" in e), key=lambda e: e["place"])
-        by_name, by_ticket = Counter(self.turns), Counter(self.ticket_turns)
-        order = []
-
-        def count_pick(e):
-            by_name[e["name"].lower()] += 1
-            if ticket := self.ticket(e["device"]):
-                by_ticket[ticket] += 1
-
-        for e in placed:
-            count_pick(e)
-        left = [e for e in self.queue if "place" not in e]
+        """The order of singing: whoever asked first, but nobody twice in a row while someone else is waiting."""
+        left, order = [e for e in self.queue if not e.get("away")], []
+        last = self.now_playing or self.last
         while left:
-            e = min(left, key=lambda e: (max(by_name[e["name"].lower()], by_ticket[self.ticket(e["device"])]), e["at"]))
-            left.remove(e)
-            count_pick(e)
-            order.append(e)
-        for e in placed:
-            order.insert(e["place"], e)
+            last = self._after(last, left)
+            left.remove(last)
+            order.append(last)
         return order
 
     def ready(self, e):
         return e["song_id"] in self.songs or bool(e.get("wish") and e.get("video") and e.get("yt"))
 
     def next_pick(self, order):
-        """Peek at the next playable entry in fair order, including a video whose wait has expired."""
-        pick = next((e for e in order if self.ready(e)), None)
-        if pick is None and not self.can_make:
+        """Peek at who is called next: in this order, the first whose song is ready (or a video whose wait is over)."""
+        ready = [e for e in order if self.ready(e)]
+        if not ready and not self.can_make:
             now = self.now()
-            pick = next((e for e in order if e.get("wish") and e.get("yt") and now - e["at"] >= self.max_wait), None)
-        return pick
+            ready = [e for e in order if e.get("wish") and e.get("yt") and now - e["at"] >= self.max_wait]
+        return self._after(self.now_playing or self.last, ready)
 
     def next(self):
-        """The first singer in fair order whose song is ready. Anyone still waiting for theirs keeps their place,
-        because turns only count once sung. A song being made is waited for; YouTube only plays songs that can't be
-        made (or, with no song maker on this laptop, a wish max_wait seconds after it was picked)."""
+        """Call the next singer whose song is ready. Anyone still waiting for theirs keeps their place. A song being
+        made is waited for; YouTube only plays songs that can't be made (or, with no song maker on this laptop, a wish
+        max_wait seconds after it was picked)."""
         if self.now_playing or self.paused or self.now() < self.break_until:  # paused, or a break: nobody new is called
             return self.now_playing
         # a song deleted from the library that nobody is making can never play
-        before, up = len(self.queue), self.upcoming()
-        self.queue = [e for e in self.queue if e["song_id"] in self.songs or e.get("wish")]
-        for e in up:
-            if e not in self.queue:
-                self._note(e, "failed")
-        pick = self.next_pick(up)
+        lost = [e for e in self.queue if e["song_id"] not in self.songs and not e.get("wish")]
+        for e in lost:
+            self._failed(e)
+            self.queue.remove(e)
+        pick = self.next_pick(self.upcoming())
         if pick:
-            self.queue.remove(pick)
-            if pick["song_id"] not in self.songs:
-                pick["song_id"] = ""
-            pick["called"] = self.now()  # for the wait the next singers see
-            self._adjust_turn(pick, 1)
-            self.now_playing = pick
-            song = self.songs.get(pick["song_id"], {})
-            sync = song.get("sync")
-            help_vocals = number(0, 1)(song.get("help_vocals"))
-            self.help_vocals = 0.25 if help_vocals is None else help_vocals
-            self.nudge = (number(-5, 5)(sync.get("nudge")) or 0.0) if isinstance(sync, dict) else 0.0
-        self._shift(up)
-        if pick or len(self.queue) != before:  # the TV asks every second: an idle lobby writes nothing
+            self._call(pick)
+        if pick or lost:  # the TV asks every second: an idle lobby writes nothing
             self.save()
         return self.now_playing
+
+    def playable(self, e):
+        """Could it play this minute? A song still being made can, when there is a video of it."""
+        return self.ready(e) or bool(e.get("wish") and e.get("yt"))
+
+    def play_now(self, entry_id):
+        """Staff put a singer on stage at once. Whoever is on stage keeps their turn: they are next."""
+        e = self._find(entry_id)
+        if not self.playable(e):
+            raise QueueError("not_ready")
+        self._here(e)
+        if not self.ready(e):
+            e["video"] = True
+        if self.now_playing:
+            self.now_playing["pinned"] = True
+            self.queue.insert(0, self.now_playing)
+        self.paused, self.break_until = False, 0.0
+        self._call(e)
+        self.save()
+
+    def _call(self, e):
+        self.queue.remove(e)
+        if e["song_id"] not in self.songs:
+            e["song_id"] = ""
+        e["called"] = self.now()  # for the wait the next singers see
+        self.now_playing = e
+        song = self.songs.get(e["song_id"], {})
+        sync = song.get("sync")
+        help_vocals = number(0, 1)(song.get("help_vocals"))
+        self.help_vocals = 0.25 if help_vocals is None else help_vocals
+        self.nudge = (number(-5, 5)(sync.get("nudge")) or 0.0) if isinstance(sync, dict) else 0.0
 
     def made(self, wish, slug):
         """The song maker finished a wish: queued entries waiting for it now play the real song."""
@@ -399,29 +429,25 @@ class Party:
 
     def unmakeable(self, wish):
         """The maker gave up on a wish: entries for it play the YouTube video now, or leave if there's none."""
-        waiting, before = lambda e: e.get("wish") == wish and e["song_id"] not in self.songs, self.upcoming()
-        for e in before:
-            if not waiting(e):
-                continue
+        for e in [e for e in self.queue if e.get("wish") == wish and e["song_id"] not in self.songs]:
             if e.get("yt"):
                 e["song_id"], e["video"] = "", True
             else:
+                self._failed(e)
                 self.queue.remove(e)
-                self._note(e, "failed")
-        self._shift(before)
         self.save()
 
     def done(self, entry_id, skipped=False, failed=None):
         """The song on stage is over: sung, skipped by staff, or failed (the TV couldn't play it: why). A failed
-        song costs no turn, and the singer's phone hears of it."""
+        song keeps the singer's place, and their phone hears of it."""
         if not self.now_playing or self.now_playing["id"] != entry_id:
             return False
-        if skipped:
-            self._gone(self.now_playing, 0, skipped=True)
         if failed:
-            self._adjust_turn(self.now_playing, -1)
-            self.last_failed = {"entry": self.now_playing, "why": str(failed)[:200], "at": self.now()}
-            self._note(self.now_playing, "failed")
+            self._failed(self.now_playing, str(failed)[:200])
+        else:
+            self.last = self.now_playing
+        if skipped:
+            self._gone(self.now_playing)
         if not skipped and not failed:  # sung: kept for the night's summary
             e, song = self.now_playing, self.songs.get(self.now_playing["song_id"], {})
             self.sung = self.sung[-499:] + [{"name": e["name"], "title": song.get("title") or e.get("wish", ""), "artist": song.get("artist", ""),
@@ -443,7 +469,7 @@ class Party:
             return None
         str_check = lambda v: v if isinstance(v, str) else None
         checks = {"called": number(0, 10**11), "cheers": number(0, 9999, int), "restarts": number(0, 10**9, int),
-                  "wish": str_check, "title": str_check, "catalog": str_check, "address": str_check, "deferred": flag, "video": flag,
+                  "wish": str_check, "title": str_check, "catalog": str_check, "address": str_check, "away": flag, "video": flag,
                   "yt": lambda v: v if isinstance(v, list) and all(isinstance(s, str) for s in v) else None}
         out = dict(e)
         for key, check in checks.items():
@@ -451,7 +477,7 @@ class Party:
                 del out[key]
         return out
 
-    SAVED = ("queue", "turns", "ticket_turns", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open", "blocked",
+    SAVED = ("queue", "last", "now_playing", "paused", "volume", "help_vocals", "nudge", "event_date", "event_open", "blocked",
              "break_until", "sung")
 
     def save(self):
@@ -482,27 +508,7 @@ class Party:
                 continue
             setattr(p, k, v)
         p.queue = [entry for e in p.queue if (entry := cls.loaded_entry(e))] if isinstance(p.queue, list) else []
-        for e in p.queue:
-            if type(e.get("place")) is not int or e["place"] < 0:
-                e.pop("place", None)
-        for i, e in enumerate(sorted((e for e in p.queue if e["pinned"] and "place" not in e), key=lambda e: e["at"])):
-            e["place"] = i  # "Play next" in a file saved before places
-        for e in p.queue:
-            e["pinned"] = "place" in e
-        p.now_playing = cls.loaded_entry(p.now_playing)
-        for key in ("turns", "ticket_turns"):
-            counts = getattr(p, key)
-            setattr(p, key, {k: v for k, v in counts.items() if type(v) is int and v >= 0} if isinstance(counts, dict) else {})
-        if "ticket_turns" not in state:
-            tickets_by_name = {}
-            for e in p.queue + ([p.now_playing] if p.now_playing else []):
-                if ticket := cls.ticket(e["device"]):
-                    tickets_by_name.setdefault(e["name"].lower(), set()).add(ticket)
-            for name, tickets in tickets_by_name.items():
-                if len(tickets) == 1 and p.turns.get(name):
-                    ticket = tickets.pop()
-                    p.ticket_turns[ticket] = p.ticket_turns.get(ticket, 0) + p.turns[name]
-        p._shift(p.upcoming())  # places as they really fall: no two the same, none past the end
+        p.now_playing, p.last = cls.loaded_entry(p.now_playing), cls.loaded_entry(p.last)
         if "event_date" not in state and saved is not None:
             p.event_date = tonight(datetime.fromtimestamp(saved)).isoformat()
         p.rollover()

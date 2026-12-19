@@ -117,7 +117,6 @@ def build(root, preset="busy", look="stage"):
         if preset == "failed-song":
             add("Ivy", "demo-broken-song")
             party.pin(party.queue[-1]["id"])  # first in line, so the TV tries it at once
-        party.turns.update({"anna": 1, "ben": 1})
         party.next()  # someone is on stage
     elif preset == "long-names":
         for name, slug in (("Maximiliane-Josephine", neon), ("Bartholomew Jr. III", hold), ("Ana", road),
@@ -130,7 +129,8 @@ def build(root, preset="busy", look="stage"):
         party.add("Cara", "phone-Cara", "", wish="Another Artist - Not Ready Either")
         party.can_make = True
     elif preset == "closed":
-        party.turns.update({"anna": 2, "ben": 1, "cara": 1})
+        for name, slug in (("Anna", neon), ("Ben", hold), ("Cara", road), ("Anna", hold)):  # tonight's four songs
+            add(name, slug); party.done(party.next()["id"])
         party.event_open = False
     if preset == "paused":
         party.paused = True

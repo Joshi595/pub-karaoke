@@ -92,8 +92,8 @@ LIBRARY_FILES = {"instrumental.m4a", "vocals.m4a", "lyrics.json", "song.json", "
 
 
 def next_to_make(party, skip=()):
-    """The song needed soonest that isn't made yet: the maker works in singing order, not request order."""
-    for e in party.upcoming():
+    """The song needed soonest that isn't made yet: the maker works in singing order, singers who are away last."""
+    for e in party.upcoming() + party.away():
         if e.get("wish") and not party.ready(e) and not e.get("video") and e["wish"] not in skip:
             return e
     return None
@@ -531,10 +531,10 @@ def create_app(root):
             out.append({"kind": "auto_off"})
         elif st["library_gb"] >= settings["library_max_gb"]:
             out.append({"kind": "library_full"})
-        lf = party.last_failed
-        if lf and now - lf["at"] < FAILED_SECONDS:
-            e = lf["entry"]
-            out.append({"kind": "failed", "id": e["id"], "name": e["name"], "title": info(e).get("title", ""), "why": lf["why"]})
+        for x in party.failures:
+            if x["why"] and now - x["at"] < FAILED_SECONDS:
+                e = x["entry"]
+                out.append({"kind": "failed", "id": e["id"], "name": e["name"], "title": info(e).get("title", ""), "why": x["why"]})
         return out
 
     def entry_status(e):
@@ -546,8 +546,8 @@ def create_app(root):
 
     def view(e, device=None):
         song, st = info(e), entry_status(e)
-        out = {"id": e["id"], "name": e["name"], "song_id": e["song_id"], "pinned": e.get("place") == 0, "status": st,
-               "mine": bool(device) and e["device"] == device, "deferred": bool(e.get("deferred")),  # one "come back later" so far
+        out = {"id": e["id"], "name": e["name"], "song_id": e["song_id"], "status": st,
+               "mine": bool(device) and e["device"] == device,
                "song": {"artist": song.get("artist", ""), "title": song.get("title", "")}}
         if st == "making":
             out["pct"] = progress()
@@ -983,7 +983,7 @@ def create_app(root):
         """Music between singers: switched on, nobody singing, no sync test, and the night is on (requests open, or
         singers still waiting). Closed with nobody waiting is before or after the night: the PC may be left on."""
         return (settings["idle_music"] and not party.now_playing and not party.paused and not party.synctest and not night
-                and (party.event_open or bool(party.queue)))
+                and (party.event_open or bool(party.upcoming())))
 
     def filler_order():
         """Made songs that may play between singers, most popular first: this pub's picks, then the song list's order.
@@ -1280,7 +1280,8 @@ def create_app(root):
                                     "off_in": max(0, round(night["off_at"] - now)) if night.get("off_at") else None}
             waits, upcoming = make_waits(), party.upcoming()
             next_pick = party.next_pick(upcoming)
-            queue = [view(e, device) for e in upcoming]
+            queue, staff = [view(e, device) for e in upcoming], staff_token_ok()
+            away = {e["id"]: view(e, device) for e in party.away() if staff or device and e["device"] == device}
             gap, np = settings["upnext_seconds"] + settings["interlude_seconds"], party.now_playing
             ahead = max(0, song_seconds(np) + gap - (now - np.get("called", now))) if np else 0
             for v, e in zip(queue, upcoming):
@@ -1289,20 +1290,19 @@ def create_app(root):
                 v["wait"] = max(math.ceil(ahead / 60), v.get("make_min", 0))  # minutes until their turn, about
                 ahead += song_seconds(e) + gap
             extra = {"new_wait": math.ceil(ahead / 60), "guest_name": party.guest_name(party.ticket(device))}
-            if staff_token_ok():  # staff see how many songs each phone has waiting; guests never learn who shares one
-                for v in queue:
+            if staff:  # staff see how many songs each phone has waiting; guests never learn who shares one
+                for v in queue + list(away.values()):
                     e = party._find(v["id"])
                     v["phone_songs"] = sum(Party.same_phone(x, e) for x in party.queue)
-                    v["placed"] = "place" in e  # staff gave it a place: Undo puts it back there, not in fair order
+                    v["can_play"] = party.playable(e)
                     v["by_staff"] = e["device"].startswith("staff-")  # added at the desk: there is no phone to block
                 extra["alerts"], extra["checklist"], extra["summary"] = alerts(), checklist(), party.summary()
-            return jsonify(queue=queue, now_playing=playing(device), notes=party.notes_for(device), **extra,
+            return jsonify(queue=queue, away=list(away.values()), now_playing=playing(device), notes=party.notes_for(device), **extra,
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
                            wifi={"name": settings["wifi_name"], "password": "" if public_request() else settings["wifi_password"],
                                  "has_password": bool(settings["wifi_password"])},
-                           event={"date": party.event_date, "open": party.event_open, "sung": sum(party.turns.values()),
-                                  "singers": sum(1 for v in party.turns.values() if v > 0)},
+                           event={"date": party.event_date, "open": party.event_open, "sung": len(party.sung)},
                            message=message_view(), playhead=follow_view(),
                            next_up=next((v for v, e in zip(queue, upcoming) if e is next_pick), None),
                            pub_name=settings["pub_name"], look=venue_look(), nights=settings["nights"], logos=settings["logos"], version=version(), app_version=VERSION,
@@ -1414,6 +1414,14 @@ def create_app(root):
         device = guest_device(required=True) or request.args.get("device")
         with lock:
             party.later(entry_id, device)
+        return jsonify(ok=True)
+
+    @app.post("/api/queue/<entry_id>/here")
+    def api_here(entry_id):
+        """"I'm here": a singer staff set aside is back."""
+        device = guest_device(required=True) or request.args.get("device")
+        with lock:
+            party.here(entry_id, device)
         return jsonify(ok=True)
 
     @app.delete("/api/queue/<entry_id>")
@@ -1584,7 +1592,7 @@ def create_app(root):
             return jsonify(ok=True)
         if b.get("action") != "start" or type(b.get("hours")) is not int or b["hours"] not in (1, 2, 4):
             raise QueueError("bad_request")
-        if party.now_playing or party.queue:
+        if party.now_playing or party.upcoming():  # whoever is still away isn't waited for
             raise QueueError("queue_busy")
         party.event_open = False
         party.save()
@@ -1654,15 +1662,23 @@ def create_app(root):
     @app.post("/api/admin/defer")
     @admin
     def admin_defer():
-        b = body()
-        if isinstance(b.get("undo"), dict):  # Undo of a first "come back later": every place back, no strike
-            party._find(b.get("id")).pop("deferred", None)
-            party.set_places(b["undo"])
-            return jsonify(ok=True)
-        before = party.places()
-        if party.now_playing and party.now_playing["id"] == b.get("id"):
-            before[b["id"]] = 0  # from the stage: Undo makes them next, and the TV calls them again
-        return jsonify(ok=True, removed=party.defer(b.get("id")), places=before)
+        party.defer(body().get("id"))
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/back")
+    @admin
+    def admin_back():
+        """"Is back", and Undo of "Come back later"."""
+        party.here(body().get("id"), staff=True)
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/playnow")
+    @admin
+    def admin_play_now():
+        """This singer on stage at once. The TV sees another song on stage and changes to it."""
+        party.play_now(body().get("id"))
+        idle["song"] = player["playhead"] = None
+        return jsonify(ok=True)
 
     @app.post("/api/admin/restore")
     @admin
@@ -1717,15 +1733,15 @@ def create_app(root):
     @admin
     def admin_move():
         b = body()
-        if isinstance(b.get("places"), dict):  # Undo: every place as it was before the move
-            party.set_places(b["places"])
+        if isinstance(b.get("order"), list):  # Undo: the line as it was before the move
+            party.put_in_order(b["order"])
             return jsonify(ok=True)
-        to = b.get("to", -1)  # None: back in fair order; left out: a mistake
-        if to is not None and (type(to) is not int or to < 0):
+        to = b.get("to")
+        if type(to) is not int or to < 0:
             raise QueueError("bad_request")
-        before = party.places()
+        before = party.order()
         party.move(b.get("id"), to)
-        return jsonify(ok=True, places=before)
+        return jsonify(ok=True, order=before)
 
     @app.post("/api/admin/remove")
     @admin

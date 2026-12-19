@@ -165,6 +165,8 @@ dialog.upnow .song { font: 400 var(--text-title)/1.2 var(--display-font); overfl
 dialog.upnow .count { font-weight: 700; font-size: var(--text-body-large); }
 dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 var(--space-xl); border-radius: var(--radius-pill);
   border: 0; background: var(--on-accent); color: var(--accent); font-weight: 700; }
+.ticket .here { display: block; width: 100%; min-height: var(--control); margin-top: var(--space-sm); border: 0; border-radius: var(--radius-pill);
+  background: var(--on-accent); color: var(--accent); font-weight: 700; }
 .ticket .later { color: inherit; padding: 0; font-weight: 700; text-align: left; }
 
 .toast {
@@ -185,7 +187,6 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
 /* why a song of yours left the line: stays until you've read it */
 .notes .note { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-xs) var(--space-sm);
   margin: var(--space-sm) 0 0; padding: var(--space-sm); border-radius: var(--radius-control); background: var(--surface); border: 2px solid var(--edge); }
-.notes .note.no_show { border-color: var(--warn); }  /* only a missed call is a warning; the others are news */
 .notes .note .text { flex: 1 1 100%; }  /* the words get the width, the buttons go under them */
 .asof { margin: 0 0 var(--space-xs); color: var(--muted); font-size: var(--text-label); }
 .way { margin: 0 0 var(--space-sm); max-width: 100%; overflow-wrap: anywhere; }

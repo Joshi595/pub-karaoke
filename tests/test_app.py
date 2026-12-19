@@ -7,14 +7,40 @@ def mk(**kw):
     t = iter(range(1000))
     return Party(dict(SONGS), now=lambda: next(t), **kw)
 
-def test_fair_order_and_upcoming():
+def names(p):
+    return [e["name"] for e in p.upcoming()]
+
+def sing(p):
+    e = p.next(); p.done(e["id"])
+    return e["name"]
+
+def test_whoever_asks_first_sings_first_however_often_they_have_sung():
     p = mk()
     p.add("Anna", "d1", "s1"); p.add("Anna", "d1", "s2"); p.add("Ben", "d2", "s3")
     assert [e["song_id"] for e in p.upcoming()] == ["s1", "s3", "s2"]
-    order = []
-    while (e := p.next()):
-        order.append(e["song_id"]); p.done(e["id"])
-    assert order == ["s1", "s3", "s2"]
+    assert [sing(p) for _ in range(3)] == ["Anna", "Ben", "Anna"]
+    p.add("Ben", "d2", "s1"); p.add("Cara", "d3", "s1"); p.add("Dan", "d4", "s1"); p.add("Anna", "d1", "s3")
+    assert names(p) == ["Ben", "Cara", "Dan", "Anna"]            # Cara is new tonight, but Ben asked before her
+
+def test_nobody_sings_twice_in_a_row_while_someone_else_is_ready():
+    p = mk(songs_per_singer=3)
+    p.add("Anna", "d1", "s1"); p.add("Anna", "d1", "s2"); p.add("anna ", "staff-1", "s3", staff=True)
+    assert names(p) == ["Anna", "Anna", "anna"]                  # nobody else yet
+    assert sing(p) == "Anna"
+    p.add("Ben", "d2", "", wish="X - Y", yt=["v"])               # still being made
+    p.add("Cara", "d3", "s1")
+    assert names(p) == ["Ben", "Anna", "Cara", "anna"]
+    assert sing(p) == "Cara"                                     # not Anna again: Cara is ready
+    assert sing(p) == "Anna"                                     # nor is Cara's turn lost to Ben's unready song
+    assert sing(p) == "anna"                                     # only Ben is left and isn't ready: no empty stage
+    assert names(p) == ["Ben"] and p.next() is None
+
+def test_the_last_singer_is_remembered_past_a_restart(tmp_path):
+    f = tmp_path / "state.json"
+    p = Party(dict(SONGS), path=f, now=lambda: 1000.0)
+    p.add("Anna", "d1", "s1"); p.add("Anna", "d1", "s2"); sing(p); p.add("Ben", "d2", "s3")
+    assert names(Party.load(f, dict(SONGS), 2, now=lambda: 1060.0)) == ["Ben", "Anna"]
+
 
 def test_limit_counts_queued_only_and_names_case_insensitive():
     p = mk()
@@ -77,8 +103,8 @@ def test_next_ready_singer_goes_first_and_the_waiting_one_keeps_their_place():
     p.add("Ben", "d2", "s2")
     assert p.next()["name"] == "Ben"
     p.done(p.now_playing["id"])
-    p.add("Ben", "d2", "s3")
-    assert [e["name"] for e in p.upcoming()] == ["Anna", "Ben"]   # Anna hasn't sung: still first in line
+    p.add("Ben", "d2", "s3"); p.add("Cara", "d3", "s3")
+    assert names(p) == ["Anna", "Ben", "Cara"]                   # Anna asked first: still first in line
     p.songs["x-y"] = {}
     p.made("X - Y", "x-y")
     assert p.next()["id"] == anna["id"]
@@ -121,56 +147,74 @@ def test_pin_goes_first():
     p.pin(e["id"]); assert p.upcoming()[0]["id"] == e["id"]
 
 
-def test_staff_give_a_song_a_place_and_everyone_else_stays_fair_around_it():
+def test_staff_move_a_song_and_the_line_stays_as_they_left_it():
     p = mk()
     anna, ben, cara, dan = (p.add(n, "d" + n, "s1") for n in ("Anna", "Ben", "Cara", "Dan"))
-    names = lambda: [e["name"] for e in p.upcoming()]
     p.move(dan["id"], 1)
-    assert names() == ["Anna", "Dan", "Ben", "Cara"]
+    assert names(p) == ["Anna", "Dan", "Ben", "Cara"]
     eve = p.add("Eve", "dEve", "s2")
-    assert names() == ["Anna", "Dan", "Ben", "Cara", "Eve"]       # a new pick fits in around the place
-    assert p.next()["name"] == "Anna"
-    p.done(anna["id"])
-    assert names() == ["Dan", "Ben", "Cara", "Eve"]              # the place moves up with the line
+    assert names(p) == ["Anna", "Dan", "Ben", "Cara", "Eve"]     # a new pick goes to the end
+    sing(p)
+    assert names(p) == ["Dan", "Ben", "Cara", "Eve"]
     p.move(eve["id"], 0); p.move(cara["id"], 0)                  # "Play next" twice: the last one goes first
-    assert names() == ["Cara", "Eve", "Dan", "Ben"]
+    assert names(p) == ["Cara", "Eve", "Dan", "Ben"]
     p.remove(eve["id"], staff=True)
-    assert names() == ["Cara", "Dan", "Ben"]                     # a song leaving ahead moves the places up
+    assert names(p) == ["Cara", "Dan", "Ben"]
     p.move(cara["id"], 99)                                       # past the end: last
-    assert names() == ["Dan", "Ben", "Cara"]
-    assert all(Party.sound(e) for e in p.queue)                  # pinned is still written, as a true or false
-    p.move(cara["id"], None)                                     # Undo: back to fair order, no place
-    assert "place" not in cara and cara["pinned"] is False and Party.sound(cara)
+    assert names(p) == ["Dan", "Ben", "Cara"] and all(Party.sound(e) for e in p.queue)
     with pytest.raises(QueueError, match="not_found"): p.move("nobody", 0)
 
 
-def test_a_song_with_a_place_counts_as_that_singers_pick():
+def test_staff_may_put_the_same_singer_twice_in_a_row_on_purpose():
     p = mk()
-    first = p.add("Anna", "d1", "s1"); p.add("Anna", "d1", "s2"); p.add("Ben", "d2", "s3")
-    p.move(first["id"], 0)
-    assert [e["name"] for e in p.upcoming()] == ["Anna", "Ben", "Anna"]  # not Anna twice in a row
+    p.add("Anna", "d1", "s1"); second = p.add("Anna", "d1", "s2"); ben = p.add("Ben", "d2", "s3"); p.add("Cara", "d3", "s4")
+    assert names(p) == ["Anna", "Ben", "Anna", "Cara"]
+    before = p.order()
+    p.move(ben["id"], 2)                                         # Ben one place down
+    assert names(p) == ["Anna", "Anna", "Ben", "Cara"]
+    p.put_in_order(before)                                       # Undo
+    assert names(p) == ["Anna", "Ben", "Anna", "Cara"]
+    p.next(); p.pin(second["id"])                                # "Play next" for the one on stage
+    assert names(p) == ["Anna", "Ben", "Cara"]
+    p.put_in_order([{}, 5, "nobody"])                            # nonsense: nothing moves, no crash
+    assert names(p) == ["Anna", "Ben", "Cara"]
+
+
+def test_a_guest_lets_the_next_singer_go_first():
+    p = mk()
+    anna = p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s1"); p.add("Cara", "d3", "", wish="X - Y"); p.add("Dan", "d4", "s1")
+    with pytest.raises(QueueError, match="forbidden"): p.later(anna["id"], "d2")
+    p.later(anna["id"], "d1")
+    assert names(p) == ["Ben", "Anna", "Cara", "Dan"] and not any(e["pinned"] for e in p.queue)
+    sing(p); p.add("Ben", "d2", "s2"); p.move(p.queue[-1]["id"], 1)
+    assert names(p) == ["Anna", "Ben", "Cara", "Dan"]
+    p.later(anna["id"], "d1")                                    # Ben just sang and Cara's song isn't ready
+    assert names(p) == ["Dan", "Anna", "Ben", "Cara"] and p.next()["name"] == "Dan"
+    p.later(anna["id"], "d1"); p.later(anna["id"], "d1")
+    with pytest.raises(QueueError, match="last"): p.later(anna["id"], "d1")
 
 
 def test_staff_undo_a_remove_or_a_skip_within_a_minute():
     clock = [0.0]
     p = Party(dict(SONGS), now=lambda: clock[0])
     anna, ben, cara = (p.add(n, "d" + n, s) for n, s in (("Anna", "s1"), ("Ben", "s2"), ("Cara", "s3")))
-    names = lambda: [e["name"] for e in p.upcoming()]
     assert [e["id"] for e in p.remove(ben["id"], staff=True)] == [ben["id"]]
     p.restore(ben["id"])
-    assert names() == ["Anna", "Ben", "Cara"]                    # back where it was
+    assert names(p) == ["Anna", "Ben", "Cara"]                   # back where it was
     with pytest.raises(QueueError, match="not_found"): p.restore(ben["id"])  # once
-    assert p.next()["name"] == "Anna"
-    p.done(anna["id"], skipped=True)
-    p.restore(anna["id"])
-    assert names() == ["Anna", "Ben", "Cara"] and p.turns.get("anna", 0) == 0  # a wrong skip costs no turn
-    p.next(); p.done(anna["id"])                                 # sung to the end: nothing to undo
-    with pytest.raises(QueueError, match="not_found"): p.restore(anna["id"])
+    p.remove(cara["id"], staff=True); sing(p); p.add("Dan", "dDan", "s1"); p.restore(cara["id"])
+    assert names(p) == ["Ben", "Cara", "Dan"]                    # still behind Ben, though the line moved up
+    assert p.next()["name"] == "Ben"
+    p.done(ben["id"], skipped=True)
+    p.restore(ben["id"])
+    assert names(p) == ["Ben", "Cara", "Dan"]                    # a wrong skip: on again at once
+    p.next(); p.done(ben["id"])                                  # sung to the end: nothing to undo
+    with pytest.raises(QueueError, match="not_found"): p.restore(ben["id"])
     p.remove(cara["id"], device="dCara")                         # a guest taking their own song off isn't staff's
     with pytest.raises(QueueError, match="not_found"): p.restore(cara["id"])
-    p.remove(ben["id"], staff=True)
-    p.add("Ben", "dBen", "s2")
-    with pytest.raises(QueueError, match="duplicate"): p.restore(ben["id"])  # he picked it again meanwhile
+    dan = p.queue[0]; p.remove(dan["id"], staff=True)
+    p.add("Dan", "dDan", "s1")
+    with pytest.raises(QueueError, match="duplicate"): p.restore(dan["id"])  # they picked it again meanwhile
     many = [p.add(f"Guest {i}", f"g{i}", "s1") for i in range(6)]
     for e in many:
         p.remove(e["id"], staff=True)
@@ -179,27 +223,65 @@ def test_staff_undo_a_remove_or_a_skip_within_a_minute():
     with pytest.raises(QueueError, match="not_found"): p.restore(many[-1]["id"])  # and for a minute
 
 
-def test_come_back_later_moves_a_missing_singer_back_two_places_then_takes_them_off():
+def test_undo_of_a_remove_gives_nobody_two_songs_in_a_row():
     p = mk()
+    p.add("Anna", "d1", "s1"); again = p.add("Anna", "d1", "s2"); p.add("Ben", "d2", "s3"); sing(p)
+    assert names(p) == ["Ben", "Anna"]
+    p.remove(again["id"], staff=True); p.restore(again["id"])
+    assert names(p) == ["Ben", "Anna"]
+
+
+def test_a_singer_who_is_not_there_is_set_aside_and_keeps_their_turn(tmp_path):
+    f = tmp_path / "state.json"
+    p = Party(dict(SONGS), path=f, now=lambda: 1000.0)
     anna, ben, cara, dan = (p.add(n, "d" + n, "s1") for n in ("Anna", "Ben", "Cara", "Dan"))
-    names = lambda: [e["name"] for e in p.upcoming()]
+    p.add("Anna", "dAnna", "s2")
     assert p.next()["name"] == "Anna"
-    assert p.defer(anna["id"]) is False                          # called up, but not there
-    assert p.now_playing is None and p.turns.get("anna", 0) == 0  # she keeps her turn
-    assert names() == ["Ben", "Cara", "Anna", "Dan"]
-    p.defer(ben["id"])                                           # the top of the line works the same
-    assert names() == ["Cara", "Anna", "Ben", "Dan"]
-    assert p.next()["name"] == "Cara"
-    p.done(cara["id"])
-    assert p.next()["name"] == "Anna"
-    assert p.defer(anna["id"]) is True                           # the second time: off the list
-    assert p.now_playing is None and names() == ["Ben", "Dan"] and p.turns.get("anna", 0) == 0
-    assert [n["why"] for n in p.notes_for("dAnna")] == ["no_show"]  # her phone says why
-    p.restore(anna["id"])                                        # staff tapped it by mistake
-    assert names() == ["Anna", "Ben", "Dan"] and p.notes_for("dAnna") == []
-    p.remove(dan["id"], staff=True)
-    assert [n["why"] for n in p.notes_for("dDan")] == ["removed"] and p.notes_for("dBen") == []
+    p.defer(anna["id"])                                          # called up, but not there
+    assert p.now_playing is None and names(p) == ["Ben", "Cara", "Dan"]
+    assert [e["name"] for e in p.away()] == ["Anna", "Anna"]     # both songs: the TV calls none of them
+    p.defer(cara["id"])                                          # in the line it works the same
+    assert names(p) == ["Ben", "Dan"]
+    p.move(dan["id"], 0); p.move(dan["id"], 1)                   # moving others leaves those set aside where they were
+    with pytest.raises(QueueError, match="forbidden"): p.here(cara["id"], "dBen")
+    p.here(cara["id"], "dCara")                                  # "I'm here" on her phone
+    assert names(p) == ["Ben", "Cara", "Dan"]                    # back before her turn: the same place
+    p = Party.load(f, dict(SONGS), 2, now=lambda: 1060.0)
+    assert sing(p) == "Ben" and len(p.away()) == 2               # a restart forgets nobody
+    p.here(anna["id"], staff=True)                               # staff: "Is back"
+    assert names(p) == ["Anna", "Cara", "Dan", "Anna"]           # she missed her turn, so she is next
+    p.defer(anna["id"]); p.defer(anna["id"])                     # however often: nobody is thrown out
+    p.here(anna["id"], staff=True)
+    assert names(p) == ["Anna", "Cara", "Dan", "Anna"]
     with pytest.raises(QueueError, match="not_found"): p.defer("nobody")
+
+
+def test_a_song_picked_while_set_aside_waits_too_unless_staff_add_it():
+    p = mk(songs_per_singer=4)
+    anna = p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s1"); p.defer(anna["id"])
+    p.add("Anna", "d1", "s2")
+    assert names(p) == ["Ben"]
+    p.add("Anna", "staff-1", "s3", staff=True)                   # at the desk: she is back
+    assert names(p) == ["Anna", "Ben", "Anna", "Anna"] and not p.away()
+
+
+def test_play_now_puts_a_singer_on_stage_and_the_one_before_goes_next():
+    p = mk(can_make=True)
+    anna, ben = p.add("Anna", "d1", "s1"), p.add("Ben", "d2", "s2")
+    p.add("Anna", "d1", "s3"); dan = p.add("Dan", "d4", "", wish="X - Y"); eve = p.add("Eve", "d5", "", wish="Z - W", yt=["v"])
+    p.play_now(ben["id"])                                        # nobody on stage yet
+    assert p.now_playing is ben and names(p) == ["Anna", "Dan", "Anna", "Eve"]
+    p.done(ben["id"]); p.next()
+    with pytest.raises(QueueError, match="not_ready"): p.play_now(dan["id"])
+    assert p.now_playing is anna                                 # refused: nothing changed
+    p.paused, p.break_until = True, 1e9
+    p.play_now(eve["id"])                                        # still being made, but there is a video of it
+    assert p.now_playing is eve and p.ready(eve) and not p.paused and not p.break_until
+    assert names(p)[0] == "Anna" and p.upcoming()[0] is anna     # she was interrupted: her turn is next
+    again = p.upcoming()[2]
+    p.done(eve["id"]); p.next(); p.play_now(again["id"])         # her other song instead
+    assert p.now_playing is again and p.upcoming()[0] is anna
+    with pytest.raises(QueueError, match="not_found"): p.play_now(again["id"])  # already on stage
 
 
 def test_staff_rename_a_singer_and_block_a_phone_for_the_night(tmp_path):
@@ -211,7 +293,6 @@ def test_staff_rename_a_singer_and_block_a_phone_for_the_night(tmp_path):
     with pytest.raises(QueueError, match="bad_name"): p.rename(anna["id"], "!!")
     p.next(); p.rename(anna["id"], "Anna C")                      # on stage too: the TV shows the new name
     assert p.now_playing["name"] == "Anna C"
-    assert p.turns.get("anna b", 0) == 0 and p.turns.get("anna c") == 1
     p.block(anna["id"])
     with pytest.raises(QueueError, match="blocked"): p.add("Zed", "d1", "s2")
     with pytest.raises(QueueError, match="blocked"): p.add("Zed", "d9", "s2", address="10.0.0.5")  # a new ticket, same phone
@@ -223,26 +304,50 @@ def test_staff_rename_a_singer_and_block_a_phone_for_the_night(tmp_path):
     with pytest.raises(QueueError, match="not_found"): q.block("nobody")
 
 
-def test_a_song_the_tv_could_not_play_costs_no_turn_and_can_be_put_back():
+def test_songs_the_tv_could_not_play_can_each_be_put_back():
     p = mk()
-    anna = p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s2")
+    anna = p.add("Anna", "d1", "s1"); ben = p.add("Ben", "d2", "s2"); p.add("Cara", "d3", "s3")
     p.next(); p.done(anna["id"], failed="MEDIA_ERR_DECODE")
-    assert p.turns.get("anna", 0) == 0 and p.last_failed["entry"]["id"] == anna["id"]
-    assert [n["why"] for n in p.notes_for("d1")] == ["failed"]  # her phone: pick another, you keep your place
+    p.next(); p.done(ben["id"], failed="403")
+    assert [x["entry"]["name"] for x in p.failures] == ["Anna", "Ben"]
+    assert [n["why"] for n in p.notes_for("d1")] == ["failed"]   # her phone: pick another, you keep your place
     p.restore(anna["id"])                                        # staff: "Put back", it was a glitch
-    assert p.upcoming()[0]["id"] == anna["id"] and p.last_failed is None
+    assert names(p) == ["Anna", "Cara"] and [x["entry"]["name"] for x in p.failures] == ["Ben"]
+    p.restore(ben["id"])
+    assert names(p) == ["Ben", "Anna", "Cara"] and not p.failures
 
 
-def test_a_song_put_first_in_an_older_saved_queue_still_goes_first(tmp_path):
+def test_a_singer_whose_song_failed_keeps_their_place():
+    clock = [0.0]
+    p = Party(dict(SONGS), now=lambda: clock[0], can_make=True)
+    anna = p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s2"); p.add("Cara", "d3", "", wish="X - Y"); p.add("Dan", "d4", "s3")
+    p.next(); p.done(anna["id"], failed="403")
+    p.add("Anna", "d1", "s4")
+    assert names(p) == ["Anna", "Ben", "Cara", "Dan"] and not p.failures
+    p.unmakeable("X - Y")                                        # it can't be made and has no video
+    assert sing(p) == "Anna"
+    p.add("Cara", "d3", "s1")
+    assert names(p) == ["Ben", "Cara", "Dan"]                    # between the ones she stood between
+    p.add("Cara", "d3", "s2")
+    assert names(p) == ["Ben", "Cara", "Dan", "Cara"]            # for one song, not for every next one
+    ben = p.next(); p.done(ben["id"], failed="403")
+    clock[0] += 601
+    p.add("Ben", "d2", "s4")
+    assert names(p) == ["Cara", "Dan", "Cara", "Ben"]            # ten minutes later it's a new request
+
+
+def test_a_queue_saved_by_an_older_version_still_loads(tmp_path):
     f = tmp_path / "state.json"
-    p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); ben = p.add("Ben", "d2", "s2")
+    p = Party(dict(SONGS), path=f, now=lambda: 1000.0); p.add("Anna", "d1", "s1"); p.add("Ben", "d2", "s2")
     saved = json.loads(f.read_text(encoding="utf-8"))
-    saved["queue"][1]["pinned"] = True                           # how "Play next" was saved before places
-    saved["queue"][0]["place"] = "soon"                          # a damaged place is ignored
+    del saved["last"]
+    saved.update(turns={"anna": 3, "cara": "x"}, ticket_turns={"d1": 3})
+    saved["queue"][1].update(pinned=True, place=0, deferred=True)
+    saved["queue"][0]["away"] = "maybe"                          # a damaged mark falls off, the singer stays
     f.write_text(json.dumps(saved), encoding="utf-8")
     q = Party.load(f, dict(SONGS), 2, now=lambda: 1060.0)
-    assert [e["id"] for e in q.upcoming()] == [ben["id"], saved["queue"][0]["id"]]
-    assert all(Party.sound(e) for e in q.queue)
+    assert names(q) == ["Anna", "Ben"] and all(Party.sound(e) for e in q.queue)
+
 
 def test_a_damaged_queue_entry_is_dropped_and_the_rest_kept(tmp_path):
     f = tmp_path / "state.json"
@@ -257,30 +362,12 @@ def test_a_damaged_queue_entry_is_dropped_and_the_rest_kept(tmp_path):
 
 
 def test_save_load_and_new_night(tmp_path):
-    f = tmp_path / "state.json"
-    clock = [1000.0]
-    p = Party(dict(SONGS), path=f, now=lambda: clock[0]); p.add("Anna", "d1", "s1"); p.next()
+    f = tmp_path / "state.json"; clock = [1000.0]
+    p = Party(dict(SONGS), path=f, now=lambda: clock[0]); p.add("Anna", "d1", "s1"); sing(p); p.add("Ben", "d2", "s1"); p.next()
     q = Party.load(f, dict(SONGS), 2, now=lambda: clock[0] + 60)
-    assert q.now_playing["song_id"] == "s1" and q.turns == {"anna": 1} and q.ticket_turns == {"d1": 1}
+    assert q.now_playing["name"] == "Ben" and q.last["name"] == "Anna" and len(q.sung) == 1
     r = Party.load(f, dict(SONGS), 2, now=lambda: clock[0] + 13 * 3600)
-    assert r.queue == [] and r.turns == {} and r.ticket_turns == {} and r.now_playing is None
-
-
-def test_old_state_connects_known_turns_to_a_ticket_and_releases_a_failed_turn(tmp_path):
-    f = tmp_path / "state.json"
-    p = Party(dict(SONGS), path=f)
-    p.add("Anna", "phone", "s1")
-    playing = p.next()
-    old_state = json.loads(f.read_text(encoding="utf-8"))
-    old_state.pop("ticket_turns")
-    f.write_text(json.dumps(old_state), encoding="utf-8")
-
-    loaded = Party.load(f, dict(SONGS), 2)
-    assert loaded.ticket_turns == {"phone": 1}
-    loaded.rename_guest("phone", "Anna B")
-    assert loaded.ticket_turns == {"phone": 1}
-    loaded.done(playing["id"], failed="The link dropped")
-    assert loaded.ticket_turns == {"phone": 0}
+    assert r.queue == [] and r.sung == [] and r.last is None and r.now_playing is None
 
 
 # ---------------------------------------------------------------- API
@@ -610,12 +697,14 @@ def test_a_guest_pick_interrupts_a_background_song(tmp_path, monkeypatch):
 def test_the_maker_works_in_singing_order(pub):
     from app import next_to_make
     p = mk()
-    p.add("Anna", "d1", "", wish="X - Y")
-    p.turns["anna"] = 1                                                     # Anna has sung tonight, Ben hasn't
-    p.add("Ben", "d2", "", wish="Z - W")
+    anna = p.add("Anna", "d1", "", wish="X - Y")
+    ben = p.add("Ben", "d2", "", wish="Z - W")
     p.add("Cara", "d3", "", wish="V - V", yt=["v"], video=True)             # videos aren't made
+    p.pin(ben["id"])                                                        # staff put Ben first
     assert next_to_make(p)["wish"] == "Z - W"
     assert next_to_make(p, skip={"Z - W"})["wish"] == "X - Y"
+    p.defer(ben["id"])                                                      # away: after everyone who is here
+    assert next_to_make(p) is anna and next_to_make(p, skip={"X - Y"}) is ben
 
 
 def test_queue_errors_have_codes(client):
@@ -1240,10 +1329,10 @@ def test_a_state_file_that_is_not_an_object_starts_an_empty_night(tmp_path):
 def test_damaged_saved_values_fall_back_one_by_one(tmp_path):
     import time as clock
     (tmp_path / "state.json").write_text(json.dumps({
-        "queue": [], "turns": {"anna": "x", "ben": 2, "cara": True}, "volume": "loud", "paused": "yes", "help_vocals": 7,
+        "queue": [], "last": {"name": 5}, "volume": "loud", "paused": "yes", "help_vocals": 7,
         "nudge": None, "event_date": 5, "event_open": "no", "saved_at": clock.time()}))
     p = Party.load(tmp_path / "state.json", {}, 2)
-    assert p.turns == {"ben": 2} and p.volume == 1.0 and p.paused is False and p.help_vocals is None
+    assert p.last is None and p.volume == 1.0 and p.paused is False and p.help_vocals is None
     assert p.nudge == 0.0 and p.event_open is True and p.event_date == p.day()
 
 
@@ -1262,17 +1351,42 @@ def test_damaged_timestamp_and_optional_fields_keep_an_active_queue(tmp_path):
     assert loaded.done(entry["id"]) and loaded.summary()["songs"] == 1
 
 
-def test_staff_send_a_missing_singer_to_the_back_of_the_line(client):
-    client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+def test_a_missing_singer_is_set_aside_until_their_phone_or_staff_say_they_are_back(client):
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"})
     anna = client.post("/api/next", json={}).json["entry"]
+    line = lambda: [e["name"] for e in client.get("/api/state").json["queue"]]
+    away = lambda device, **kw: [e["name"] for e in client.get(f"/api/state?device={device}", **kw).json["away"]]
     assert client.post("/api/admin/defer", json={"id": anna["id"]}).status_code == 403
-    assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json["removed"] is False
-    assert client.get("/api/state").json["now_playing"] is None
-    assert client.post("/api/next", json={}).json["entry"]["id"] == anna["id"]  # nobody else: she's up again
-    assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json["removed"] is True
+    assert client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json["ok"]
     st = client.get("/api/state?device=d1").json
-    assert st["queue"] == [] and st["notes"] == [{"id": anna["id"], "why": "no_show", "title": "B"}]
-    assert client.get("/api/state?device=d2").json["notes"] == []
+    assert st["now_playing"] is None and st["away"][0]["mine"] and line() == ["Ben", "Cara"]
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    assert away("d2") == [] and away("", headers=staff) == ["Anna"]           # only their own phone and staff see who is away
+    assert client.post(f"/api/queue/{anna['id']}/here?device=d2").json["error"] == "forbidden"
+    assert client.post(f"/api/queue/{anna['id']}/here?device=d1").json["ok"] and line() == ["Anna", "Ben", "Cara"]
+    client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN)
+    assert client.post("/api/admin/back", json={"id": anna["id"]}).status_code == 403
+    assert client.post("/api/admin/back", json={"id": anna["id"]}, headers=PIN).json["ok"]
+    assert client.post("/api/next", json={}).json["entry"]["id"] == anna["id"]  # she missed her turn: she is next
+
+
+def test_play_now_changes_the_singer_on_stage(client):
+    web = client.application
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        client.post("/api/queue", json={"name": name, "device": device, "song_id": "a-b"})
+    anna = client.post("/api/next", json={}).json["entry"]
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    cara = client.get("/api/state", headers=staff).json["queue"][1]
+    assert cara["can_play"] and client.post("/api/admin/playnow", json={"id": cara["id"]}).status_code == 403
+    assert client.post("/api/admin/playnow", json={"id": cara["id"]}, headers=PIN).json["ok"]
+    assert client.post("/api/next", json={}).json["entry"]["id"] == cara["id"]  # what the TV asks when its singer has changed
+    assert client.post("/api/done", json={"id": anna["id"]}).json["ok"] is False  # the stopped song ending late changes nothing
+    assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Anna", "Ben"]
+    web.config["party"].can_make = True
+    web.config["party"].add("Dan", "d4", "", wish="X - Y")
+    dan = client.get("/api/state", headers=staff).json["queue"][2]
+    assert not dan["can_play"] and client.post("/api/admin/playnow", json={"id": dan["id"]}, headers=PIN).json["error"] == "not_ready"
 
 
 def test_staff_hear_when_the_tv_draws_without_its_graphics_chip_or_too_slowly(client):
@@ -1389,12 +1503,8 @@ def test_staff_put_a_song_first_and_set_the_volume(client):
     assert client.post("/api/admin/move", json={"id": ben["id"], "to": 1}).status_code == 403
     assert client.post("/api/admin/move", json={"id": ben["id"], "to": 1}, headers=PIN).status_code == 200
     assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Anna", "Ben"]
-    for bad in ("1", -1, 1.5, True):
+    for bad in ("1", -1, 1.5, True, None):
         assert client.post("/api/admin/move", json={"id": ben["id"], "to": bad}, headers=PIN).json["error"] == "bad_request"
-    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
-    assert [e["placed"] for e in client.get("/api/state", headers=staff).json["queue"]] == [False, True]
-    assert client.post("/api/admin/move", json={"id": ben["id"], "to": None}, headers=PIN).status_code == 200  # Undo
-    assert [e["placed"] for e in client.get("/api/state", headers=staff).json["queue"]] == [False, False]
     removed = client.post("/api/admin/remove", json={"id": ben["id"]}, headers=PIN).json["removed"]
     assert client.post("/api/admin/restore", json={"id": ben["id"]}).status_code == 403
     assert client.post("/api/admin/restore", json={"id": removed[0]}, headers=PIN).status_code == 200
@@ -1924,18 +2034,18 @@ def test_undo_of_a_move_puts_every_place_back(client):
     assert names() == ["Eve", "Ben", "Cara", "Dan"]
     moved = client.post("/api/admin/move", json={"id": ids["Cara"], "to": 0}, headers=PIN).json  # then Cara, by mistake
     assert names() == ["Cara", "Eve", "Ben", "Dan"]
-    client.post("/api/admin/move", json={"places": moved["places"]}, headers=PIN)    # Undo
+    client.post("/api/admin/move", json={"order": moved["order"]}, headers=PIN)      # Undo
     assert names() == ["Eve", "Ben", "Cara", "Dan"]                                  # Eve next again, not second
-    client.post("/api/admin/move", json={"places": {ids["Eve"]: "x", "nobody": 3}}, headers=PIN)
-    assert names() == ["Ben", "Cara", "Dan", "Eve"]                                  # nonsense: fair order, no crash
+    client.post("/api/admin/move", json={"order": [{}, None, "nobody", ids["Dan"]]}, headers=PIN)
+    assert names() == ["Dan", "Eve", "Ben", "Cara"]                                  # nonsense in it: no crash, nobody lost
 
 
 def test_a_fresh_night_forgets_last_nights_failed_song():
     p = mk(); p.add("Anna", "d1", "s1")
     p.done(p.next()["id"], failed="broken file")
-    assert p.last_failed
+    assert p.failures
     p.new_event()
-    assert p.last_failed is None
+    assert p.failures == []
 
 
 def test_a_hand_edited_timing_score_never_breaks_the_songs_tab(client, tmp_path):
@@ -1983,20 +2093,8 @@ def test_a_song_without_a_video_notifies_the_singer_if_the_maker_gives_up():
     p = mk(can_make=True)
     entry = p.add("Anna", "phone", "", wish="Artist - Song")
     p.unmakeable("Artist - Song")
-    assert not p.queue and not p.turns
+    assert not p.queue
     assert p.notes_for("phone") == [{"id": entry["id"], "title": "Artist - Song", "why": "failed"}]
-
-
-def test_come_back_later_can_be_undone_and_tells_staff_it_was_the_first_time(client):
-    for i, name in enumerate(("Anna", "Ben", "Cara")):
-        client.post("/api/queue", json={"name": name, "device": f"d{i}", "song_id": "a-b"})
-    anna = client.post("/api/next", json={}).json["entry"]
-    first = client.post("/api/admin/defer", json={"id": anna["id"]}, headers=PIN).json
-    st = client.get("/api/state").json
-    assert first["removed"] is False and [e["name"] for e in st["queue"]] == ["Ben", "Cara", "Anna"] and st["queue"][2]["deferred"]
-    client.post("/api/admin/defer", json={"id": anna["id"], "undo": first["places"]}, headers=PIN)
-    st = client.get("/api/state").json
-    assert [e["name"] for e in st["queue"]] == ["Anna", "Ben", "Cara"] and not st["queue"][0]["deferred"]  # next, no strike
 
 
 def test_nothing_is_re_timed_on_a_pc_with_no_song_maker(client):
@@ -2071,7 +2169,7 @@ def test_staff_see_a_summary_of_the_night_and_the_tv_says_the_totals(client):
     assert s["songs"] == 2 and s["singers"] == 2                                 # a failed song isn't counted
     assert s["cheered"]["cheers"] == 2 and s["top"][0] == {"title": "B", "artist": "A", "count": 2}
     assert client.get("/api/admin/summary").status_code in (401, 403)            # staff only
-    assert client.get("/api/state").json["event"]["singers"] == 2
+    assert client.get("/api/state").json["event"]["sung"] == 2
 
 
 def test_screens_that_follow_get_the_songs_words_and_where_the_tv_is(client, tmp_path):

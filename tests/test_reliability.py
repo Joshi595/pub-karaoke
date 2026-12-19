@@ -160,7 +160,7 @@ def test_event_close_reopen_and_reset(venue):
     assert local.post("/api/admin/event", json={"action": "start"}, headers=pin).json["error"] == "song_playing"
     local.post("/api/done", json={"id": entry["id"]})
     local.post("/api/admin/event", json={"action": "start"}, headers=pin)
-    assert web.config["party"].turns == {} and web.config["party"].queue == []
+    assert web.config["party"].sung == [] and web.config["party"].queue == []
 
 
 def test_the_night_changes_over_at_6_am_by_the_pcs_clock_once_the_song_ends(venue):
@@ -175,7 +175,7 @@ def test_the_night_changes_over_at_6_am_by_the_pcs_clock_once_the_song_ends(venu
     assert local.get("/api/state").json["event"]["date"] == "2026-11-04"
     local.post("/api/done", json={"id": entry["id"]})
     assert local.get("/api/state").json["event"]["date"] == "2026-11-05"
-    assert party.turns == {}
+    assert party.sung == []
 
 
 def test_storage_limit_blocks_requested_jobs(venue, monkeypatch):

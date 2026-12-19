@@ -265,7 +265,7 @@ After an update, open pages (the TV, phones, the staff page) load the new versio
 | The TV says "Click to start" | Click the TV screen once with the laptop's mouse, so the browser may play sound. |
 | Phones can't open the page | Use the internet link (the default), or see *Networks* for the same Wi-Fi. |
 | "Port 5000 is taken" | Pub Karaoke is already running, or another program uses the port (on macOS, AirPlay Receiver). Close it, or set another `port`. |
-| New songs fail to download | YouTube changed. Update the downloader: `.venv-maker\Scripts\pip install -U yt-dlp` (and `.venv\Scripts\pip install -U yt-dlp`). |
+| New songs fail to download | YouTube changed. Update the downloader: `.venv-maker\Scripts\pip install -U "yt-dlp[default]"` (and `.venv\Scripts\pip install -U yt-dlp`). |
 | Words light up early or late | On the staff page, press *Earlier* or *Later* while the song plays; it's saved for that song. If every song is off, redo the sync test. |
 | A song came out badly | Staff page → *Songs* → *Delete*. The next guest who picks it gets it made afresh. |
 

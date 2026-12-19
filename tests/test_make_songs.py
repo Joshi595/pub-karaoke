@@ -275,3 +275,32 @@ def test_prefetch_without_the_song_list_says_where_to_get_it(monkeypatch, capsys
     monkeypatch.setattr("make_songs.ROOT", tmp_path)
     prefetch(1, tmp_path, tmp_path, None, 4)
     assert KARAFUN_LIST in capsys.readouterr().out
+
+
+def test_a_download_link_to_a_server_that_doesnt_exist_goes_to_the_next_one(monkeypatch, tmp_path):
+    import sys
+    import types
+    import make_songs
+    asked = []
+    def lookup(host, port):
+        asked.append(host)
+        if "5c" in host:
+            raise OSError("getaddrinfo failed")
+    monkeypatch.setattr(make_songs.socket, "getaddrinfo", lookup)
+    dead = "https://rr5---sn-2oh0j5-5c.googlevideo.com/videoplayback?mn=sn-2oh0j5-5c%2Csn-4g5ednr7&sig=x"
+    assert make_songs.living_server(dead) == dead.replace("sn-2oh0j5-5c.", "sn-4g5ednr7.")  # the rest of the link stays
+    for same in (dead.replace("5c", "58"), dead.replace("sn-4g5ednr7", "sn-x-5c"), "https://manifest.googlevideo.com/api", "not a link"):
+        assert make_songs.living_server(same) == same                  # it exists, none of them does, or not such a link
+    assert not any("manifest" in host for host in asked)
+
+    class Fake:
+        def __init__(self, options): self.out = options["outtmpl"]
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def extract_info(self, url, download): return {"formats": [{"url": dead}]}
+        def process_ie_result(self, info, download):
+            assert "sn-4g5ednr7.googlevideo" in info["formats"][0]["url"] and download
+            (tmp_path / "source0.webm").write_bytes(b"sound")
+    module = types.ModuleType("yt_dlp"); module.YoutubeDL = Fake
+    monkeypatch.setitem(sys.modules, "yt_dlp", module)
+    assert make_songs.download_audio("vid", tmp_path / "source0") == tmp_path / "source0.webm"

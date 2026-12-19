@@ -8,11 +8,13 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import time
 import unicodedata
 from datetime import date
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from operations import completed_song, maker_lock
 
 ROOT = Path(__file__).resolve().parent
@@ -407,10 +409,30 @@ def search_youtube(query, wanted_title):
             for e in entries if e and usable_video(e.get("title", ""), wanted_title)]
 
 
+def living_server(url):
+    """A YouTube download link, on a server that exists. YouTube at times names one that doesn't; the same link also
+    works on the others it lists (mn)."""
+    link = urlsplit(url)
+    front, sep, rest = (link.hostname or "").partition("---")  # rr5---sn-4g5ednr7.googlevideo.com
+    name, _, domain = rest.partition(".")
+    if sep and domain == "googlevideo.com":
+        for server in dict.fromkeys([name, *parse_qs(link.query).get("mn", [""])[0].split(",")]):
+            host = f"{front}---{server}.{domain}"
+            try:
+                socket.getaddrinfo(host, 443)
+                return url.replace(link.hostname, host, 1)
+            except (OSError, UnicodeError):
+                continue
+    return url
+
+
 def download_audio(video_id, dest_noext):
     import yt_dlp
     with yt_dlp.YoutubeDL({**YDL_BASE, "format": "bestaudio/best", "outtmpl": str(dest_noext) + ".%(ext)s"}) as ydl:
-        ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+        info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
+        for f in info["formats"]:
+            f["url"] = living_server(f["url"])
+        ydl.process_ie_result(info, download=True)
     return next(dest_noext.parent.glob(dest_noext.name + ".*"))
 
 

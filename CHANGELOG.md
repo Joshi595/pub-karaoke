@@ -22,6 +22,11 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - A singer whose song fails keeps their place: their next pick goes there. Staff can put back each song that failed,
   not only the last one.
 
+**Making songs**
+- Far fewer recordings fail to download ("403 Forbidden", "Got error"): a newer downloader with its solver for YouTube's
+  checks, and when YouTube names a server that doesn't exist, the next one it lists is used. On ten songs, 4 downloads
+  worked before and all 10 do now. Run `setup.bat` (or `./setup.sh`) once after this update to install it.
+
 **Languages**
 - Spanish and French, besides English and German. On the staff page under *Venue look*, pick your main language and which others phones offer; the TV and the table cards show the first two. After this update a venue keeps English and German.
 

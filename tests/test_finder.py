@@ -76,6 +76,14 @@ def test_videos_are_offered_once_each_with_the_same_song_behind_them(monkeypatch
     assert finder.karaoke_videos("Tokio Hotel - Durch den Monsun") == ["v0", "v2"]            # nobody looks: only the song itself
 
 
+def test_a_video_with_a_voice_on_it_comes_last(monkeypatch):
+    youtube(monkeypatch, "Queen - Don't Stop Me Now KARAOKE (backing vocal)", "Don't Stop Me Now - Queen | Karaoke with Original Backing Vocals",
+            "Queen - Don't Stop Me Now (Karaoke avec chœurs)", "Queen - Don't Stop Me Now (Karaoke) (No Backing Vocals)",
+            "Queen - Don't Stop Me Now karaoke (no lead vocal)", "Queen - Don't Stop Me Now (Karaoke Version)")
+    assert finder.karaoke_videos("Queen - Don't Stop Me Now") == ["v3", "v4", "v5", "v0", "v1"]   # five at most
+    assert finder.offers("queen dont stop me now", songs=False)["videos"][0]["yt"][0] in ("v3", "v4", "v5")
+
+
 def test_songs_are_found_with_their_artist_once_each_the_best_known_first(monkeypatch):
     lrclib(monkeypatch, {"glänzen": [
         ("KARDO; X WAVE", "GLÄNZEN (FÜR ALLE BLOCKS)", True), ("KARDO", "GLÄNZEN (FÜR ALLE BLOCKS) (Paused)", True),

@@ -420,14 +420,14 @@ def test_wish_and_library_file_whitelist(client, tmp_path, monkeypatch):
     import app
     monkeypatch.setattr(app, "karaoke_videos", lambda text: ["vid1", "vid2"])
     r = client.post("/api/wish", json={"text": "Abba – Waterloo\nhack", "name": "Anna", "device": "d1"})
-    assert r.status_code == 200 and r.json["song"]["title"] == "Abba - Waterloo hack" and r.json["mine"]
+    assert r.status_code == 200 and r.json["song"] == {"artist": "Abba", "title": "Waterloo hack"} and r.json["mine"]
     assert client.post("/api/wish", json={"text": "  ", "name": "Anna"}).status_code == 400
     assert client.post("/api/wish", json={"text": "x", "name": " "}).json["error"] == "bad_name"
     assert (tmp_path / "wishes.txt").read_text(encoding="utf-8") == "Abba - Waterloo hack\n"
     assert client.post("/api/next", json={}).json["entry"] is None           # not made yet: the stage waits a little first
     client.post("/api/admin/settings", json={"max_wait_seconds": 0}, headers={"X-Pin": "9999"})
     e = client.post("/api/next", json={}).json["entry"]
-    assert e["song_id"] == "" and e["yt"] == ["vid1", "vid2"] and e["title"] == "Abba - Waterloo hack"
+    assert e["song_id"] == "" and e["yt"] == ["vid1", "vid2"] and (e["artist"], e["title"]) == ("Abba", "Waterloo hack")
     assert client.get("/library/a-b/song.json").status_code == 200
     assert client.get("/library/a-b/../../settings.json").status_code == 404
 
@@ -475,6 +475,61 @@ def test_staff_remove_every_song_from_one_phone_at_once(client):
     assert [e["name"] for e in client.get("/api/state").json["queue"]] == ["Real"]
 
 
+def test_a_song_not_in_the_list_is_chosen_by_artist_and_title(pub, client, monkeypatch):
+    import app
+    party, asked = client.application.config["party"], []
+    found = {"songs": [{"artist": "Nimo", "title": "Leck Sibbi"}, {"artist": "A", "title": "B"}, {"artist": "The Cranberries", "title": "Zombie"}],
+             "videos": [{"title": "Haftbefehl - Glänzen", "by": "Sing King", "yt": ["v7", "v8"]}]}
+    monkeypatch.setattr(app, "offers", lambda text, songs: asked.append((text, songs)) or found)
+    party.can_make = True
+    got = client.get("/api/find?q=leck – sibbi").json
+    assert asked == [("leck - sibbi", True)]                                 # with a song maker: songs it can make too
+    assert [(s["artist"], s["title"], s["status"], s.get("id")) for s in got["songs"]] == [
+        ("Nimo", "Leck Sibbi", "make", None), ("A", "B", "ready", "k1"), ("The Cranberries", "Zombie", "make", "k2")]  # ours: as in the list
+    assert got["videos"] == [{"title": "Haftbefehl - Glänzen", "by": "Sing King", "yt": "v7"}]
+    wish = lambda name, **kw: client.post("/api/wish", json={"name": name, "device": name, **kw}).json
+    e = wish("Anna", text="leck - sibbi", yt="v7")                          # the video she chose: it and its twins, nothing else
+    assert e["status"] == "video" and e["song"] == {"artist": "", "title": "Haftbefehl - Glänzen"}
+    assert party.queue[-1]["yt"] == ["v7", "v8"] and asked == asked[:1]      # answered from the first look
+    assert wish("Anna", text="leck - sibbi", yt="v7")["error"] == "duplicate"
+    for yt in ("v8", "dQw4w9WgXcQ", ["v7"], {"a": 1}):                       # a phone can't put just any video on the TV
+        assert wish("Ben", text="leck - sibbi", yt=yt)["error"] == "no_video"
+    e = wish("Ben", text="Nimo - Leck Sibbi")                               # a song he chose: the maker's, artist and title apart
+    assert e["status"] == "waiting" and e["song"] == {"artist": "Nimo", "title": "Leck Sibbi"}
+    assert (pub / "wishes.txt").read_text(encoding="utf-8") == "Nimo - Leck Sibbi\n"  # the maker never hears of the video
+    assert client.post("/api/admin/add", json={"name": "Cara", "wish": "leck - sibbi", "yt": "v7"}, headers=PIN).json["status"] == "video"
+
+
+def test_looking_for_a_song_says_when_there_is_none_or_nobody_could_be_asked(pub, client, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "offers", lambda text, songs: {} if text == "none" else None)
+    client.application.config["party"].can_make = False
+    assert client.get("/api/find?q=none").json == {"songs": [], "videos": []}
+    r = client.get("/api/find?q=down")
+    assert r.status_code == 503 and r.json["error"] == "offline"
+    assert client.get("/api/find?q=+").json == {"songs": [], "videos": []}   # nothing typed: nobody is asked
+
+
+def test_looking_for_a_song_keeps_what_the_venue_hides(pub, client, monkeypatch):
+    import app
+    (pub / "library" / "karafuncatalog.csv").write_text(
+        "Id;Title;Artist;Year;Duo;Explicit;Date Added;Styles;Languages\n1;B;A;1990;0;0;x;Pop;English\n"
+        "2;069;Haftbefehl;2014;0;1;x;Rap;German\n", encoding="utf-8")
+    web = app.create_app(pub)
+    try:
+        c = web.test_client()
+        monkeypatch.setattr(app, "offers", lambda text, songs: {
+            "songs": [{"artist": "Haftbefehl", "title": "069"}],
+            "videos": [{"title": "Haftbefehl - 069", "by": "x", "yt": ["v1"]}, {"title": "069 - Haftbefehl", "by": "x", "yt": ["v2"]}]})
+        c.post("/api/admin/settings", json={"hide_explicit": True}, headers=PIN)
+        assert c.get("/api/find?q=069").json == {"songs": [], "videos": []}
+        assert c.post("/api/wish", json={"name": "Dan", "device": "d", "text": "069", "yt": "v2"}).json["error"] == "unknown_song"
+        c.post("/api/admin/settings", json={"hide_explicit": False}, headers=PIN)
+        assert [len(v) for v in c.get("/api/find?q=069").json.values()] == [1, 2]
+    finally:
+        web.config["shutdown"]()
+
+
 def test_names_need_a_letter_or_digit_and_wishes_lose_invisible_characters(client, tmp_path, monkeypatch):
     import app
     monkeypatch.setattr(app, "karaoke_videos", lambda text: ["vid1"])
@@ -482,7 +537,7 @@ def test_names_need_a_letter_or_digit_and_wishes_lose_invisible_characters(clien
         assert client.post("/api/queue", json={"name": name, "device": "d1", "song_id": "a-b"}).json["error"] == "bad_name"
     assert client.post("/api/queue", json={"name": "Zoë 🎤", "device": "d1", "song_id": "a-b"}).status_code == 200
     r = client.post("/api/wish", json={"text": "Ab​ba - Water‮loo", "name": "Ben", "device": "d2"})
-    assert r.json["song"]["title"] == "Abba - Waterloo"
+    assert r.json["song"] == {"artist": "Abba", "title": "Waterloo"}
     assert (tmp_path / "wishes.txt").read_text(encoding="utf-8") == "Abba - Waterloo\n"
 
 
@@ -547,7 +602,7 @@ def test_staff_add_a_singer_without_a_phone(pub, client):
     assert add(name="Anna", catalog_id="k3", video=True).json["status"] == "video"  # staff go past a phone's limit
     assert add(name="Anna", song_id="a-b").json["error"] == "duplicate"           # but not the same song twice
     assert add(name="Ben", catalog_id="k3").json["error"] == "no_lyrics"          # the same checks as a guest's pick
-    assert add(name="Ben", wish="Queen - Somebody to Love").json["song"]["title"] == "Queen - Somebody to Love"
+    assert add(name="Ben", wish="Queen - Somebody to Love").json["song"] == {"artist": "Queen", "title": "Somebody to Love"}
     assert add(name="Cara", song_id="nope").json["error"] == "unknown_song"
     client.post("/api/admin/event", json={"action": "close"}, headers=PIN)
     assert add(name="Cara", song_id="a-b").status_code == 200  # requests closed for phones, not for staff

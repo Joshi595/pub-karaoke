@@ -190,7 +190,9 @@ Phones must reach the laptop. There are two ways.
 1. A guest picks a song that isn't made yet. Within about a second the laptop checks that timed lyrics exist, and puts the guest in the queue.
 2. The song maker makes it, always the song that will be sung soonest first. A guest's pick interrupts a song being made in the background.
 3. If it isn't ready when that guest's turn comes, the next singer whose song *is* ready goes first, and the guest keeps their place. Their phone and the TV show "Getting your song ready… 60%".
-4. A YouTube karaoke video plays only for a song that can't be made: no timed lyrics anywhere (the phone asks the guest first), or no matching recording.
+4. A YouTube karaoke video plays for a song that can't be made: no timed lyrics anywhere (the phone asks the guest first), or no matching recording.
+
+A song that isn't in the list is looked up on YouTube (karaoke videos) and LRCLIB (timed lyrics, so it can be made). The guest sees title and artist of what there is and picks the right one. A video plays on their turn without being made.
 
 **While the laptop is idle**, it makes songs your venue is likely to want:
 - songs picked here before
@@ -236,7 +238,7 @@ While the app runs, it makes songs by itself. For days it isn't running, schedul
 | `library/` | The songs. |
 | `history.json` | How often each song was picked here. |
 | `catalog-status.json` | Songs that can only play as a karaoke video. |
-| `wishes.txt` | Songs typed under *Can't find your song?*. |
+| `wishes.txt` | Songs guests asked for under *Can't find your song?*, to be made. |
 | `needs-attention.txt` | Songs the maker couldn't make, and why. |
 
 ## On the night
@@ -305,6 +307,7 @@ rehearsal at the venue.
 | `party.py` | Tonight's line: the order of singing, who is away, staff moves, undo, the night's record. |
 | `config.py` | Settings: defaults, how each one is checked, safe file writes. |
 | `catalog.py` | Search and song lists. |
+| `finder.py` | Songs that aren't in the list: karaoke videos on YouTube, songs with timed lyrics. |
 | `make_songs.py` | The song maker. |
 | `static/` | The pages. `looks.css` holds the looks; `backdrop.js` and `themes.js` draw the TV's song backgrounds. A look with a backdrop of the same name (`halloween`) shows it for every song: a new holiday look is one palette, one backdrop and its name in `LOOKS` and `THEME_NAMES`. |
 | `tests/` | The tests. |

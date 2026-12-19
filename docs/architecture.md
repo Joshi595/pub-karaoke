@@ -17,6 +17,7 @@ flowchart LR
   app --> party["party.py: tonight's queue"]
   app --> config["config.py: settings"]
   app --> catalog["catalog.py: search"]
+  app --> finder["finder.py: songs not in the list"]
   app -- "one song at a time" --> maker["make_songs.py (own process)"]
   app --> library[("library/: made songs")]
 ```
@@ -27,6 +28,7 @@ flowchart LR
 | `party.py` | `Party`: tonight's line. `queue` is in order of asking, as staff have left it; `upcoming()` is the order of singing (nobody twice in a row while someone else waits, those who are away left out). Undo, notes for phones, the night's record. Saved to `state.json` after every change. |
 | `config.py` | `DEFAULT_SETTINGS`, `EDITABLE` (every setting staff may change, each with the check its value must pass), `merge_settings`, and `write_json`, which never leaves half a file. |
 | `catalog.py` | The song list guests search: the starter list or KaraFun's CSV. |
+| `finder.py` | Songs that aren't in the list: what YouTube and LRCLIB have for what was typed, by name, for the guest to pick (`/api/find`). A phone can only pick a video that was offered for its words. A fallback video nobody looked at must be named like the song. |
 | `make_songs.py` | The song maker, run as its own process: lyrics, recording, vocals out, word timing, cover. |
 | `operations.py` | Backups, restore, process helpers shared by the app and the setup scripts. |
 | `tv_link.py` | The SSH link a TV laptop uses to reach the PC-only listener. |

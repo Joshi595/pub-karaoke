@@ -426,12 +426,12 @@ async function takeOff(e, phone) {
   if (done) showUndo(t().didRemove(e.name), async () => { for (const id of done.removed) await admin("restore", { id }); });
 }
 
-// Add a singer: a name and a song from the song list, or one typed in to be made, checked like a guest's pick.
-// The first song found is picked, so name, song, Enter is enough.
+// Add a singer: a name and a song from the song list, or one found elsewhere (lookFurther), checked like a guest's pick.
+// The first song of the list is picked, so name, song, Enter is enough; one from elsewhere is picked by hand.
 let addSeq = 0, addVideo = false;
 const sayAt = (input, out, text) => { out.textContent = text; if (text) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid"); };
 $("addOpen").onclick = () => {
-  $("addForm").reset(); $("addResults").hidden = true; $("addResults").replaceChildren();
+  $("addForm").reset(); $("addResults").hidden = $("addFurther").hidden = true; $("addResults").replaceChildren(); addSeq++;
   sayAt($("addName"), $("addNameError"), ""); sayAt($("addSearch"), $("addError"), "");
   addVideo = false; $("addGo").textContent = t().add;
   $("addDialog").showModal(); $("addName").focus();
@@ -444,26 +444,45 @@ const findSongs = debounce(async q => {
   const got = text.length < 2 ? null
     : await fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal: timeout(10000) }).then(r => r.ok ? r.json() : null).catch(() => null);
   if (my !== addSeq) return;  // an older search answered late: the newer one wins
-  const word = s => ({ ready: t().stReady, video: t().stVideo, making: t().stMaking(state.maker?.pct || 0) }[s.status]
-    || (state.can_make === false ? t().stVideo : t().toMake(state.making_minutes)));  // no song maker: it plays as a video
-  const option = (value, label, note, video) => {
-    const row = el("label", "pick"), input = el("input");
-    input.type = "radio"; input.name = "addSong"; input.value = value; input.dataset.video = video ? "1" : "";
-    input.onchange = () => { addVideo = false; $("addGo").textContent = t().add; $("addError").textContent = ""; };
-    const title = el("span", null, label); title.translate = false;
-    row.append(input, title, el("small", null, note));
-    return row;
-  };
-  const cost = s => ({ ready: 0, video: 1, making: 2 }[s.status] ?? 3);  // Ready first: Enter adds a song that plays on their turn
-  const rows = (got?.songs || []).slice(0, 8).sort((a, b) => cost(a) - cost(b))
-    .map(s => option(`c:${s.id}`, `${s.title}, ${s.artist}`, word(s), s.status === "video"));
-  if (text) rows.push(option(`w:${text}`, t().askFor(text), word({}), false));  // what asking for it means on this PC
+  const rows = addOptions((got?.songs || []).slice(0, 8));
+  const more = $("addFurther");  // under the list, in sight however many songs it has
+  more.hidden = !text; more.disabled = false; more.textContent = t().lookFurther(text);
+  more.onclick = () => lookFurther(text.slice(0, 120));
   $("addResults").replaceChildren(el("legend", null, t().songsFound), ...rows);
   $("addResults").hidden = !rows.length;
   sayAt($("addSearch"), $("addError"), "");  // "pick a song" from before the songs came is no longer true
-  const first = $("addResults").querySelector("input:not([value^='w:'])");  // a real match; a typo is asked for only on purpose
+  const first = $("addResults").querySelector("input");
   if (first) first.checked = true;
 }, 250);
+// Songs to choose from, what plays soonest first: Enter adds a song that plays on their turn. input.song: what is sent.
+function addOptions(songs) {
+  const word = s => ({ ready: t().stReady, video: t().stVideo, making: t().stMaking(state.maker?.pct || 0) }[s.status]
+    || (state.can_make === false ? t().stVideo : t().toMake(state.making_minutes)));  // no song maker: it plays as a video
+  const cost = s => ({ ready: 0, video: 1, making: 2 }[s.status] ?? 3);
+  return [...songs].sort((a, b) => cost(a) - cost(b)).map(s => {
+    const row = el("label", "pick"), input = el("input");
+    input.type = "radio"; input.name = "addSong";
+    input.song = s.wish ? { wish: s.wish, yt: s.yt } : { catalog_id: s.id, video: s.status === "video" };
+    input.onchange = () => { addVideo = false; $("addGo").textContent = t().add; $("addError").textContent = ""; };
+    const title = el("span", null, `${s.title}, ${s.artist}`); title.translate = false;
+    row.append(input, title, el("small", null, word(s)));
+    return row;
+  });
+}
+// A song the list doesn't have, or not the right one: what there is elsewhere, by artist and title, for staff to pick.
+async function lookFurther(text) {
+  const my = addSeq, button = $("addFurther");
+  button.disabled = true; button.textContent = t().looking;
+  sayAt($("addSearch"), $("addError"), "");
+  const { songs, error } = await findElsewhere(text);
+  if (my !== addSeq) return;  // something else was typed, or the dialog opened anew, meanwhile
+  const rows = addOptions(songs || []);
+  button.disabled = false; button.textContent = t().lookFurther(text);
+  if (!rows.length) return sayAt($("addSearch"), $("addError"), error ? t().addErr[error] || t().addErr.offline : t().foundNothing);
+  $("addResults").querySelectorAll("input").forEach(i => { i.checked = false; });  // the list's best guess wasn't it
+  $("addResults").append(...rows); $("addResults").hidden = false; button.hidden = true;
+  rows[0].querySelector("input").focus(); rows[0].scrollIntoView({ block: "nearest" });
+}
 $("addSearch").oninput = e => findSongs(e.target.value);
 $("addForm").onsubmit = async ev => {
   ev.preventDefault();
@@ -471,10 +490,12 @@ $("addForm").onsubmit = async ev => {
   const name = $("addName").value.trim(), chosen = $("addResults").querySelector("input:checked");
   sayName("");
   if (!name) { sayName(t().addErr.bad_name); return $("addName").focus(); }
-  const wish = $("addResults").querySelector("input[value^='w:']");  // nothing matched: say so, and how to ask for it anyway
-  if (!chosen) { say(wish ? t().pickWish(wish.value.slice(2)) : t().pickSong); return $("addSearch").focus(); }
-  const value = chosen.value.slice(2), body = chosen.value.startsWith("w:") ? { name, wish: value }
-    : { name, catalog_id: value, video: addVideo || !!chosen.dataset.video };
+  if (!chosen) {  // nothing in the list: Enter looks further; what that finds is picked by hand
+    if (!$("addFurther").hidden) return $("addFurther").click();
+    say(t().pickSong);
+    return ($("addResults").querySelector("input") || $("addSearch")).focus();
+  }
+  const body = { name, ...chosen.song, ...(addVideo && { video: true }) };
   say("");
   const done = await admin("add", body, "POST", (text, code) => {
     if (code === "bad_name") { sayName(t().addErr[code]); return $("addName").focus(); }

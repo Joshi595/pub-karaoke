@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_from_directory
 
 from catalog import Catalog
+from finder import karaoke_videos, offers
 
 # some of these app.py doesn't use itself: the tests and tools read them through app (app.Party, app.LOOKS)
 from config import (  # noqa: F401
@@ -53,7 +54,7 @@ from config import (  # noqa: F401
     write_json,
     write_text,
 )
-from make_songs import KARAFUN_LIST, has_synced_lyrics, library_gb
+from make_songs import KARAFUN_LIST, has_synced_lyrics, library_gb, slugify
 from operations import SONG_FILES, backup, backup_library, completed_song, from_backups, process_options, stop_process, token_digest
 from party import FAILED_SECONDS, MAX_QUEUE, NEW_NIGHT_AFTER, UNDO_SECONDS, Party, clean_name, visible  # noqa: F401
 
@@ -125,19 +126,6 @@ def switch_off(cancel=False):
     subprocess.run(["shutdown", "/a"] if cancel else ["shutdown", "/s", "/t", "60"], check=False,
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return True
-
-
-def karaoke_videos(text):
-    """YouTube ids of karaoke versions of a song: the TV's fallback while (or if) the maker can't make it.
-    None: YouTube couldn't be asked (no internet, YouTube changed), which is not the same as none found."""
-    try:
-        import yt_dlp
-        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extract_flat": True, "socket_timeout": 10}) as y:
-            found = y.extract_info(f"ytsearch10:{text} karaoke", download=False).get("entries") or []
-    except Exception as e:  # the maker may still make the song
-        print(f"YouTube search failed for {text!r}: {e}", flush=True)
-        return None
-    return [v["id"] for v in found if v and "karaoke" in (v.get("title") or "").lower() and (v.get("duration") or 0) < 600][:5]
 
 
 def local_host(host):
@@ -375,7 +363,12 @@ def create_app(root):
     def info(e):
         if e["song_id"] in songs:
             return songs[e["song_id"]]
-        return (e.get("catalog") and catalog.get(e["catalog"])) or {"artist": "", "title": e.get("wish", "")}
+        if row := e.get("catalog") and catalog.get(e["catalog"]):
+            return row
+        artist, sep, title = e.get("wish", "").partition(" - ")
+        if not sep or e.get("video"):  # a video's own name: some put the title first
+            artist, title = "", e.get("wish", "")
+        return {"artist": artist, "title": title}
 
     # The song maker: one song at a time on this laptop (the vocal remover needs the whole graphics card).
     maker_py = root / MAKER_PY
@@ -909,6 +902,18 @@ def create_app(root):
         i = catalog.by_id.get(str(cid)) if cid else catalog.by_slug.get(slug)
         return i is not None and catalog._allowed(i, **filters())
 
+    def hidden_song(name):
+        """"Artist - Title", or the other way round as some videos have it: a song of the list this venue doesn't show."""
+        one, sep, two = name.partition(" - ")
+        return bool(sep) and any(slug in catalog.by_slug and not allowed_song(slug=slug) for slug in (slugify(one, two), slugify(two, one)))
+
+    def look_for(text):
+        """What else there is for a song typed in, kept ten minutes: a pick is checked against it."""
+        found = cached_lookup(("find", text), lambda: offers(text, songs=party.can_make))
+        if found is None:
+            raise QueueError("offline")
+        return found or {"songs": [], "videos": []}
+
     @app.before_request
     def ingress_policy():
         if not public_request() and not local_host(request.host):  # the PC-only listener: localhost or an address
@@ -928,6 +933,8 @@ def create_app(root):
             rate_limit("pick-ip", client_ip(), 60, 60)
         if public_request() and request.path in ("/api/search", "/api/browse"):
             rate_limit("search", client_ip(), 600, 60)
+        if public_request() and request.path == "/api/find":
+            rate_limit("find", client_ip(), 30, 60)  # each asks YouTube
         if public_request() and request.path == "/api/lyrics":
             rate_limit("lyrics", client_ip(), 120, 60)  # a phone asks once a song; a table of them, a few times
 
@@ -1223,6 +1230,19 @@ def create_app(root):
         with lock:
             return jsonify(songs=[mark(v) for v in rows], artists=artists)
 
+    @app.get("/api/find")
+    def api_find():
+        """A song the list doesn't have, looked up outside: songs to make and karaoke videos, by artist and title, for
+        the guest to pick the right one."""
+        text = typed_song(request.args.get("q"))
+        found = look_for(text) if text else {"songs": [], "videos": []}
+        with lock:
+            songs = [mark(catalog.view(catalog.by_slug[slug])) if slug in catalog.by_slug else {**song, "status": "make"}
+                     for song in found["songs"] if not hidden_song(f"{song['artist']} - {song['title']}")
+                     for slug in [slugify(song["artist"], song["title"])]]
+            videos = [{**v, "yt": v["yt"][0]} for v in found["videos"] if not hidden_song(v["title"])]
+        return jsonify(songs=songs, videos=videos)
+
     @app.get("/api/browse")
     def api_browse():
         """A shelf of songs to scroll (?shelf=top&page=0), or every song by one artist (?artist=Queen)."""
@@ -1438,24 +1458,30 @@ def create_app(root):
         b = body()
         return wish_song(b, guest_device(required=True) or b.get("device", ""), wifi_address())
 
+    def typed_song(text):
+        text = visible(re.sub("[–—]", "-", str(text or "")))[:120]  # "ABBA – Waterloo" -> "ABBA - Waterloo"
+        return "" if text.startswith("RETIME ") else text  # that's a command to the song maker, for staff only
+
     def wish_song(b, device, address, staff=False):
-        """A song typed in ("Artist - Title"), not in the song list: made if it can be, else a karaoke video."""
-        text = visible(re.sub("[–—]", "-", str(b.get("text", ""))))[:120]  # "ABBA – Waterloo" -> "ABBA - Waterloo"
-        if not text or text.startswith("RETIME "):  # that's a command to the song maker, for staff only
+        """A song that isn't in the song list ("Artist - Title"): made if it can be, else a karaoke video. yt: the video
+        picked from those found for `text`; a phone can't send any other."""
+        text, yt = typed_song(b.get("text")), None
+        if text and b.get("yt"):
+            video = next((v for v in look_for(text)["videos"] if v["yt"][0] == b["yt"]), None)
+            if not video:
+                raise QueueError("no_video")
+            text, yt = typed_song(video["title"]), video["yt"]
+        if not text:
             return jsonify(error="empty"), 400
-        full = party.can_make and storage()["blocked"]  # before the lock: the first measurement walks the disk
+        full = party.can_make and not yt and storage()["blocked"]  # before the lock: the first measurement walks the disk
         with lock:
             if full:
                 raise QueueError("storage_full")
-            artist, sep, title = text.partition(" - ")
-            if sep:
-                from make_songs import slugify
-                slug = slugify(artist, title)
-                if slug in catalog.by_slug and not allowed_song(slug=slug):
-                    raise QueueError("unknown_song")
+            if hidden_song(text):
+                raise QueueError("unknown_song")
             party.check(b.get("name"), "", text, device, staff, address)  # fail fast, before the slow YouTube search
-            hopeless = text in gave_up()  # tried tonight and couldn't be made
-        yt = lookup_videos(text, refuse=hopeless or not party.can_make)
+            hopeless = bool(yt) or text in gave_up()  # a video was picked, or tried tonight and couldn't be made
+        yt = yt or lookup_videos(text, refuse=hopeless or not party.can_make)
         with lock:
             entry = party.add(b.get("name"), device, "", wish=text, yt=yt, video=hopeless, address=address, staff=staff)
             out = view(entry, device)
@@ -1851,15 +1877,13 @@ def create_app(root):
                 raise QueueError(status[row["id"]])
             job = {"wish": f"{row['artist']} - {row['title']}", "catalog": row["id"]}
         else:
-            text = visible(re.sub("[–—]", "-", str(b.get("text", ""))))[:120].strip()
+            text = typed_song(b.get("text"))
             artist, sep, title = text.partition(" - ")
-            if not (artist.strip() and sep and title.strip()) or text.startswith("RETIME "):
+            if not (artist.strip() and sep and title.strip()):
                 raise QueueError("bad_request")
-            from make_songs import slugify
-            slug = slugify(artist, title)
-            if slug in songs:
+            if slugify(artist, title) in songs:
                 raise QueueError("ready")
-            if slug in catalog.by_slug and not allowed_song(slug=slug):
+            if hidden_song(text):
                 raise QueueError("unknown_song")
             job = {"wish": text, "catalog": None}
         if job["wish"] not in (o["wish"] for o in orders):

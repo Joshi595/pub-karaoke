@@ -2448,7 +2448,16 @@ def test_the_tv_names_the_venue_and_the_singer_in_their_own_faces(browser, stage
         tv.evaluate("document.getElementById('clapWho').textContent = 'Anna'; show('applause')")
         assert 5.5 < tv.evaluate(size, "#applause p") < 7                           # the label smaller than the name it heads
         tv.evaluate("renderBar(); show('video')")
-        assert tv.locator("#vidQr svg").count() == 1                               # a wished video: the code stays up
+        seen = """() => { const r = document.getElementById('vidQr').getBoundingClientRect();
+          return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#vidQr'); }"""
+        assert tv.evaluate(seen) and tv.locator("#vidCard .lastsongs").is_hidden()  # a wished video: the code stays up, over the player
+        small = tv.locator("#vidQr").bounding_box()["width"]
+        web.test_client().post("/api/admin/showcode", headers={"X-Pin": "999999"})
+        wait_js(tv, f"document.getElementById('vidQr').getBoundingClientRect().width > {small * 1.5}")  # staff asked: bigger, as during a song
+        party.event_open = False
+        wait_js(tv, "document.documentElement.classList.contains('closed')")
+        assert tv.locator("#vidQr").is_hidden() and tv.locator("#vidCard .lastsongs").is_visible()  # requests closed: the room reads why
+        party.event_open = True
         tv.evaluate("show('lobby')"); tv.route("**/api/state", lambda r: r.abort())
         wait_js(tv, "!document.getElementById('reconnecting').hidden")
         wait_js(tv, "/[0-9]:[0-9][0-9]/.test(document.getElementById('lostFor').textContent)")  # how long the PC has been away

@@ -577,7 +577,8 @@ function renderBar() {
   sayNext($("barNext"), nxt?.name); sayNext($("vidNext"), nxt?.name);
   qr($("barQr"), state.join_url);
   qr($("upQr"), state.join_url);
-  qr($("vidQr"), state.join_url);  // a wished video: the code stays up
+  qr($("vidQr"), state.join_url);  // a wished video: the code stays up, bigger while staff ask for it
+  $("vidCard").classList.toggle("big", state.show_code > 0);
   $("vidSinger").textContent = current.name; $("vidSong").textContent = $("barSong").textContent;
   $("upThen").hidden = !nxt;
   if (nxt) { sayAll($("upThen"), "tvThen", nxt.name); sayAll($("clapNext"), "tvNextWith", nxt.name, nxt.song.title); } else $("clapNext").replaceChildren();

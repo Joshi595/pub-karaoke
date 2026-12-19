@@ -2,6 +2,11 @@
 
 What changed for venues in each release. Updating keeps your `settings.json`, songs, logos and backups.
 
+## Unreleased
+
+- While a YouTube video plays, *Show the join code* makes the code on the TV bigger, as during other songs. Once requests
+  are closed, the TV says "Last songs of the night" where the code was; before, the code was gone without a word.
+
 ## 1.3.0 (2026-12-19)
 
 **No more silence between singers**

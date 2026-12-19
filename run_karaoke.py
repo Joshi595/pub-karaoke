@@ -151,6 +151,79 @@ def _supervise(root):
         stop_process(child); handler.close()
 
 
+def tv_screen(screens, before, home, on):
+    """Which screen the TV window belongs on, and whether to put it there now. screens: {name: (left, top, right,
+    bottom, is it the main one)}, now and `before`; home: the answer so far; on: the screen the window is on.
+    It is put there at the start and whenever a screen comes or goes (a loose HDMI plug): on the screen it had, else on
+    the first that isn't the main one. In between it stays where staff drag it."""
+    if screens == before:
+        return (on if home in screens else home), False
+    others = [name for name, (*_, main) in screens.items() if not main]
+    if home not in screens and others:
+        home = others[0]
+    return home, home in others
+
+
+def keep_on_tv(child):
+    """Windows: until the browser closes, what staff do on the PC's own screen leaves the karaoke screen alone. On a
+    second screen its window stays in front, comes back when it is minimised, and returns when the screen does."""
+    import ctypes
+    from ctypes import wintypes
+    user, pointer = ctypes.WinDLL("user32"), ctypes.c_void_p
+    user.SetThreadDpiAwarenessContext.argtypes = [pointer]
+    user.SetThreadDpiAwarenessContext(-4)  # real pixels, whatever the scale of each screen
+    for call, kinds in ((user.SetWindowPos, [pointer, pointer, *[ctypes.c_int] * 4, wintypes.UINT]), (user.ShowWindow, [pointer, ctypes.c_int]),
+                        (user.GetWindowLongW, [pointer, ctypes.c_int]), (user.GetWindowRect, [pointer, pointer]), (user.GetWindow, [pointer, wintypes.UINT]),
+                        (user.IsIconic, [pointer]), (user.IsWindowVisible, [pointer]), (user.GetMonitorInfoW, [pointer, pointer]),
+                        (user.MonitorFromWindow, [pointer, wintypes.DWORD]), (user.GetWindowThreadProcessId, [pointer, pointer])):
+        call.argtypes = kinds
+    user.GetWindow.restype = user.MonitorFromWindow.restype = pointer
+
+    class Monitor(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("all", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD), ("name", wintypes.WCHAR * 32)]
+
+    def monitor(handle):
+        info = Monitor(ctypes.sizeof(Monitor))
+        user.GetMonitorInfoW(handle, ctypes.byref(info))
+        return info.name, (info.all.left, info.all.top, info.all.right, info.all.bottom, bool(info.flags & 1))
+
+    def every(function, kinds, *args):
+        found = []
+        function(*args, ctypes.WINFUNCTYPE(wintypes.BOOL, *kinds)(lambda handle, *_: found.append(handle) or True), 0)
+        return found
+
+    def window():
+        owner = wintypes.DWORD()
+        for handle in every(user.EnumWindows, [pointer, wintypes.LPARAM]):
+            user.GetWindowThreadProcessId(handle, ctypes.byref(owner))
+            if owner.value == child.pid and user.IsWindowVisible(handle) and not user.GetWindow(handle, 4):  # 4: its owner, for a menu or a tip
+                return handle
+        return None
+
+    FRONT, NOT_FRONT, STAY, QUIET = -1, -2, 0x0003, 0x0010  # QUIET: the keyboard stays with the window staff are using
+    asked, before, home = os.environ.get("TV_X", "").strip(), None, None
+    while child.poll() is None:
+        tv = window()
+        if tv:
+            screens = dict(map(monitor, every(user.EnumDisplayMonitors, [pointer, pointer, pointer, wintypes.LPARAM], None, None)))
+            if before is None and asked.lstrip("-").isdecimal():
+                home = next((name for name, at in screens.items() if at[0] <= int(asked) < at[2]), None)
+            away = user.IsIconic(tv)
+            home, put = tv_screen(screens, before, home, home if away else monitor(user.MonitorFromWindow(tv, 2))[0])
+            before, (left, top, right, bottom, main) = screens, screens.get(home, (0, 0, 0, 0, True))
+            if away and not main:
+                user.ShowWindow(tv, 4)  # as it was, without taking the keyboard
+            if put:
+                user.SetWindowPos(tv, FRONT, left, top, right - left, bottom - top, QUIET)
+            at = wintypes.RECT()
+            user.GetWindowRect(tv, ctypes.byref(at))
+            full = abs(at.right - at.left - right + left) < 3 and abs(at.bottom - at.top - bottom + top) < 3  # not the window F11 gives
+            front = full and not main  # on the main screen staff need to get at the rest of the PC
+            if front != bool(user.GetWindowLongW(tv, -20) & 8):  # 8: in front of every other window
+                user.SetWindowPos(tv, FRONT if front else NOT_FRONT, 0, 0, 0, 0, STAY | QUIET)
+        time.sleep(1)
+
+
 def kiosk(root):
     with maker_lock(root / "logs", "kiosk.lock"):
         return _kiosk(root)
@@ -180,9 +253,14 @@ def _kiosk(root):
             # no extensions, no sync: Edge signs this profile in by itself, and an extension it brought along covered the TV
             child = subprocess.Popen([browser, f"--app={url}", "--start-fullscreen", "--no-first-run", "--autoplay-policy=no-user-gesture-required",
                                       "--disable-extensions", "--disable-sync",
-                                      f"--user-data-dir={root / '.tv-profile'}", f"--window-position={os.environ.get('TV_X', '0')},0"],
+                                      f"--user-data-dir={root / '.tv-profile'}", f"--window-position={os.environ.get('TV_X') or 0},0"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      **({"start_new_session": True} if os.name != "nt" else {}))
+            if os.name == "nt":
+                try:
+                    keep_on_tv(child)
+                except OSError as error:  # the karaoke screen goes on without its guard
+                    print("The TV window can't be kept in front:", error, flush=True)
             child.wait()
             time.sleep(5)
     except KeyboardInterrupt:

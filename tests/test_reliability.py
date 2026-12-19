@@ -764,6 +764,22 @@ def test_pages_phones_open_run_on_older_iphones():
     assert not wrong, wrong
 
 
+def test_the_tv_window_belongs_on_the_tv_and_returns_when_the_plug_is_back():
+    from run_karaoke import tv_screen
+    desk, tv, other = (0, 0, 1536, 864, True), (1920, 0, 3840, 1080, False), (-1920, 0, 0, 1080, False)
+    both, alone = {"D1": desk, "D2": tv}, {"D1": desk}
+    assert tv_screen(both, None, None, "D1") == ("D2", True)             # it opens on the laptop: to the TV
+    assert tv_screen(both, None, "D1", "D1") == ("D1", False)            # the TV is the main screen (TV_X=0): left alone
+    assert tv_screen(both, both, "D2", "D2") == ("D2", False)
+    assert tv_screen(both, both, "D2", "D1") == ("D1", False)            # staff dragged it over: it stays there
+    assert tv_screen(alone, both, "D2", "D1") == ("D2", False)           # the plug came loose: Windows moved it
+    assert tv_screen(alone, alone, "D2", "D1") == ("D2", False)          # its place is remembered
+    assert tv_screen(both, alone, "D2", "D1") == ("D2", True)            # back: to the TV again
+    assert tv_screen({"D1": desk, "D7": other}, alone, "D2", "D1") == ("D7", True)  # under a new name, on the other side
+    assert tv_screen(alone, None, None, "D1") == (None, False) == tv_screen(alone, alone, None, "D1")  # one screen
+    assert tv_screen(both, alone, None, "D1") == ("D2", True)            # a TV plugged in during the night
+
+
 def test_the_tv_browser_can_be_moved_and_runs_without_extensions(tmp_path, monkeypatch):
     import run_karaoke
     opened = []

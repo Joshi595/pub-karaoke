@@ -2,7 +2,7 @@
 
 What changed for venues in each release. Updating keeps your `settings.json`, songs, logos and backups.
 
-## 1.3.0 (not released yet)
+## 1.3.0 (2026-12-19)
 
 **No more silence between singers**
 - Music between singers: while nobody is on stage, songs that are already made play quietly, with their words on the TV so the room can sing along. A guest can take the song that is playing with one tap. New installs have it on; after this update, switch it on on the staff page under *Tonight's event*.

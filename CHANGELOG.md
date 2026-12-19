@@ -85,7 +85,7 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
   into the line and nobody knew which song would play. If there is nothing, the phone says so. *Look for … elsewhere*
   also stands under the songs found, in case the right one isn't among them. Staff get the same choice in *Add a singer*.
 - A karaoke video that plays because a song couldn't be made has to be named like that song. Before, YouTube's first
-  answer played, even if it was another song.
+  answer played, even if it was another song. Videos that say a singer's voice is on them come last.
 - Tonight's line-up, *Bring a friend* (the join code across the whole phone), *Cheer* while someone sings, and *Sing
   along on your phone*.
 

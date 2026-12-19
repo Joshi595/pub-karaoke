@@ -10,6 +10,8 @@ from make_songs import UA
 
 SURE, NEAR = 80, 60  # how alike two names are, 0 to 100: played without anyone looking, or offered for a guest to check
 MOST_SONGS, MOST_VIDEOS = 6, 4  # a list to choose from on a phone
+VOICE = re.compile(r"(?<!no )(?<!without )(?<!ohne )(?<!sin )(?<!sans )\b(with|mit|con|avec|backing|background|guide|lead|original)\W+"
+                   r"((lead|backing|guide|original) )?(vocals?|voice|gesang|stimme|voz|voces|voix|ch(œ|oe)urs)\b", re.I)
 
 
 def alike(text, title):
@@ -36,7 +38,7 @@ def video_name(title):
 
 
 def _youtube(text):
-    """Karaoke videos YouTube answers with. None: it couldn't be asked (no internet, YouTube changed), which is not
+    """Karaoke videos YouTube answers with, those that say a voice is on them last. None: it couldn't be asked (no internet, YouTube changed), which is not
     the same as none found."""
     try:
         import yt_dlp
@@ -45,7 +47,8 @@ def _youtube(text):
     except Exception as e:  # the maker may still make the song
         print(f"YouTube search failed for {text!r}: {e}", flush=True)
         return None
-    return [v for v in found if v and "karaoke" in (v.get("title") or "").lower() and (v.get("duration") or 0) < 600]
+    found = [v for v in found if v and "karaoke" in (v.get("title") or "").lower() and (v.get("duration") or 0) < 600]
+    return sorted(found, key=lambda v: bool(VOICE.search(v["title"])))
 
 
 def karaoke_videos(text):

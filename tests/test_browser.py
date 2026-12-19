@@ -2146,7 +2146,7 @@ def test_the_worst_news_is_the_loudest_and_the_desk_keeps_to_the_night(browser, 
         assert off[0] == "Remove" and off[-1] == "Block this phone tonight", off
         staff.keyboard.press("Escape")
         staff.get_by_role("tab", name="Setup").click()
-        staff.locator("#themeBanner canvas").wait_for()
+        wait_js(staff, "document.querySelector('#themeBanner canvas')?.width > 16")  # no size on a hidden tab: its own a few frames after
         shape = staff.evaluate("(c => [c.width, c.height, c.parentElement.clientWidth / c.parentElement.clientHeight])(document.querySelector('#themeBanner canvas'))")
         assert shape[0] <= 640 and abs(shape[0] / shape[1] - shape[2]) < 0.05, shape  # the strip's own shape, drawn small
         assert staff.locator("#themeBanner").bounding_box()["height"] <= 0.3 * 768 + 1  # a strip, not half the laptop's screen

@@ -49,6 +49,18 @@ def test_search_finds_what_guests_type(tmp_path):
     assert c.search("") == [] and c.search("zzzzqqq") == []
 
 
+def test_a_small_mistake_still_finds_the_song(tmp_path):
+    c = mk(tmp_path)
+    assert first(c, "bohemian rapsody queen") == "Queen - Bohemian Rhapsody"       # title first, like most guests type
+    assert first(c, "zombie cramberries") == "The Cranberries - Zombie"
+    assert first(c, "zombie von the cranberries") == "The Cranberries - Zombie"    # "von", "by", "from" get in nobody's way
+    assert first(c, "dirty old town by the pogues") == "The Pogues - Dirty Old Town"
+    assert first(c, "helena fisher") == "Helene Fischer - Atemlos durch die Nacht"  # only the artist, spelled by ear
+    c._add("Haftbefehl", "69", explicit=True)
+    assert first(c, "069") == first(c, "069 haftbefel") == "Haftbefehl - 69"
+    assert first(c, "069 haftbefel", hide_explicit=True) is None
+
+
 def test_filters_and_status(tmp_path):
     c = mk(tmp_path, songs={"queen-bohemian-rhapsody": {"artist": "Queen", "title": "Bohemian Rhapsody"},
                             "natu-rap-nada-leve": {"artist": "Natu Rap", "title": "Nada Leve"}})

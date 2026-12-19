@@ -24,7 +24,7 @@ flowchart LR
 | File | What it holds |
 |---|---|
 | `app.py` | `create_app(root)`: every route, the PIN and staff tokens, the TV's heartbeat, the song maker's queue, music between singers, Good night, the internet link and the backups. |
-| `party.py` | `Party`: tonight's queue and its fair order, staff places, undo, notes for phones, the night's record. Saved to `state.json` after every change. |
+| `party.py` | `Party`: tonight's line. `queue` is in order of asking, as staff have left it; `upcoming()` is the order of singing (nobody twice in a row while someone else waits, those who are away left out). Undo, notes for phones, the night's record. Saved to `state.json` after every change. |
 | `config.py` | `DEFAULT_SETTINGS`, `EDITABLE` (every setting staff may change, each with the check its value must pass), `merge_settings`, and `write_json`, which never leaves half a file. |
 | `catalog.py` | The song list guests search: the starter list or KaraFun's CSV. |
 | `make_songs.py` | The song maker, run as its own process: lyrics, recording, vocals out, word timing, cover. |

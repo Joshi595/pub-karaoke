@@ -55,7 +55,8 @@ small { font-size: var(--text-caption); }
 .chips li[data-state="bad"]::before, .phase[data-state="bad"]::before { background: var(--bad); }
 .keyhint { min-height: var(--control-min); padding: 0 var(--space-sm); border: 1px solid var(--edge); border-radius: var(--radius-pill); background: none;
   color: var(--muted); font-size: var(--text-label); font-weight: 700; }
-.queue .mark { grid-column: 2; color: var(--warn); font-size: var(--text-label); font-weight: 700; }
+#awayBox h3 { margin: var(--space-md) 0 0; color: var(--warn); font-size: var(--text-body); }
+#away .back { grid-row: span 2; align-self: center; }
 @media (max-width: 1023px) { .keyhint { display: none; } }  /* a keyboard is at the laptop */
 .lang { display: flex; border: 1px solid var(--edge); border-radius: var(--radius-pill); overflow: hidden; }
 .lang button { background: none; border: 0; padding: var(--space-xs) var(--space-sm); min-height: var(--control-min); color: var(--muted); font-weight: 700; }
@@ -118,9 +119,9 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
   padding: var(--space-sm) 0; border-bottom: 1px solid var(--line); }
 .queue li:last-child { border-bottom: 0; }
 /* on deck: the singer staff send to the mic next */
-.queue li:first-child:not(.empty) { box-shadow: inset 0 0 0 2px var(--accent-text); border-radius: var(--radius-control);  /* a ring: no tint under the text */
+#queue li:first-child:not(.empty) { box-shadow: inset 0 0 0 2px var(--accent-text); border-radius: var(--radius-control);  /* a ring: no tint under the text */
   padding-inline: var(--space-xs); border-bottom-color: transparent; }
-.queue li:first-child:not(.empty) .name { font-size: var(--text-body-large); }
+#queue li:first-child:not(.empty) .name { font-size: var(--text-body-large); }
 .queue .place { color: var(--muted); font-weight: 700; font-size: var(--text-body-large); grid-row: span 2; font-variant-numeric: tabular-nums; }
 .queue .st, .queue .wait { font-size: var(--text-label); color: var(--muted); white-space: nowrap; text-align: end; }
 .queue .st[data-status="ready"] { color: var(--ok); }
@@ -180,7 +181,6 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .undo .btn { flex: none; min-height: var(--control-min); border-color: var(--on-paper); color: var(--on-paper); }
 .queue .name { font-weight: 700; overflow-wrap: break-word; min-width: 0; }
 .queue .song { color: var(--muted); }
-.pinned { color: var(--accent-text); font-size: var(--text-label); }
 .empty { color: var(--muted); }
 .queue li.empty { display: block; }  /* a sentence, not a row: the row grid would put it in the number column */
 .queue li.empty::before { content: none; }

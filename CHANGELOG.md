@@ -12,16 +12,25 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - The staff page says how long each stage of the last song took, and warns when the TV is connected but can't play sound until someone clicks it.
 - Setup ends by showing the staff page's address and PIN.
 
+**The line**
+- Whoever asks first sings first. Before, guests with fewer turns went first, so a new guest jumped past everyone who
+  had already sung. Nobody sings twice in a row while someone else's song is ready; if nobody else is, the same singer
+  may go again, so the stage isn't empty.
+- *Come back later* sets a singer who isn't there aside: the TV doesn't call them, and they keep their turn until they
+  tap *I'm here* on their phone or staff tap *Is back*. Nobody is taken off for being away twice.
+- *Play now* puts any singer on stage at once. The one who was singing keeps their turn and is next.
+- A singer whose song fails keeps their place: their next pick goes there. Staff can put back each song that failed,
+  not only the last one.
+
 **Languages**
 - Spanish and French, besides English and German. On the staff page under *Venue look*, pick your main language and which others phones offer; the TV and the table cards show the first two. After this update a venue keeps English and German.
 
 **Staff desk**
 - The staff page is a desk for the laptop by the TV: *Tonight*, *Songs* and *Setup* tabs. From 1024 px wide the stage,
   the running order and tonight's controls sit side by side; on a phone they stack, with the tabs at the bottom.
-- Add a singer with the song search, give a song a place in the line (everyone else stays fair around it), rename a
-  singer, block a phone for the night, and "Come back later" for a singer who isn't there. A remove or a skip can be
-  undone for a minute.
-- A song the TV can't play keeps the singer's turn, and staff see it with *Put back*. Status chips and alerts say what
+- Add a singer with the song search, move a song in the line, rename a singer, block a phone for the night. A remove or
+  a skip can be undone for a minute.
+- A song the TV can't play is shown to staff with *Put back*. Status chips and alerts say what
   to do; an offline bar says when the page last heard from the PC.
 - *Songs*: have songs made ahead, see the song maker's queue and cancel from it, search the library.
 - Keyboard shortcuts on the laptop: Space pauses, S skips, R starts again, N adds a singer, / searches, [ and ] move

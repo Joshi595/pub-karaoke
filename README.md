@@ -26,7 +26,7 @@ Nobody has to sit at the laptop.
 
 ## Features
 
-- **Self-service queue.** Guests pick from about 90,000 songs, and the search forgives typos ("bohemain rapsody"), missing accents and word order. Each guest phone gets one place in the rotation. Guests with fewer turns go first and can correct their display name without losing their place. Staff can skip, reorder and remove from their phone.
+- **Self-service queue.** Guests pick from about 90,000 songs, and the search forgives typos ("bohemain rapsody"), missing accents and word order. Whoever asks first sings first, but nobody sings twice in a row while someone else is ready. Guests can correct their display name without losing their place. Staff can put a singer on stage at once, skip, reorder and remove from their phone; a singer who isn't there is set aside and keeps their turn.
 - **Songs made on demand.** A song nobody has picked before is made in 2–3 minutes (with an NVIDIA graphics card), before that guest's turn. While the laptop is idle, it makes the songs your venue is likely to want.
 - **Lyrics in time.** The song maker listens to the separated vocals and times every word against the singing. Staff can move a song's lyrics earlier or later, and one sync test sets the TV's delay.
 - **Your venue's look.** Five looks to choose from (stage, pub, neon, daylight, Halloween), plus your own name, logo, accent colour, icon and the song lists phones show. Special nights switch the look by date, by themselves. Each song also gets its own animated background on the TV.
@@ -302,7 +302,7 @@ rehearsal at the venue.
 | Path | What it is |
 |---|---|
 | `app.py` | The live app: routes, PIN, the TV, the song maker, internet link. |
-| `party.py` | Tonight's queue: the fair order, staff places, undo, the night's record. |
+| `party.py` | Tonight's line: the order of singing, who is away, staff moves, undo, the night's record. |
 | `config.py` | Settings: defaults, how each one is checked, safe file writes. |
 | `catalog.py` | Search and song lists. |
 | `make_songs.py` | The song maker. |

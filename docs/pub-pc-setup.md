@@ -125,7 +125,7 @@ give its `.pub` file to `setup.bat`'s autostart question (or to `-TvLaptopKey`),
 ## Staff operation and monitoring
 
 - Staff can close/reopen requests without interrupting the current queue. **Start a fresh night** clears queued
-  singers and fairness counts, and requires a second tap. It is disabled while someone is singing.
+  singers, those who are away too, and requires a second tap. It is disabled while someone is singing.
 - At **6 am by the PC's clock**, session state rolls over automatically on the next API request. If a song is playing,
   rollover waits until it finishes. Venue settings, the library and popularity history remain.
 - **System status** shows whether the TV is connected, the internet/local addresses, free disk space, song-maker availability, last worker

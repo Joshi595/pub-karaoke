@@ -83,7 +83,7 @@ def test_tv_recovers_from_lost_completion(browser, stage, lost_after_delivery):
         wait_js(p, "state?.now_playing?.name === 'Second' || document.querySelector('#clapWho').textContent === 'Second'")
         wait_js(p, "!state?.now_playing && state?.queue.length === 0")
         assert dropped and not errors
-        assert web.config["party"].turns == {"first": 1, "second": 1}
+        assert [s["name"] for s in web.config["party"].sung] == ["First", "Second"]
     finally: p.close()
 
 
@@ -100,7 +100,7 @@ def test_link_down_while_loading_keeps_the_singer(browser, stage):
     try:
         p.goto(local + "/tv")
         wait_js(p, "document.querySelector('#clapWho').textContent === 'First'")
-        assert aborted and web.config["party"].turns == {"first": 1}  # sung once it was back, not dropped
+        assert aborted and [s["name"] for s in web.config["party"].sung] == ["First"]  # sung once it was back, not dropped
     finally: p.close()
 
 
@@ -265,7 +265,7 @@ def test_staff_run_the_stage_with_a_phase_time_left_and_questions_in_line(browse
         staff.get_by_role("button", name="Come back later").click()
         staff.locator("#askYes").click()
         wait_js(staff, "state.now_playing === null")
-        assert [e["name"] for e in web.config["party"].upcoming()] == ["Ben", "Cara", "Anna"]
+        assert [e["name"] for e in web.config["party"].upcoming()] == ["Ben", "Cara"]
         ben = tv.post("/api/next", json={}, headers=head).json["entry"]
         wait_js(staff, "state.now_playing?.name === 'Ben'")
         staff.get_by_role("button", name="Start again").click()
@@ -454,14 +454,14 @@ def test_staff_run_the_line_from_a_menu_on_each_row_and_undo(browser, stage):
         wait_js(staff, "state?.queue?.length === 4")
         assert "Ready" in staff.locator("#queue li").nth(1).inner_text()
         menu("Ben")
-        assert staff.evaluate("document.activeElement.textContent") == "Play next"  # the menu takes the focus
+        assert staff.evaluate("document.activeElement.textContent") == "Play now"  # the menu takes the focus
         staff.keyboard.press("Escape")                                   # and gives it back
         assert staff.evaluate("document.activeElement.getAttribute('aria-label')") == "Actions for Ben"
         menu("Ben"); staff.get_by_role("button", name="Move up").click()
         wait_js(staff, "state.queue[0].name === 'Ben'")
         assert staff.locator("#undoText").inner_text() == "Ben moved."
         staff.get_by_role("button", name="Undo").click()
-        wait_js(staff, "state.queue[0].name === 'Anna' && !state.queue.some(e => e.placed)")
+        wait_js(staff, "state.queue[0].name === 'Anna'")
         menu("Anna"); staff.get_by_role("button", name="Remove", exact=True).click()  # no second tap: Undo instead
         wait_js(staff, "state.queue.length === 3")
         staff.get_by_role("button", name="Undo").click()
@@ -790,7 +790,7 @@ def test_skip_during_audio_loading_keeps_next_singer(browser, stage):
     try:
         p.goto(local + "/tv")
         wait_js(p, "state?.now_playing?.name === 'Next' || document.querySelector('#clapWho').textContent === 'Next'")
-        assert skipped and web.config["party"].turns == {"skipped": 1, "next": 1}
+        assert skipped and not web.config["party"].queue and not web.config["party"].failures  # Next was not dropped
     finally: p.close()
 
 
@@ -1727,11 +1727,11 @@ def test_a_guest_hears_the_limit_before_add_and_a_wrong_code_at_its_field(browse
         wait_js(p, "!document.getElementById('recoverErr').hidden")
         assert p.locator("#recoverInput").get_attribute("aria-invalid") == "true"               # said at its field
         party = web.config["party"]; mine = party.queue[0]["id"]
-        party.defer(mine); party.defer(mine)                                                     # called twice, not there
-        wait_js(p, "!!document.querySelector('#notes .note.no_show')", 10000)
-        p.locator("#notes .note button", has_text="Find it again").click()
-        wait_js(p, "view.kind === 'search' && document.getElementById('q').value === 'Track'")
-        assert p.locator("#notes .note").count() == 0
+        party.defer(mine)                                                                        # called, not there
+        wait_js(p, "document.getElementById('turn').textContent === \"You weren't there: your turn is kept.\"", 10000)
+        p.locator("#ticketList .here").click()
+        wait_js(p, "!document.querySelector('#ticketList .here')", 10000)
+        assert not party.away() and party.upcoming()[0]["id"] == mine
         assert not errors
     finally: ctx.close()
 
@@ -1801,8 +1801,8 @@ def test_a_guest_is_told_next_only_when_true_and_called_on_the_sing_along_page(b
         p.locator("#keepCopy").click()                                            # plain http: nothing was copied
         assert p.evaluate("localStorage.getItem('code_kept')") is None and p.evaluate("document.getElementById('recovery').open")
         party = web.config["party"]; mine = party.queue[0]["id"]
-        party.defer(mine); party.defer(mine)                                      # a missed call, in German, on 320 px
-        wait_js(p, "!!document.querySelector('#notes .note.no_show')", 10000)
+        party.next(); party.done(mine, failed="403")                              # a failed song, in German, on 320 px
+        wait_js(p, "!!document.querySelector('#notes .note.failed')", 10000)
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")   # the note's buttons wrap under its words
         p.locator("#notes .note button").last.click()
         p.route("**/api/search?*", lambda r: r.fulfill(status=503, content_type="application/json", body='{"error": "busy"}'))
@@ -1893,10 +1893,10 @@ def test_a_double_tap_or_a_late_tap_on_stage_does_no_harm(browser, stage):
         staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
         wait_js(staff, "state?.now_playing?.name === 'Anna'")
         staff.get_by_role("button", name="Come back later").click()
-        staff.locator("#askYes").dblclick()                               # one "come back later", not two (that removes her)
+        staff.locator("#askYes").dblclick()                               # two taps ask once
         wait_js(staff, "state.now_playing === null")
         staff.wait_for_timeout(500)
-        assert [e["name"] for e in web.config["party"].upcoming()] == ["Ben", "Cara", "Anna"]
+        assert [e["name"] for e in web.config["party"].upcoming()] == ["Ben", "Cara"] and staff.locator("#away li").count() == 1
         tv.post("/api/next", json={}, headers=head)
         wait_js(staff, "state.now_playing?.name === 'Ben'")
         staff.route("**/api/admin/skip", lambda r: r.fulfill(content_type="application/json", body='{"ok": false}'))
@@ -1988,15 +1988,44 @@ def test_come_back_later_says_what_happened_and_space_pauses_after_a_click(brows
         assert web.config["party"].event_open is False                         # and the clicked button isn't pressed again
         staff.keyboard.press(" "); wait_js(staff, "state.paused === false")
         staff.keyboard.press("d")
-        assert staff.locator("#askText").inner_text() == "Anna not here? They go back two places and keep their turn."
+        assert staff.locator("#askText").inner_text() == "Anna not here? Their turn is kept: press “Is back” when they come."
         staff.keyboard.press("Enter")
-        staff.get_by_text("Anna goes back two places.").wait_for()
-        assert names() == ["Ben", "Cara", "Anna"] and staff.evaluate("document.activeElement.id") == "undoBtn"
-        wait_js(staff, "state.queue.some(e => e.name === 'Anna' && e.deferred)")
-        assert "Came back later once" in staff.locator("#queue").inner_text()
+        staff.get_by_text("Anna is away. Their turn is kept.").wait_for()
+        assert names() == ["Ben", "Cara"] and staff.evaluate("document.activeElement.id") == "undoBtn"
+        wait_js(staff, "document.querySelectorAll('#away li').length === 1")
         staff.keyboard.press("u")                                               # U: undo, one key away
-        wait_js(staff, "state.queue[0]?.name === 'Anna' && !state.queue[0].deferred")
-        assert names()[0] == "Anna" and not errors                              # next again, with no strike
+        wait_js(staff, "state.queue[0]?.name === 'Anna'")
+        assert names()[0] == "Anna" and staff.locator("#awayBox").is_hidden() and not errors  # next again
+    finally: staff.close()
+
+
+def test_staff_play_a_singer_now_and_see_who_is_away(browser, stage):
+    web, _, public = stage
+    tv, head, party = web.test_client(), {"X-Player": "tv-1"}, web.config["party"]
+    tv.get("/api/state", headers=head); web.config["settings"]["upnext_seconds"] = 15
+    for name, device in (("Anna", "d1"), ("Ben", "d2"), ("Cara", "d3")):
+        tv.post("/api/queue", json={"name": name, "device": device, "song_id": "test-track"})
+    tv.post("/api/next", json={}, headers=head)
+    staff = browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"); errors = []
+    staff.on("pageerror", lambda e: errors.append(str(e)))
+    menu = lambda who: staff.get_by_role("button", name=f"Actions for {who}", exact=True).click()
+    try:
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+        wait_js(staff, "state?.now_playing?.name === 'Anna'")
+        menu("Cara"); play = staff.get_by_role("button", name="Play now").element_handle()
+        play.click()
+        assert play.inner_text() == "Press again: Anna stops and sings next" and party.now_playing["name"] == "Anna"  # what it costs
+        staff.wait_for_timeout(700); play.click()
+        wait_js(staff, "state.now_playing?.name === 'Cara'")
+        assert [e["name"] for e in party.upcoming()] == ["Anna", "Ben"]
+        menu("Ben"); staff.locator("#rowMenu").get_by_role("button", name="Come back later").click()
+        wait_js(staff, "document.querySelectorAll('#away li').length === 1")
+        assert staff.locator("#awayBox h3").inner_text() == "Away, turn kept" and staff.locator("#queue li").count() == 1
+        staff.get_by_role("button", name="Is back: Ben").click()
+        wait_js(staff, "state.queue.length === 2 && document.getElementById('awayBox').hidden")
+        with web.config["lock"]: party.can_make = True; party.add("Dan", "d4", "", wish="Some - Song")
+        wait_js(staff, "state.queue.length === 3"); menu("Dan")
+        assert staff.get_by_role("button", name="Play now: not ready yet").is_disabled() and not errors
     finally: staff.close()
 
 
@@ -2330,7 +2359,7 @@ def test_the_tv_names_the_venue_and_the_singer_in_their_own_faces(browser, stage
         wait_js(tv, "/[0-9]:[0-9][0-9]/.test(document.getElementById('lostFor').textContent)")  # how long the PC has been away
         tv.unroute("**/api/state")
         with web.config["lock"]:
-            party.event_open = False; party.queue.clear(); party.turns = {"d1": 2}; party.save()
+            party.event_open = False; party.queue.clear(); party.sung = [{"name": "A"}] * 2; party.save()
         wait_js(tv, "document.getElementById('free').textContent.includes('2 songs tonight')")  # the night in a real number
         assert not errors
     finally: tv.close()

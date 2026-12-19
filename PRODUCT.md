@@ -27,7 +27,7 @@ fair order, and the room is never left silent or confused.
 
 Free and self-hosted on the venue's own PC. Songs are made on demand from the whole song list (vocals removed,
 words timed one by one by ear), so a guest's song does not need to be in a pre-bought library. The queue is fair
-by design: whoever has sung least goes next.
+by design: whoever asks first sings first, and nobody sings twice in a row while someone else is ready.
 
 ## Operating Context
 

@@ -323,17 +323,17 @@ function renderChecklist() {
   }));
 }
 
-// The running order: place, singer, song, its state and the wait; each row's actions in one menu.
+// The running order: place, singer, song, its state and the wait; each row's actions in one menu. Below it, who is away.
 function renderQueue() {
-  if (menuFor && menuOpen() && !state.queue.some(e => e.id === menuFor.id)) {  // someone else took them off: say so
+  const both = [...state.queue, ...state.away];
+  if (menuFor && menuOpen() && !both.some(e => e.id === menuFor.id)) {  // someone else took them off: say so
     const gone = $("rowMenuTitle").textContent.split(":")[0]; $("rowMenu").hidePopover(); toast(t().goneFromLine(gone));
   }
-  const key = JSON.stringify([lang, state.queue.map(e => [e.id, e.name, e.pinned, e.song.title, e.song.artist, e.phone_songs, e.status, e.pct, e.wait, e.deferred])]);
+  const key = JSON.stringify([lang, state.queue.length, both.map(e => [e.id, e.name, e.song.title, e.song.artist, e.phone_songs, e.status, e.pct, e.wait, e.can_play])]);
   if ($("queue").dataset.key === key) return;
   $("queue").dataset.key = key;
-  $("queue").replaceChildren(...(state.queue.length ? state.queue.map((e, i) => {
+  const row = (e, i) => {  // i: the place in the line, from 0; -1: away
     const li = el("li"), name = el("span", "name", e.name), song = el("span", "song", songText(e.song));
-    if (e.pinned) name.append(" ", el("span", "pinned", t().pinnedNote));
     song.translate = false;
     const st = el("span", "st", { ready: t().stReady, making: t().stMaking(e.pct || 0), video: t().stVideo }[e.status] || t().stWaiting);
     st.dataset.status = e.status;
@@ -341,25 +341,43 @@ function renderQueue() {
     more.setAttribute("aria-label", t().rowActions(e.name)); more.setAttribute("aria-expanded", "false");
     more.onclick = () => openMenu(e, i, more);
     if (menuFor?.id === e.id) { more.setAttribute("aria-expanded", "true"); menuFor.opener = more; }  // redrawn under its menu
-    li.append(el("span", "place", String(i + 1)), name, st, more, song, el("span", "wait", t().waitAbout(e.wait || 0)));
-    if (e.deferred) li.append(el("span", "mark", t().deferredMark));  // the next "come back later" takes them off
+    if (i >= 0) li.append(el("span", "place", String(i + 1)), name, st, more, song, el("span", "wait", t().waitAbout(e.wait || 0)));
+    else {
+      const back = el("button", "btn back", t().isBack); back.type = "button";
+      back.setAttribute("aria-label", `${t().isBack}: ${e.name}`); back.onclick = () => admin("back", { id: e.id });
+      li.append(el("span", "place"), name, back, more, song);
+    }
     return li;
-  }) : [el("li", "empty", t().empty)]));
+  };
+  $("queue").replaceChildren(...(state.queue.length ? state.queue.map(row) : [el("li", "empty", t().empty)]));
+  $("away").replaceChildren(...state.away.map(e => row(e, -1)));
+  $("awayBox").hidden = !state.away.length;
 }
 
 let menuFor = null;
 function openMenu(e, i, opener) {
   const last = state.queue.length - 1, close = () => $("rowMenu").hidePopover();
   const item = (text, act, off, cls = "") => { const b = el("button", `btn ${cls}`, text); b.type = "button"; b.disabled = !!off; b.onclick = act; return b; };
-  const items = [
-    item(t().playNext, () => { close(); move(e, 0); }, e.pinned || i === 0),  // the first is next already
+  const np = state.now_playing, playNow = async () => {
+    close();
+    if (state.now_playing?.id !== np?.id) return;  // somebody else is on stage by now: the question was about the last one
+    if (await admin("playnow", { id: e.id })) toast(t().didPlayNow(e.name), true);
+  };
+  const play = item(!e.can_play ? t().playNowWait : e.status === "ready" || e.status === "video" ? t().playNow : t().playNowVideo,
+                    () => np ? confirmTap(play, t().playNowSure(np.name), playNow) : playNow(), !e.can_play);
+  const items = i < 0 ? [item(t().isBack, () => { close(); admin("back", { id: e.id }); }), play] : [
+    play,
+    item(t().playNext, () => { close(); move(e, 0); }, i === 0),  // the first is next already
     item(t().moveUp, () => { close(); move(e, i - 1); }, i === 0),
     item(t().moveDown, () => { close(); move(e, i + 1); }, i === last),
+    item(t().comeBack, () => { close(); setAside(e); }),
+  ];
+  items.push(
     el("hr"),
     item(t().rename, () => renameIn(e)),
     el("hr"),  // what takes a singer off, set apart
     item(t().remove, () => { close(); takeOff(e, false); }, false, "off"),
-  ];
+  );
   if (e.phone_songs > 1 && !e.by_staff) items.push(item(t().removePhone(e.phone_songs), () => { close(); takeOff(e, true); }, false, "off"));  // a prankster's whole batch
   if (!e.by_staff) {  // added at the desk: there is no phone to block
     const block = item(t().blockPhone, () => confirmTap(block, t().blockSure, async () => {
@@ -396,7 +414,10 @@ function renameIn(e) {
 }
 async function move(e, to) {
   const done = await admin("move", { id: e.id, to });
-  if (done) showUndo(t().didMove(e.name), () => admin("move", { places: done.places }));  // every place back as it was
+  if (done) showUndo(t().didMove(e.name), () => admin("move", { order: done.order }));  // the line as it was
+}
+async function setAside({ id, name }) {  // "Come back later": nobody calls them until they are back
+  if (await admin("defer", { id })) showUndo(t().didDefer(name), () => admin("back", { id }));
 }
 async function takeOff(e, phone) {
   const done = await admin("remove", { id: e.id, phone });
@@ -460,7 +481,7 @@ $("addForm").onsubmit = async ev => {
   });
   if (!done) return;
   $("addDialog").close();
-  const place = () => state.queue.findIndex(e => e.id === done.id) + 1;  // the fair order put them somewhere: say where
+  const place = () => state.queue.findIndex(e => e.id === done.id) + 1;  // not always at the end: say where
   for (let i = 0; i < 20 && done.id && !place(); i++) await new Promise(r => setTimeout(r, 150));
   toast(place() ? t().addedAt(name, place()) : t().added(name), true);
 };
@@ -804,7 +825,7 @@ function ask(opener, text, yes, route) {
   const np = state.now_playing;
   if (!np) return;
   asking = { id: np.id, opener, route };
-  $("askText").textContent = text(np.name, np.deferred); $("askYes").textContent = yes;  // deferred: this is their second time
+  $("askText").textContent = text(np.name); $("askYes").textContent = yes;
   $("askYes").classList.toggle("main", route !== "skip");  // a skip is never the loud button: "come back later" is kinder
   $("ask").hidden = false; $("askYes").focus({ preventScroll: true }); $("ask").scrollIntoView({ block: "nearest" });
 }
@@ -815,13 +836,10 @@ function unask(back) {
 $("askYes").onclick = async () => {
   const a = asking, name = state.now_playing?.name;
   if (!a) return;
-  unask();  // first: a second tap must not ask twice (twice "come back later" takes the singer off)
+  unask();  // first: a second tap must not ask twice
+  if (a.route === "defer") return setAside({ id: a.id, name });
   const done = await admin(a.route, { id: a.id });
   if (done?.ok && a.route === "skip") showUndo(t().didSkip(name), () => admin("restore", { id: a.id }), t().putBackNext);  // back as next, not on stage
-  if (done?.ok && a.route === "defer") {  // say what happened: two places back, or off the list the second time
-    showUndo(done.removed ? t().didDeferOff(name) : t().didDefer(name),
-             () => done.removed ? admin("restore", { id: a.id }) : admin("defer", { id: a.id, undo: done.places }));
-  }
 };
 $("askNo").onclick = () => unask(true);
 $("ask").onkeydown = e => { if (e.key === "Escape") unask(true); };
@@ -904,7 +922,7 @@ $("msgText").addEventListener("keydown", e => { if (e.key === "Enter") { e.preve
 $("msgLastCall").onclick = () => admin("message", { preset: "last_call" });
 $("msgBreak").onclick = () => admin("message", { preset: "break" });
 $("msgClear").onclick = () => admin("message", { action: "clear" });
-$("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure(state.queue.length), async () => {
+$("newEvent").onclick = () => confirmTap($("newEvent"), t().newEventSure(state.queue.length + state.away.length), async () => {
   await admin("event", { action: "start" }); $("newEvent").textContent = t().newEvent;
 });
 langButtons(Object.keys(WORDS.names), l => { lang = l; local("lang", lang); applyLang(); });

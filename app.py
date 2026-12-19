@@ -514,6 +514,8 @@ def create_app(root):
         else:
             if player.get("sound") is False:
                 out.append({"kind": "tv_silent"})
+            if player.get("hidden"):
+                out.append({"kind": "tv_hidden"})
             moving = settings.get("display", {}).get("motion", "full") != "still"  # a still picture is drawn once: the chip hardly matters
             if draw and moving and SOFTWARE_CHIP.search(draw["chip"]):  # the processor draws the backdrop: it stutters, slows the PC
                 out.append({"kind": "tv_no_gpu", "chip": draw["chip"]})
@@ -1257,6 +1259,7 @@ def create_app(root):
         with lock:
             if "X-Player" in request.headers and not public_request() and on_pc and tv_player():
                 player["sound"] = request.headers.get("X-Sound") != "off"  # off: nobody has clicked the TV page yet
+                player["hidden"] = request.headers.get("X-Hidden") == "1"  # covered, minimised or behind another tab: no picture
                 at, _, eid = request.headers.get("X-Playhead", "").partition(" ")  # "seconds entry-id" while a song plays
                 try:
                     at = number(0, 7200)(float(at))  # a checked number: a NaN here would break every page's JSON

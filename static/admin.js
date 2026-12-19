@@ -505,6 +505,7 @@ document.addEventListener("keydown", e => {
   const what = KEYS.find(([k]) => k === e.key.toLowerCase())?.[2];
   // Space on a button reached by keyboard presses that button; after a mouse click it pauses, as the list says
   if (!what || (what === "pause" && on?.matches("button, a, input, summary") && focusByKey)) return;
+  if (tab !== "tonight" && ["pause", "earlier", "later"].includes(what)) return;  // these act at once: only where the stage is in sight
   e.preventDefault();
   if (offlineSince && what !== "help") return toast(t().offlineSince(clock(offlineSince)));  // the buttons are off: so are their keys
   if (what === "skip" || what === "restart" || what === "defer") { showTab("tonight"); $(what).click(); }
@@ -540,16 +541,16 @@ $("undo").addEventListener("pointerleave", () => { if (!$("undo").contains(docum
 $("undo").addEventListener("focusout", () => { showUndo.h = setTimeout(hideUndo, UNDO_MS); });
 
 // What needs someone tonight, from the server: what is wrong, what to do, and a button when one fixes it.
-const BAD = new Set(["tv_off", "maker_error", "disk_full", "backup_error", "failed"]);  // the night is going wrong: on error paper
+const BAD = new Set(["tv_off", "tv_hidden", "maker_error", "disk_full", "backup_error", "failed"]);  // the night is going wrong: on error paper
 function renderAlerts() {
-  const say = { tv_off: t().tvOff, tv_silent: t().tvSilent, maker_error: t().makerProblem, disk_full: t().storageFull,
+  const say = { tv_off: t().tvOff, tv_hidden: t().tvHidden, tv_silent: t().tvSilent, maker_error: t().makerProblem, disk_full: t().storageFull,
                 backup_error: t().backupProblem, auto_off: t().warnAutoOff, library_full: t().warnFull, tv_no_gpu: t().tvNoGpu, tv_slow: t().tvSlow };
-  const fix = { tv_off: t().tvOffFix, maker_error: t().makerFix, backup_error: t().backupFix };
+  const fix = { tv_off: t().tvOffFix, tv_hidden: t().tvHiddenFix, maker_error: t().makerFix, backup_error: t().backupFix };
   const act = { auto_off: [t().switchOn, () => saveSetting("auto_download", true, true)],
                 library_full: [t().openSongs, () => { location.hash = "songs"; }],
                 tv_no_gpu: [t().useStill, () => saveSetting("motion", "still")] };
   act.tv_slow = act.tv_no_gpu;
-  if (state.power?.tv) act.tv_off = [t().openTv, () => window.open(state.power.tv, "karaoke-tv")];  // this page is on the PC by the TV
+  if (state.power?.tv) act.tv_off = [t().openTv, () => window.open(state.power.tv, "karaoke-tv", "popup,width=1280,height=720")];  // on the PC by the TV; a window, not a tab that other tabs hide
   act.maker_error = act.library_full;
   const list = [...(state.alerts || [])].sort((a, b) => BAD.has(b.kind) - BAD.has(a.kind)), key = JSON.stringify([lang, list, !!state.power?.tv]);  // the worst first
   if ($("alerts").dataset.key === key) return;  // a live region: written only when it changes
@@ -579,7 +580,7 @@ function renderChips() {
     state.night?.off_in != null ? ["bad", t().chipOffIn(`${Math.floor(state.night.off_in / 60)}:${String(state.night.off_in % 60).padStart(2, "0")}`)] : null,
     state.paused ? ["warn", t().phasePaused] : null,  // seen from any tab
     state.event?.open === false ? ["warn", t().chipClosed] : null,
-    kinds.has("tv_off") ? ["bad", t().chipTvOff] : kinds.has("tv_silent") ? ["warn", t().chipTvSilent] : ["ok", t().chipTvOn],
+    kinds.has("tv_off") ? ["bad", t().chipTvOff] : kinds.has("tv_hidden") ? ["bad", t().chipTvHidden] : kinds.has("tv_silent") ? ["warn", t().chipTvSilent] : ["ok", t().chipTvOn],
     h.worker && !h.worker.available ? null : kinds.has("maker_error") ? ["bad", t().makerProblem]  // no maker: said once, on Songs
       : m.wish ? ["ok", t().chipMaking(m.pct || 0)] : ["ok", t().chipMakerIdle],
     kinds.has("disk_full") ? ["bad", t().chipDiskFull] : null,  // the disk only when it is short: the free space is on Songs
@@ -849,7 +850,8 @@ $("defer").onclick = () => ask($("defer"), t().askDefer, t().comeBack, "defer");
 $("pause").onclick = () => admin("pause", { paused: !state.paused });
 $("help").oninput = e => { dragging.help = true; $("helpOut").textContent = `${e.target.value}%`; sendHelp(+e.target.value); };
 $("vol").oninput = e => { dragging.vol = true; $("volOut").textContent = `${e.target.value}%`; sendVol(+e.target.value); };
-const saveSetting = (key, value, top) => admin("settings", top ? { [key]: value } : { display: { [key]: value } }).then(ok => { if (ok) toast(t().saved, true); return ok; });
+const saveSetting = (key, value, top) => admin("settings", top ? { [key]: value } : { display: { [key]: value } })
+  .then(ok => { if (ok) toast(state.now_playing && ["look", "nights", "accent", "icon"].includes(key) ? t().savedLook : t().saved, true); return ok; });
 document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-key]").forEach(el => el.onchange = () => {
   const v = el.type === "checkbox" ? el.checked : el.dataset.top ? +el.value : el.value;
   saveSetting(el.dataset.key, v, el.dataset.top);

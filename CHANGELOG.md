@@ -58,6 +58,12 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - Cheers from phones rise as sparks at the sides, and the applause card counts them.
 - The welcome screen always keeps the venue's name and the join code in view, also with several singers waiting, a song
   being made and music playing at once.
+- On Windows the karaoke screen finds the second screen by itself, stays in front there, and comes back when it is
+  minimised or when the TV's plug was loose. What staff do on the laptop's own screen leaves it alone. Staff are warned
+  when the TV's window is covered.
+- A new venue look waits until the song is over. Space and the lyric keys work on the *Tonight* tab only, so a stray
+  press under *Songs* or *Setup* no longer pauses the singer.
+- The browser no longer offers to translate the TV page, lyrics and all.
 - F11 turns the full-screen TV into a window you can drag to another screen; F11 again fills that screen.
 - The TV's browser runs without extensions or account sync, so a page opened by one can't cover the karaoke screen.
 

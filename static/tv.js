@@ -589,11 +589,13 @@ async function poll() {
   polling = true;
   const asked = performance.now();
   try {
-  const headers = BOARD ? {} : { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off", "X-Draw": drawReport() };  // a board is no player
+  const headers = BOARD ? {} : { "X-Player": PLAYER, "X-Sound": unlocked ? "on" : "off", "X-Hidden": document.hidden ? "1" : "0", "X-Draw": drawReport() };  // a board is no player
   if (scene === "singing" && current && startedAt) headers["X-Playhead"] = `${Math.max(0, songTime()).toFixed(1)} ${current.id}`;  // staff see how far the song is
   const response = await fetch("/api/state", { headers, signal: timeout(5000) });
   if (!response.ok) throw new Error("State unavailable");
+  const shown = current && state?.look;
   state = await response.json(); stateAt = asked;
+  if (shown) state.look = shown;  // a new venue look waits until the song is over: what staff try out never changes it
   // staff pressed "Show the join code": the next card between songs is longer. In the lobby its big code is the answer.
   if (state.show_code > shownCode) codeAsked = scene !== "lobby";
   shownCode = state.show_code;

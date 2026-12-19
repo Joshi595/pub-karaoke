@@ -1389,6 +1389,14 @@ def test_play_now_changes_the_singer_on_stage(client):
     assert not dan["can_play"] and client.post("/api/admin/playnow", json={"id": dan["id"]}, headers=PIN).json["error"] == "not_ready"
 
 
+def test_staff_hear_when_the_room_cannot_see_the_tv(client):
+    staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
+    def kinds(hidden):
+        client.get("/api/state", headers={"X-Player": "tv-1", "X-Hidden": hidden})
+        return [a["kind"] for a in client.get("/api/state", headers=staff).json["alerts"] if a["kind"].startswith("tv_")]
+    assert kinds("1") == ["tv_hidden"] and kinds("0") == []
+
+
 def test_staff_hear_when_the_tv_draws_without_its_graphics_chip_or_too_slowly(client):
     staff = {"X-Staff": client.post("/api/admin/check", headers=PIN).json["token"]}
     tv = lambda draw: client.get("/api/state", headers={"X-Player": "tv-1", "X-Draw": draw})

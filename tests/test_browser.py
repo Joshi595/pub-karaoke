@@ -389,6 +389,9 @@ def test_staff_run_the_night_from_the_keyboard(browser, stage):
         wait_js(staff, "state?.now_playing?.name === 'Anna'")
         key(" "); wait_js(staff, "state.paused === true")                  # Space: pause
         key("]"); key("["); key("["); wait_js(staff, "state.nudge === 0.1")  # lyrics later, earlier, earlier
+        staff.get_by_role("tab", name="Setup").click(); key(" "); key("[")   # away from the stage they touch nothing
+        staff.wait_for_timeout(500); assert web.config["party"].paused and web.config["party"].nudge == 0.1
+        staff.get_by_role("tab", name="Tonight").click()
         key("s")
         assert staff.locator("#askText").inner_text().startswith("Skip Anna?")       # S asks first, like the button
         key("Escape"); staff.locator("#ask").wait_for(state="hidden")
@@ -1997,6 +2000,21 @@ def test_come_back_later_says_what_happened_and_space_pauses_after_a_click(brows
         wait_js(staff, "state.queue[0]?.name === 'Anna'")
         assert names()[0] == "Anna" and staff.locator("#awayBox").is_hidden() and not errors  # next again
     finally: staff.close()
+
+
+def test_a_new_venue_look_waits_until_the_song_is_over(browser, stage):
+    web, local, _ = stage
+    web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+    tv = browser.new_page(reduced_motion="reduce"); errors = []
+    tv.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        tv.goto(local + "/tv"); wait_js(tv, "!!current")
+        before = tv.evaluate("state.look.look"); new = next(look for look in app.LOOKS if look != before)
+        web.test_client().post("/api/admin/settings", json={"look": new}, headers={"X-Pin": "999999"})
+        assert tv.evaluate("(async () => { const was = current; await new Promise(r => setTimeout(r, 1200)); return !current || current !== was || state.look.look; })()") in (before, True)
+        wait_js(tv, f"!current && state.look.look === '{new}'")
+        assert not errors
+    finally: tv.close()
 
 
 def test_staff_play_a_singer_now_and_see_who_is_away(browser, stage):

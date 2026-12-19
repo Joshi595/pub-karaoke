@@ -77,7 +77,9 @@ function showTab(name, focus) {
   showMini();
 }
 document.querySelectorAll("[role=tab]").forEach(b => {
-  b.onclick = () => { location.hash = b.dataset.tab; };
+  b.onclick = () => {  // at once, not with the hashchange a moment later: a key pressed in between meant the old tab
+    if (b.dataset.tab !== tab) { history.pushState(null, "", `#${b.dataset.tab}`); showTab(b.dataset.tab); }
+  };
   b.onkeydown = e => {  // the arrows move along the tabs, as in any tab list
     const i = TABS.indexOf(b.dataset.tab), to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
     if (to === undefined) return;

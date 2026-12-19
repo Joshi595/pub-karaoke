@@ -58,6 +58,8 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
   go first.
 - A name is checked before it is kept, and two phones can't both wait as Sam. Every problem says what happened and
   what to do next; the recovery code is offered after your first song.
+- The search finds a song although the title or the artist is spelled wrong ("umbrella rihana"), and with "by" or "von"
+  between them.
 - Tonight's line-up, *Bring a friend* (the join code across the whole phone), *Cheer* while someone sings, and *Sing
   along on your phone*.
 

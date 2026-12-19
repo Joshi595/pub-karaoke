@@ -20,6 +20,10 @@ def fold(s):
     return re.sub(r"([aou])e", r"\1", s).strip()  # "aerzte" = "arzte" = "Ärzte"
 
 
+def in_order(folded):
+    return " ".join(sorted(folded.split()))
+
+
 class Catalog:
     def __init__(self, csv_path=None, starter_text=""):
         self.rows, self.by_slug, self.by_id = [], {}, {}
@@ -52,7 +56,7 @@ class Catalog:
         self.by_slug.setdefault(slug, i)
         self.by_id[row["id"]] = i
         key = fold(f"{artist} {title}")
-        self.keys.append(key)
+        self.keys.append(in_order(key))
         self.compact.append(key.replace(" ", ""))
         self.words.append(key.split())
         self.titles.append(fold(re.sub(r"\(.*?\)|\[.*?\]", "", title)))
@@ -75,7 +79,7 @@ class Catalog:
                 artist, title = s.get("artist", ""), s.get("title", "")
                 self.rows[i].update(artist=artist, title=title)
                 key = fold(f"{artist} {title}")
-                self.keys[i], self.compact[i], self.words[i] = key, key.replace(" ", ""), key.split()
+                self.keys[i], self.compact[i], self.words[i] = in_order(key), key.replace(" ", ""), key.split()
                 self.titles[i], self.artist_keys[i] = fold(re.sub(r"\(.*?\)|\[.*?\]", "", title)), fold(artist)
         self.ready = set(songs)
         self.lyrics = {slug: [(fold(line), line) for line in lines] for slug, lines in (lyrics or {}).items()}
@@ -120,11 +124,12 @@ class Catalog:
                 i = self.by_slug.get(slug)
                 if line and i is not None and ok(i):
                     lyric[i] = line
-        if len(hits) < limit:  # typos: the closest names or titles, popular ones first
+        if len(hits) < limit:  # typos: the closest names (words in any order), titles or artists, popular ones first
             from rapidfuzz import fuzz, process
             near = {}
-            for choices, cutoff in ((self.keys, 70), (self.titles, 75)):  # plain ratio: ~20 ms over 90k names, WRatio ~500
-                for _, score, i in process.extract(qf, choices, scorer=fuzz.ratio, processor=None, limit=limit * 4, score_cutoff=cutoff):
+            # plain ratio: ~10 ms for each list of 90k names, WRatio ~500
+            for typed, choices, cutoff in ((in_order(qf), self.keys, 70), (qf, self.titles, 75), (qf, self.artist_keys, 75)):
+                for _, score, i in process.extract(typed, choices, scorer=fuzz.ratio, processor=None, limit=limit * 4, score_cutoff=cutoff):
                     if i not in found and ok(i):
                         near[i] = max(near.get(i, 0), score)
             hits += sorted(near, key=lambda i: -(near[i] / 10 + 3 * self._popularity(i)))

@@ -62,7 +62,7 @@ from party import FAILED_SECONDS, MAX_QUEUE, NEW_NIGHT_AFTER, UNDO_SECONDS, Part
 SOFTWARE_CHIP = re.compile(r"swiftshader|llvmpipe|softpipe|software|basic render|^none$", re.I)
 SONG_SECONDS = 210  # a song of unknown length, for waits
 RATE_TABLE = 4096  # addresses and phones the rate limits remember at once
-VERSION = "1.3.0"  # the release: a tag that says otherwise is refused (.github/workflows/release.yml)
+VERSION = "1.3.1"  # the release: a tag that says otherwise is refused (.github/workflows/release.yml)
 MAKER_PY = Path(".venv-maker", "Scripts", "python.exe") if os.name == "nt" else Path(".venv-maker", "bin", "python")
 TUNNEL_ADDRESS = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 

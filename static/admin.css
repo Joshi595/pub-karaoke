@@ -201,8 +201,12 @@ fieldset.music .buttons { margin-top: var(--space-xs); }
 
 /* things that need someone tonight: in words, above the night's work */
 .alerts ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); }
-.alerts li { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); border: 2px solid var(--warn); font-weight: 700; background: var(--surface); }
-.alerts .btn { display: block; flex: none; min-height: var(--control-min); margin-top: var(--space-xs); width: 100%; }
+.alerts li { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-md); border-radius: var(--radius-control); border: 2px solid var(--warn); font-weight: 700; background: var(--surface); }
+.alerts .said { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.alerts .btn { flex: none; min-height: var(--control-min); }
+.alerts li:has(.btn ~ .btn) .said { flex-basis: 100%; }  /* two buttons: in one row, under the words */
+.alerts li:has(.btn ~ .btn) .btn { flex: 1 1 8rem; }
 .alerts .fix { display: block; font-weight: 400; }
 .alerts li.bad { background: var(--paper-bad); color: var(--on-paper); border-color: var(--danger); }
 .alerts li.bad .btn { border-color: var(--on-paper); color: var(--on-paper); }
@@ -290,6 +294,9 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 700; font
 
 /* where there is room: the Undo bar sits at the foot of the running order, never over it */
 @media (min-width: 700px) {
+  /* warnings side by side, at most a third of the height: however many there are, the night's controls stay in view */
+  .alerts { max-height: 33vh; overflow-y: auto; }
+  .alerts ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
   .undo { position: sticky; bottom: 0; left: auto; right: auto; width: auto; max-width: none; margin: var(--space-sm) 0 0; border-radius: var(--radius-control); transform: none; }
 }
 /* a laptop: three columns, each scrolling on its own, and no page scroll */
@@ -298,7 +305,7 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 700; font
   body:has(#panel:not([hidden]) #panel-tonight:not([hidden])) { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
   body:has(#panel-tonight:not([hidden])) #panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .tonight { flex: 1; min-height: 0; grid-template-columns: minmax(300px, 1fr) minmax(380px, 1.5fr) minmax(300px, 1fr);
-    grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "stage order alerts" "stage order night"; }
+    grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "alerts alerts alerts" "stage order night"; }
   .tonight:has(.alerts[hidden]) { grid-template-areas: "stage order night" "stage order night"; }
   .col { overflow-y: auto; overscroll-behavior: contain; }
   .mini { display: none !important; }

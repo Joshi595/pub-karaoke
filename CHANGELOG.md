@@ -6,6 +6,8 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 
 - When a song is finished, an audience claps on the TV's speakers, at the volume staff set. A skipped song gets no applause.
   Switch it off on the staff page under *On the TV for the room*.
+- Warnings on the staff page no longer push the night's controls away: on a laptop they are side by side at the top, at most a
+  third of the screen, and the rest stays in reach however many there are.
 - Music between singers is any ready song at random, not one of the ten most popular, so the same songs no longer come
   back. It leaves out songs in the line and songs already sung tonight.
 - The dark box behind the lyrics is gone: the words stand on the picture itself, with a stronger outline around each letter.

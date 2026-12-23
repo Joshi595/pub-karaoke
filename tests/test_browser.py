@@ -2149,6 +2149,28 @@ def test_staff_play_a_singer_now_and_see_who_is_away(browser, stage):
     finally: staff.close()
 
 
+def test_many_warnings_never_push_the_nights_controls_off_the_staff_page(browser, stage):
+    _, _, public = stage
+    failed = [{"kind": "failed", "id": f"x{i}", "name": "Maximilian", "title": "Skandal im Sperrbezirk", "why": "files"} for i in range(5)]
+    alerts = [{"kind": "tv_off"}, *failed, {"kind": "maker_error", "text": "ERROR: " + "x" * 190}, {"kind": "library_full"}]
+
+    def state(route):
+        answer = route.fetch(); route.fulfill(response=answer, json={**answer.json(), "alerts": alerts})
+    for width, height in ((1366, 650), (820, 1100)):               # a laptop with the browser's own bars, and a tablet
+        staff = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
+        staff.route("**/api/state*", state)
+        try:
+            staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.keyboard.press("Enter")
+            wait_js(staff, "document.querySelectorAll('#alerts li').length === 8")
+            seen = staff.evaluate("""['#alerts', '.stage', '.order', '.night'].map(s => { const r = document.querySelector(s).getBoundingClientRect();
+              return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0); })""")
+            assert seen[0] <= height * .34 and min(seen[1:]) > 100, (width, seen)
+            if width > 1000: assert min(seen[1:]) > height * .3, seen  # the night's had 0 px: the TV message and the music out of reach
+            last = staff.locator("#alerts li").last; last.scroll_into_view_if_needed()
+            assert last.locator(".btn").is_visible() and staff.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        finally: staff.close()
+
+
 def test_the_worst_news_is_the_loudest_and_the_desk_keeps_to_the_night(browser, stage):
     web, _, public = stage
     web.config["settings"]["auto_download"] = False; web.config["party"].can_make = True  # a quiet warning beside a bad one

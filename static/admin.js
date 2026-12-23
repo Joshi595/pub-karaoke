@@ -581,8 +581,9 @@ function renderAlerts() {
   $("alerts").firstElementChild.replaceChildren(...list.map(a => {
     const failed = a.kind === "failed", li = el("li", `alert ${BAD.has(a.kind) ? "bad" : ""}`);
     const words = typeof say[a.kind] === "function" ? say[a.kind](a.fps) : say[a.kind];  // tv_slow says how slow
-    li.append(failed ? t().failedSong(a.name, a.title, /youtube/i.test(a.why || "")) : `${words || a.kind}${a.text ? `: ${a.text}` : ""}`);
-    if (fix[a.kind]) li.append(" ", el("span", "fix", fix[a.kind]));
+    const said = el("div", "said", failed ? t().failedSong(a.name, a.title, /youtube/i.test(a.why || "")) : `${words || a.kind}${a.text ? `: ${a.text}` : ""}`);
+    if (fix[a.kind]) said.append(" ", el("span", "fix", fix[a.kind]));
+    li.append(said);
     const [label, onclick] = failed ? [t().putBack, () => admin("restore", { id: a.id })] : act[a.kind] || [];
     if (label) { const b = el("button", "btn", label); b.type = "button"; b.onclick = onclick; li.append(b); }
     if (failed) {  // or another song for them: the add dialog with their name in

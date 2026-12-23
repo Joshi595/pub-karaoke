@@ -29,6 +29,7 @@ Nobody has to sit at the laptop.
 - **Self-service queue.** Guests pick from about 90,000 songs, and the search forgives typos ("bohemain rapsody"), missing accents and word order. Whoever asks first sings first, but nobody sings twice in a row while someone else is ready. Guests can correct their display name without losing their place. Staff can put a singer on stage at once, skip, reorder and remove from their phone; a singer who isn't there is set aside and keeps their turn.
 - **Songs made on demand.** A song nobody has picked before is made in 2–3 minutes (with an NVIDIA graphics card), before that guest's turn. While the laptop is idle, it makes the songs your venue is likely to want.
 - **Lyrics in time.** The song maker listens to the separated vocals and times every word against the singing. Staff can move a song's lyrics earlier or later, and one sync test sets the TV's delay.
+- **Applause and no silence.** When a singer finishes, an audience claps on the TV's speakers. While nobody is on stage, songs that are already made play with their words on the TV: any of them at random, but none that is in the line or was already sung that night.
 - **Your venue's look.** Five looks to choose from (stage, pub, neon, daylight, Halloween), plus your own name, logo, accent colour, icon and the song lists phones show. Special nights switch the look by date, by themselves. Each song also gets its own animated background on the TV.
 - **Works on any Wi-Fi.** Phones connect straight to the laptop, or through a free internet link when the Wi-Fi keeps devices apart.
 - **Offline once made.** Songs already made play without internet.
@@ -156,13 +157,13 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `ui_languages` | The pages' languages, main one first: `en`, `de`, `es`, `fr`. The TV and table cards show the first two (`["en", "de"]` after an update, `["en"]` for new installs). Set on the staff page under *Venue look*. |
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |
-| `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play quietly while nobody is on stage, with their words on the TV. On for new installs; after an update, switch it on under *Tonight's event*. |
+| `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play while nobody is on stage, with their words on the TV. Chosen at random, never one that is in the line, nor one sung that night unless nothing else is left. *Next track* on the staff page skips one. On for new installs; after an update, switch it on under *Tonight's event*. |
 | `internet_link` | Open the internet link when cloudflared is installed (on). *File only.* |
 | `port` | Local TV port (5000), bound only to loopback. *File only.* |
 | `guest_port` | Public/LAN guest and staff interface (5001). The tunnel and reverse proxies must target this port. *File only.* |
 | `maker_timeout_seconds`, `min_free_gb` | Maximum preparation time per attempt (3600 seconds) and free disk reserve (5 GB). Requests and background jobs respect the library limit. |
 | `public_url` | A fixed address for the QR code, if you run your own reverse proxy. Leave empty otherwise. *File only.* |
-| `display` | TV options: lyrics style, highlight, size, position, screen delay, the song look (`"theme": "venue"` is tonight's theme everywhere), and how the backdrop moves (`"motion"`: `full` with the music, `calm`, or `still`; the PC's own "reduce motion" setting does not change the TV). Set on the staff page under *TV screen*. |
+| `display` | TV options: lyrics style, highlight, size, position, screen delay, the song look (`"theme": "venue"` is tonight's theme everywhere), a dark band behind the lyrics for a screen that is hard to read (`"band"`, off), and how the backdrop moves (`"motion"`: `full` with the music, `calm`, or `still`; the PC's own "reduce motion" setting does not change the TV). Set on the staff page under *TV screen*. |
 
 ## Networks
 

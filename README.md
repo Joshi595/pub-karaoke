@@ -158,6 +158,7 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |
 | `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play while nobody is on stage, with their words on the TV. Chosen at random, never one that is in the line, nor one sung that night unless nothing else is left. *Next track* on the staff page skips one. On for new installs; after an update, switch it on under *Tonight's event*. |
+| `applause` | An audience claps on the TV's speakers when a singer has finished (on). Switched on the staff page under *On the TV for the room*. |
 | `internet_link` | Open the internet link when cloudflared is installed (on). *File only.* |
 | `port` | Local TV port (5000), bound only to loopback. *File only.* |
 | `guest_port` | Public/LAN guest and staff interface (5001). The tunnel and reverse proxies must target this port. *File only.* |

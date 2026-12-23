@@ -1344,7 +1344,7 @@ def create_app(root):
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
-                                                    "idle_music", "idle_volume", "idle_lyrics", "cheers")})
+                                                    "idle_music", "idle_volume", "idle_lyrics", "cheers", "applause")})
 
     @app.post("/api/queue")
     def api_add():

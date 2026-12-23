@@ -110,7 +110,11 @@ def test_the_room_applauds_a_finished_singer_not_a_skipped_one_or_the_music_betw
         p.unroute(audio)
         c.post("/api/queue", json={"name": "Finished", "song_id": "test-track"})
         wait_js(p, "scene === 'applause'"); wait_js(p, "claps.length > 0", 5000)
-        web.config["settings"]["idle_music"] = True
+        web.config["settings"]["applause"] = False                 # staff switched it off
+        wait_js(p, "scene === 'lobby' && state.rules.applause === false")
+        c.post("/api/queue", json={"name": "Quiet", "song_id": "test-track"})
+        wait_js(p, "scene === 'applause' && document.getElementById('clapWho').textContent === 'Quiet'")
+        web.config["settings"].update(applause=True, idle_music=True)
         wait_js(p, "scene === 'lobby' && filler !== null"); wait_js(p, "fillerEnded !== null")  # a song between singers, to its end
         assert p.evaluate("claps") == ["Finished"] and not errors
     finally: p.close()

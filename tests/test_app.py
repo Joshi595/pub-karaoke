@@ -2226,6 +2226,15 @@ def test_a_break_ends_by_itself_and_survives_a_restart(tmp_path):
     assert q.next()["name"] == "Anna"
 
 
+def test_staff_can_switch_the_applause_off(client):
+    applause = lambda: client.get("/api/state").json["rules"]["applause"]
+    assert applause() is True                                      # on, also for a venue updating from before it existed
+    assert client.post("/api/admin/settings", json={"applause": "no"}, headers=PIN).status_code == 400
+    assert client.post("/api/admin/settings", json={"applause": False}).status_code == 403
+    assert client.post("/api/admin/settings", json={"applause": False}, headers=PIN).status_code == 200
+    assert applause() is False
+
+
 def test_phones_cheer_the_singer_within_limits_and_staff_can_switch_cheers_off(client):
     client.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
     assert client.post("/api/cheer", json={"device": "d2"}).json["error"] == "no_song"  # nobody on stage

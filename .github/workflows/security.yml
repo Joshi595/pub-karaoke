@@ -42,7 +42,9 @@ jobs:
       - name: Song maker, as pinned here and in setup.bat / setup.sh
         run: |
           printf 'torch==2.14.1\ntorchaudio==2.11.0\naudio-separator==0.47.1\nonnxruntime-gpu==1.26.0\n' > maker-extras.txt
-          pip-audit --no-deps -r requirements-maker.txt -r maker-extras.txt
+          # CVE-2026-137940: Pillow's ImageMath, which the song maker never calls. Every version up to 13.0.0 has it and none
+          # fixes it yet (2026-12-23). Take the exception out once a fixed Pillow is released.
+          pip-audit --no-deps -r requirements-maker.txt -r maker-extras.txt --ignore-vuln CVE-2026-137940
 
   gitleaks:
     name: gitleaks (secrets in the history)

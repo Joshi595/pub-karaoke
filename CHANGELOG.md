@@ -2,6 +2,12 @@
 
 What changed for venues in each release. Updating keeps your `settings.json`, songs, logos and backups.
 
+## Unreleased
+
+- When a song is finished, an audience claps on the TV's speakers, at the volume staff set. A skipped song gets no applause.
+- The dark box behind the lyrics is gone: the words stand on the picture itself, with a stronger outline around each letter.
+  *Dark band behind the lyrics* on the staff page brings a dark box back if a screen is hard to read.
+
 ## 1.3.1 (2026-12-19)
 
 - While a YouTube video plays, *Show the join code* makes the code on the TV bigger, as during other songs. Once requests

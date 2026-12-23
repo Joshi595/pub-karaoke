@@ -53,6 +53,13 @@ function startSong(bufs, offset = 0) {
   sources = [inst, voc];
   startedAt = when - offset;
 }
+// A real audience claps for a finished song, at the room's volume. The file can't be loaded: the card stays silent.
+const clapping = fetch("/static/vendor/applause.mp3").then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).catch(() => null);
+async function applaud() {
+  const buffer = await clapping;
+  if (!buffer || ctx.state !== "running") return;
+  const s = ctx.createBufferSource(); s.buffer = buffer; s.connect(master); s.start();
+}
 function stopAudio() { sources.forEach(s => { try { s.stop(); } catch (e) {} }); sources = []; }
 // /tv?demo=<theme>[&layout=..&highlight=..&size=..&t=<seconds>]: preview a look with fake lyrics, no audio.
 // t= stops the demo clock at that moment, for tests and screenshots.
@@ -146,8 +153,8 @@ function mainColours(img) {
 // How the backdrop moves is the staff's choice (full, calm, still), not the PC's "reduce motion": a Windows setting
 // must not freeze the TV without anyone knowing.
 const motionNow = () => state?.display?.motion || "full";
-// Where the words are, so the backdrop stays dark behind them: the lyrics, or the lobby's "Scan to sing" and codes.
-const lyricBox = () => { const r = (scene === "lobby" ? document.querySelector("#lobby .join") : $("lyrics")).getBoundingClientRect(); return r.width ? r : null; };
+// Where the backdrop stays dark: behind the lobby's "Scan to sing" and codes. Not behind the lyrics: their outline is enough.
+const darkBox = () => { const r = scene === "lobby" && document.querySelector("#lobby .join").getBoundingClientRect(); return r && r.width ? r : null; };
 const clock = () => FROZEN ?? performance.now() / 1000;  // the demo's t= stops the backdrop too
 let themeMotion = null, restartTheme = null;
 let themeRequest = 0;
@@ -164,7 +171,7 @@ async function setTheme(name, coverUrl, seed) {
     $("bg").replaceChildren();
     document.body.className = t.cls;
     themeMotion = motionNow();
-    theme = t.start($("bg"), { beat, bands, box: lyricBox, time: clock, palette: pal, seed: String(seed), motion: themeMotion, scope: $("singing"), meter: METER });
+    theme = t.start($("bg"), { beat, bands, box: darkBox, time: clock, palette: pal, seed: String(seed), motion: themeMotion, scope: $("singing"), meter: METER });
   })();
 }
 // For staff health: how fast the backdrop draws ("-" when still: drawn once, no rate to judge) and on which chip.
@@ -737,7 +744,7 @@ async function performSong(entry, alive) {
   $("clapCheers").hidden = !cheers;
   if (cheers) sayAll($("clapCheers"), "tvCheers", cheers);
   renderBar();  // who is next, from the newest state
-  show("applause"); fitName($("clapWho"));
+  show("applause"); fitName($("clapWho")); applaud();
   cycleLobbyTheme();  // the venue's backdrop is back for the applause
   await sleep(4000);
   if (!alive()) return;

@@ -1,5 +1,6 @@
 """Real-browser fault tests. Install requirements-test.txt and `playwright install chromium`."""
 import base64
+import io
 import json
 import logging
 import math
@@ -84,6 +85,34 @@ def test_tv_recovers_from_lost_completion(browser, stage, lost_after_delivery):
         wait_js(p, "!state?.now_playing && state?.queue.length === 0")
         assert dropped and not errors
         assert [s["name"] for s in web.config["party"].sung] == ["First", "Second"]
+    finally: p.close()
+
+
+def test_the_room_applauds_a_finished_singer_not_a_skipped_one_or_the_music_between(browser, stage):
+    web, local, _ = stage
+    p = browser.new_page(reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.add_init_script("""window.claps = []; const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...a) {  // the applause lasts 6 s, the songs here 1.5 s and 20 s
+        if (this.buffer.duration > 4 && this.buffer.duration < 10) claps.push(document.getElementById('clapWho').textContent); return start.apply(this, a); };""")
+    c, long = web.test_client(), io.BytesIO()
+    with wave.open(long, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(bytes(2 * 8000 * 20))
+    audio = "**/library/**/*.m4a"
+    p.route(audio, lambda route: route.fulfill(body=long.getvalue(), content_type="audio/wav"))  # time to skip it halfway
+    try:
+        p.goto(local + "/tv"); wait_js(p, "state !== null && ctx.state === 'running'")
+        c.post("/api/queue", json={"name": "Skipped", "song_id": "test-track"})
+        wait_js(p, "current?.name === 'Skipped' && scene === 'singing'")
+        singing = web.config["party"].now_playing["id"]
+        assert c.post("/api/admin/skip", headers={"X-Pin": "999999"}, json={"id": singing}).json["ok"]
+        wait_js(p, "current === null && !state.now_playing")
+        p.unroute(audio)
+        c.post("/api/queue", json={"name": "Finished", "song_id": "test-track"})
+        wait_js(p, "scene === 'applause'"); wait_js(p, "claps.length > 0", 5000)
+        web.config["settings"]["idle_music"] = True
+        wait_js(p, "scene === 'lobby' && filler !== null"); wait_js(p, "fillerEnded !== null")  # a song between singers, to its end
+        assert p.evaluate("claps") == ["Finished"] and not errors
     finally: p.close()
 
 
@@ -851,11 +880,8 @@ def backdrop_only(p):
     p.wait_for_timeout(200)
 
 
-LYRIC_BOX = "(r => ({x: r.x, y: r.y, width: r.width, height: r.height}))(document.getElementById('lyrics').getBoundingClientRect())"
-
-
 @pytest.mark.parametrize("moment", [5, 20])
-def test_the_album_aurora_draws_and_stays_dark_behind_the_lyrics(browser, stage, moment):
+def test_the_album_aurora_draws(browser, stage, moment):
     web, local, _ = stage
     set_display(web, motion="full")
     p = browser.new_page(viewport={"width": 1280, "height": 720}); errors = []
@@ -863,12 +889,9 @@ def test_the_album_aurora_draws_and_stays_dark_behind_the_lyrics(browser, stage,
     try:
         p.goto(local + f"/tv?demo=cover&t={moment}")
         wait_js(p, "look && state && themeMotion === 'full' && theme.frames > 3")
-        box = p.evaluate(LYRIC_BOX)
         backdrop_only(p)
         sky = mean_luminance(browser, p.screenshot(clip={"x": 0, "y": 0, "width": 1280, "height": 160}))
-        words = mean_luminance(browser, p.screenshot(clip=box))
-        assert sky > 0.02 and sky > 4 * words, (sky, words)  # the aurora is there, above the words
-        assert words < 0.008, words  # even unsung words dimmed to a quarter keep 4.5:1 on it
+        assert sky > 0.02, sky  # the aurora is there, above the words
         assert not errors
     finally: p.close()
 
@@ -878,7 +901,7 @@ SCENES = ("cover", "celtic", "neon80s", "disco", "rock", "ballad", "pop", "hallo
 
 
 @pytest.mark.parametrize("name", SCENES)
-def test_every_scene_is_drawn_by_the_graphics_chip_and_stays_dark_behind_the_words(browser, stage, name):
+def test_every_scene_is_drawn_by_the_graphics_chip_with_no_dark_box_behind_the_words(browser, stage, name):
     web, local, _ = stage
     set_display(web, motion="full")
     p = browser.new_page(viewport={"width": 1280, "height": 720}); errors = []
@@ -889,12 +912,10 @@ def test_every_scene_is_drawn_by_the_graphics_chip_and_stays_dark_behind_the_wor
         wait_js(p, "look && state && themeMotion === 'full' && theme.frames > 3")
         assert p.evaluate("n => Object.hasOwn(THEMES, n) && document.body.className === THEMES[n].cls", name)  # this scene, not the aurora
         assert p.locator("#bg canvas").count() == 1 and not p.evaluate("document.getElementById('bg').style.background")  # not the still fallback
-        box = p.evaluate(LYRIC_BOX)
+        assert p.evaluate("darkBox()") is None  # the backdrop isn't dimmed behind the words
         backdrop_only(p)
-        whole, words = mean_luminance(browser, p.screenshot()), mean_luminance(browser, p.screenshot(clip=box))
-        inside = box["width"] * box["height"] / (1280 * 720)
-        around = (whole - words * inside) / (1 - inside)  # the mean of the picture outside the lyric box
-        assert whole > 0.003 and words < 0.7 * around, (whole, words, around)  # a picture there, dimmer where the words are
+        whole = mean_luminance(browser, p.screenshot())
+        assert whole > 0.003, whole  # a picture there
         assert not errors, errors
     finally: p.close()
 
@@ -2300,7 +2321,7 @@ LYRIC_COLOURS = """() => {  // the colours the words are drawn in, as sRGB
     const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     c.fillStyle = "#000"; c.fillRect(0, 0, 1, 1); c.fillStyle = getComputedStyle(i).color; c.fillRect(0, 0, 1, 1); i.remove();
     return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-  return { sung: probe("var(--sung-lit)"), unsung: probe("var(--unsung)") };
+  return { sung: probe("var(--sung-lit)"), unsung: probe("var(--unsung)"), ink: probe("var(--ink)") };
 }"""
 BRIGHT_95 = """async png => {  // the 95th-percentile luminance of a screenshot
   const img = new Image(); img.src = "data:image/png;base64," + png; await img.decode();
@@ -2322,27 +2343,24 @@ def ratio(a, b):
     return (a + 0.05) / (b + 0.05)
 
 
-def test_sung_words_are_the_brightest_and_read_over_every_backdrop(browser, stage):
+def test_sung_words_are_the_brightest_and_read_against_their_own_outline(browser, stage):
+    """No dark box behind the lyrics (the owner's choice, 2026-12-23): the ink around each letter is what they read against."""
     _, local, _ = stage
-    names = SCENES
-    tv, blank = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce"), browser.new_page()
+    tv = browser.new_page(viewport={"width": 1920, "height": 1080}, reduced_motion="reduce")
     errors, problems = [], []
     tv.on("pageerror", lambda e: errors.append(str(e)))
     try:
-        for name in names:
+        for name in SCENES:
             tv.goto(local + f"/tv?demo={name}&t=5")                              # frozen clock, fixed seed: the same frame each run
-            wait_js(tv, "scene === 'singing' && document.querySelector('#lines .line') !== null")
-            tv.wait_for_timeout(400)
-            colours = tv.evaluate(LYRIC_COLOURS)
-            sung, unsung = luminance(colours["sung"]), luminance(colours["unsung"])
-            tv.evaluate("['lines', 'dots', 'ball', 'gap'].forEach(id => document.getElementById(id).style.visibility = 'hidden')")
-            box = tv.locator("#lyrics").bounding_box()
-            behind = blank.evaluate(BRIGHT_95, base64.b64encode(tv.screenshot(clip=box)).decode())  # the words hidden, the scrim kept
-            got = {"sung/unsung": ratio(sung, unsung), "sung/backdrop": ratio(sung, behind), "unsung/backdrop": ratio(unsung, behind)}
-            if got["sung/unsung"] < 2.5 or min(got["sung/backdrop"], got["unsung/backdrop"]) < 4.5:
+            wait_js(tv, "scene === 'singing' && themeName !== null && document.querySelector('#lines .line') !== null")
+            assert tv.evaluate("getComputedStyle(document.getElementById('lyrics'), '::before').content") == "none"
+            assert tv.evaluate("getComputedStyle(document.getElementById('lines')).filter").count("drop-shadow") == 3
+            y = {k: luminance(rgb) for k, rgb in tv.evaluate(LYRIC_COLOURS).items()}
+            got = {"sung/unsung": ratio(y["sung"], y["unsung"]), "sung/ink": ratio(y["sung"], y["ink"]), "unsung/ink": ratio(y["unsung"], y["ink"])}
+            if got["sung/unsung"] < 2.5 or min(got["sung/ink"], got["unsung/ink"]) < 4.5:
                 problems.append((name, {k: round(v, 2) for k, v in got.items()}))
         assert problems == [] and not errors, problems
-    finally: tv.close(); blank.close()
+    finally: tv.close()
 
 
 WHITE_STAGE = """() => {  // the whitest backdrop there could be: the words outside the lyrics must still read over it

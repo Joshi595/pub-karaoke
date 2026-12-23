@@ -248,8 +248,9 @@ default **stage** look in full and the background and accent of the other four.
   sing a dimmer warm grey (`--unsung`: `oklch(0.66 0.012 85)`), with an ink outline (#0B1A13). The glow keeps
   the saturated `--sung`. Sung and unsung differ in brightness by 2.5:1 or more, not only in colour.
   Everything else the room reads (names, the bar, the line-up) stays **TV Cream** (`--tv-text`, #FFF8E7).
-- A **soft scrim** sits behind the lyric block in every theme: `--scrim` (the stage colour at 85%) with a 6px
-  blur, a band across the screen feathered outside the words, so both sung and unsung words read at 4.5:1 or more over any backdrop.
+- **Nothing dark sits behind the lyrics**: no scrim, and the backdrop isn't dimmed there. An ink outline and a black shadow
+  hug each letter, and both sung and unsung words read at 4.5:1 or more against that outline. Staff can switch on a dark
+  band (*Dark band behind the lyrics*) for a hard-to-read screen.
 
 ### Named Rules
 **The Venue's Accent Rule.** A venue's own accent replaces the look's accent only when it reaches 3:1 on
@@ -313,8 +314,8 @@ The sizes below are CSS custom properties in `static/tokens.css` (`--space-md`, 
 ## Elevation & Depth
 
 Flat and tonal. Two levels only: **panel** (the surface colour, no shadow) and **overlay** (dialogs, sheets
-and toasts: `0 10px 30px #0008` with a `#000a` backdrop). On the TV, depth comes from a soft dark scrim
-behind the lyrics and the line-up panel (`color-mix(in srgb, var(--bg) 88%, transparent)` with a 6px blur).
+and toasts: `0 10px 30px #0008` with a `#000a` backdrop). On the TV, depth comes from the outline around
+the lyrics and the line-up panel (`color-mix(in srgb, var(--bg) 88%, transparent)` with a 6px blur).
 Text on the panel reads at 7:1 or more over the blackest and the whitest backdrop, in every look.
 
 ## Shapes
@@ -359,7 +360,7 @@ fade after a time based on their length; errors stay until dismissed.
 ### TV scenes
 Lobby (venue name, join code, line-up), call-up (the marquee name, a countdown ring), singing (title card,
 lyrics, bottom bar, corner code), applause, and the interlude between songs. Each is a full-screen layer.
-Song backdrops sit under all of them and stay dark behind the lyric block.
+Song backdrops sit under all of them, at full brightness behind the lyrics too.
 The title card names the singer first, then the song. A new lyric line fades in within 150ms and never
 slides. Calm and still take out everything that slides, jumps, bursts or grows; fades stay, and every
 word, name and code is still shown (codes at their larger size at once).

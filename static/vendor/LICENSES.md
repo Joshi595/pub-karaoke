@@ -1,11 +1,12 @@
 # Third-party files in this folder
 
 Pub Karaoke's own code is under the MIT License (see `LICENSE` at the top of the repository). The files here are
-other people's work, included unchanged under their own licenses.
+other people's work, included under their own licenses, unchanged unless the table says so.
 
 | File | Work | License |
 |---|---|---|
 | `qrcode.js` | [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator), © 2009 Kazuhiko Arase | MIT (notice in the file's header) |
+| `applause.mp3` | [applause-2](https://freesound.org/people/Sandermotions/sounds/277021/) by Sandermotions, shortened and made louder | CC0 1.0 (public domain) |
 | `fonts/atkinsonhyperlegible-*.woff2` | Atkinson Hyperlegible, Copyright 2020 Braille Institute of America, Inc. | SIL OFL 1.1 |
 | `fonts/creepster-400.woff2` | Creepster, Copyright (c) 2011, Font Diner, Inc (diner@fontdiner.com), with Reserved Font Name "Creepster" | SIL OFL 1.1 |
 | `fonts/fredoka-600.woff2` | Fredoka, Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One) | SIL OFL 1.1 |

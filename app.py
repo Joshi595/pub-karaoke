@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
-from catalog import Catalog
+from catalog import Catalog, fold, in_order
 from finder import karaoke_videos, offers
 
 # some of these app.py doesn't use itself: the tests and tools read them through app (app.Party, app.LOOKS)
@@ -994,36 +994,39 @@ def create_app(root):
         return (settings["idle_music"] and not party.now_playing and not party.paused and not party.synctest and not night
                 and (party.event_open or bool(party.upcoming())))
 
-    def filler_order():
-        """Made songs that may play between singers, most popular first: this pub's picks, then the song list's order.
+    def filler_songs():
+        """Made songs that may play between singers, each with its song-list id.
         Taken without holding `lock`: a slow search holds `catalog_lock`."""
-        with lock:
-            picked = popular()
         with catalog_lock:
-            ranked = [(i, slug) for slug in catalog.ready if (i := catalog.by_slug.get(slug)) is not None
-                      and catalog._allowed(i, **filters())]
-            ranked.sort(key=lambda r: (-picked.get(catalog.rows[r[0]]["id"], 0), r[0]))
-            return {slug: catalog.rows[i]["id"] for i, slug in ranked}  # in that order, with each one's song-list id
+            return {slug: catalog.rows[i]["id"] for slug in catalog.ready if (i := catalog.by_slug.get(slug)) is not None
+                    and catalog._allowed(i, **filters())}
 
     def filler(change):
-        """The track between singers: the one playing, or (change, or none yet) the next one: a random one of the ten
-        most popular not played in two hours, else the one played longest ago. Never a song someone has picked."""
-        order = filler_order()
+        """The track between singers: the one playing, or (change, or none yet) the next one: any ready song at random that
+        hasn't played here yet, else the one played longest ago. Never a song in the line, nor one sung tonight unless
+        nothing else is left: a small library plays on rather than fall silent."""
+        ids = filler_songs()
         with lock:
             if not idle_allowed():
                 idle["song"] = None
             elif change or not idle["song"] or idle["song"]["id"] not in songs:  # deleted since: never handed back
-                now, taken = time.time(), {e["song_id"] for e in party.queue}
-                current = (idle["song"] or {}).get("id")
-                free = [s for s in order if s in songs and s not in taken]
-                fresh = [s for s in free if now - idle_played.get(s, 0) > 7200]
+                now, current = time.time(), (idle["song"] or {}).get("id")
+                # by its words too: a song from YouTube is only known by what the guest typed, "Toto - Africa"
+                words = lambda artist, title="": in_order(fold(f"{artist} {title}"))
+                named = {s: words(songs[s].get("artist", ""), songs[s].get("title", "")) for s in ids if s in songs}
+                line = {e["song_id"] for e in party.queue} | {e.get("catalog") for e in party.queue}
+                wished = {words(e["wish"]) for e in party.queue if e.get("wish")}
+                sung = {words(s["artist"], s["title"]) for s in party.sung}
+                free = [s for s in named if s not in line and ids[s] not in line and named[s] not in wished]
+                free = [s for s in free if named[s] not in sung] or free
+                fresh = [s for s in free if s not in idle_played]
                 # the clock may not move between two quick picks: the track just played loses a tie
                 oldest = lambda s: (idle_played.get(s, 0), s == current)
-                pick = secrets.choice(fresh[:10]) if fresh else min(free, key=oldest, default=None)
+                pick = secrets.choice(fresh) if fresh else min(free, key=oldest, default=None)
                 if pick:
                     idle_played[pick] = now
                 idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""), "artist": songs[pick].get("artist", ""),
-                                         "started": now, "catalog_id": order[pick]}  # phones pick it by that id
+                                         "started": now, "catalog_id": ids[pick]}  # phones pick it by that id
             return idle["song"]
 
     def tv_player():

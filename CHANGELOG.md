@@ -5,6 +5,8 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 ## Unreleased
 
 - When a song is finished, an audience claps on the TV's speakers, at the volume staff set. A skipped song gets no applause.
+- Music between singers is any ready song at random, not one of the ten most popular, so the same songs no longer come
+  back. It leaves out songs in the line and songs already sung tonight.
 - The dark box behind the lyrics is gone: the words stand on the picture itself, with a stronger outline around each letter.
   *Dark band behind the lyrics* on the staff page brings a dark box back if a screen is hard to read.
 

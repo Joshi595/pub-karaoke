@@ -373,6 +373,7 @@ def test_save_load_and_new_night(tmp_path):
 # ---------------------------------------------------------------- API
 
 import json
+import secrets
 import math
 from app import create_app
 
@@ -1703,12 +1704,30 @@ def test_music_between_singers_plays_made_songs_nobody_has_picked(tmp_path):
     web.config["shutdown"]()
 
 
-def test_music_between_singers_starts_with_popular_songs_and_does_not_repeat(tmp_path):
+def test_music_between_singers_is_any_ready_song_and_does_not_repeat(tmp_path, monkeypatch):
     web = music_venue(tmp_path, n=40)
-    c = web.test_client()
-    played = play_fillers(c, 30)
-    assert len(set(played)) == 30                                  # nothing again within two hours while others are left
-    assert all(int(s[1:].split("-")[0]) < 20 for s in played[:10])  # the first ten from the twenty most popular
+    c, choices, choice = web.test_client(), [], secrets.choice
+    monkeypatch.setattr("app.secrets.choice", lambda left: choices.append(len(left)) or choice(left))
+    played = play_fillers(c, 41)
+    assert len(set(played[:40])) == 40 and choices == list(range(40, 0, -1))  # at random from every ready song not played yet
+    assert played[40] in played[:39]                               # all of them heard: one from earlier, not the last one again
+    web.config["shutdown"]()
+
+
+def test_music_between_singers_leaves_out_what_was_sung_tonight_or_is_in_the_line(tmp_path):
+    web = music_venue(tmp_path, n=6)
+    c, party = web.test_client(), web.config["party"]
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"})
+    c.post("/api/next", json={})
+    assert c.post("/api/done", json={"id": party.now_playing["id"]}).json["ok"]     # Anna sang a0
+    c.post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "a1-t1"})  # Ben waits with a1
+    party.sung.append({**party.sung[0], "title": "A2 - T2", "artist": ""})          # a2 was sung from YouTube: a guest's own words
+    party.queue.append({**party.queue[0], "id": "w1", "song_id": "", "wish": "a3 t3"})  # a3 is waited for the same way
+    assert set(play_fillers(c, 6)) == {"a4-t4", "a5-t5"}
+    party.sung += [{**party.sung[0], "title": f"T{i}", "artist": f"A{i}"} for i in (4, 5)]
+    assert set(play_fillers(c, 6)) <= {"a0-t0", "a2-t2", "a4-t4", "a5-t5"}  # everything sung: music rather than silence, never the line's
+    party.new_event()
+    assert "a1-t1" in play_fillers(c, 6)                           # a new night: every song again
     web.config["shutdown"]()
 
 

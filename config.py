@@ -55,6 +55,7 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True,
                     "interlude_seconds": 10,  # the card between two songs: the join code, who's next; 0 = none
                     "cheers": True,  # phones can cheer the singer: sparks on the TV, the count on the applause card
+                    "applause": True,  # an audience claps on the TV's speakers when a singer has finished
                     # the pages' languages; the first two are on the TV and the table cards. A new settings.json: ["en"]
                     "ui_languages": ["en", "de"]}
 UI_LANGUAGES = ("en", "de", "es", "fr")  # every one has all its words in static/words.js
@@ -199,6 +200,7 @@ EDITABLE = {
     "idle_volume": number(0.1, 1),
     "idle_lyrics": flag,
     "cheers": flag,
+    "applause": flag,
 }
 
 

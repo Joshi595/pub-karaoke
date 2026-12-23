@@ -53,11 +53,11 @@ function startSong(bufs, offset = 0) {
   sources = [inst, voc];
   startedAt = when - offset;
 }
-// A real audience claps for a finished song, at the room's volume. The file can't be loaded: the card stays silent.
+// A real audience claps for a finished song, at the room's volume, unless staff switched it off. The file can't be loaded: the card stays silent.
 const clapping = fetch("/static/vendor/applause.mp3").then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).catch(() => null);
 async function applaud() {
   const buffer = await clapping;
-  if (!buffer || ctx.state !== "running") return;
+  if (!buffer || ctx.state !== "running" || state?.rules?.applause === false) return;
   const s = ctx.createBufferSource(); s.buffer = buffer; s.connect(master); s.start();
 }
 function stopAudio() { sources.forEach(s => { try { s.stop(); } catch (e) {} }); sources = []; }

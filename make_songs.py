@@ -268,7 +268,7 @@ LANG_WORDS = {
     "en": "the and you i me my is it we your don't love",
     "de": "und ich die der das nicht du ist wir mich mir sie",
     "fr": "je tu et les des que qui pas est mon moi toi une",
-    "es": "el los las y que en mi yo por con amor tú",
+    "es": "el los las y que en mi yo por con amor tú tu",
     "it": "il che non sono mi ti per con ma io della",
     "pt": "o os não eu você meu minha com para é",
     "nl": "het een ik je niet van dat mijn wat",

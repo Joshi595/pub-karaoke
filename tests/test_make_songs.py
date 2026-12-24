@@ -173,6 +173,7 @@ def test_guess_lang_and_theme():
     assert guess_lang("Is this the real life, is this just fantasy and you") == "en"
     assert guess_lang("Je n'ai qu'une philosophie, être acceptée comme je suis, malgré tout ce qu'on me dit") == "fr"
     assert guess_lang("Sarà perché ti amo, e vola via, che confusione, sarà perché ti amo") == "it"
+    assert guess_lang("Que tu madre y tu padre cantan, que tu amiga baila en la plaza") == "es"  # "que" and "tu" are French too
     assert guess_lang("") == "en"
     assert pick_theme("celtic", "Rock", 1985, "en") == "celtic"
     assert pick_theme(None, "Hard Rock", 1985, "en") == "rock"

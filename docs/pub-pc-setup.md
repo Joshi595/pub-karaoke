@@ -18,7 +18,7 @@ See [Cloudflare's limitations](https://developers.cloudflare.com/tunnel/get-star
 3. Run `.venv\Scripts\python run_karaoke.py --backup --library` on the old machine. This saves seven rotating private
    metadata snapshots and one incremental song-library copy in `backups/`. Keep a copy on another disk too: a backup
    on the same SSD does not protect against disk failure.
-4. Copy the application, `library/`, `settings.json`, `history.json`, `catalog-status.json`, `starter-songs.txt`,
+4. Copy the application, `library/`, `settings.json`, `history.json`, `catalog-status.json`, `starter-songs.txt`, `dance-songs.txt`,
    `wishes.txt`, `needs-attention.txt`, `logo-*` and `backups/` to the new machine. Copy `guests.json` and `state.json`
    together if keeping current ticket credentials. Do not copy virtual environments; run setup again.
 5. Run `setup.bat` (Windows) or `./setup.sh` (Linux). Install the song maker when asked. Startup replaces a default staff PIN

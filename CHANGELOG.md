@@ -4,6 +4,16 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 
 ## Unreleased
 
+**The room dances**
+- Dance-along between singers: a dancer on the TV, one for each look (a pint, a microphone, a disco ball, an ice cream, a
+  skeleton), and the room copies the moves. They are on the beat, fit the song, include the famous steps of songs such as
+  Macarena, Gangnam Style and Y.M.C.A., and act out words as they are sung. The next move is shown early.
+- *Freeze!* Two or three times a song the music stops for about four seconds and everybody holds still.
+- A called singer ends the dance at once, and the join code stays on the screen. Staff can start a dance or skip it.
+- About every third track between singers is a dance, from the new list `dance-songs.txt`, which you can edit. New installs
+  have it on; after this update, switch on *Dance-along* on the staff page under *Tonight's event*.
+
+**Also new**
 - When a song is finished, an audience claps on the TV's speakers, at the volume staff set. A skipped song gets no applause.
   Switch it off on the staff page under *On the TV for the room*.
 - Warnings on the staff page no longer push the night's controls away: on a laptop they are side by side at the top, at most a
@@ -12,6 +22,7 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
   back. It leaves out songs in the line and songs already sung tonight.
 - The dark box behind the lyrics is gone: the words stand on the picture itself, with a stronger outline around each letter.
   *Dark band behind the lyrics* on the staff page brings a dark box back if a screen is hard to read.
+- The song maker no longer takes some Spanish songs for French ones, which put their words out of time.
 
 ## 1.3.1 (2026-12-19)
 

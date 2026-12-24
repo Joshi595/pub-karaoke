@@ -32,7 +32,7 @@ try {
     foreach ($file in Get-ChildItem -LiteralPath $stage -Recurse -File) {
         $relative = $file.FullName.Substring($stage.Length + 1)
         $destination = Join-Path $target $relative
-        if ($relative -eq 'starter-songs.txt' -and (Test-Path -LiteralPath $destination)) { continue }
+        if ($relative -in 'starter-songs.txt', 'dance-songs.txt' -and (Test-Path -LiteralPath $destination)) { continue }
         $null = [IO.Directory]::CreateDirectory((Split-Path -LiteralPath $destination))
         Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
     }

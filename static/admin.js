@@ -212,7 +212,9 @@ function render() {
   if (!dragging.idle) $("idleVol").value = Math.round(state.idle.volume * 100);
   $("idleVolOut").textContent = `${$("idleVol").value}%`;
   $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";
-  $("idleNext").disabled = !state.idle.song;
+  const noDance = !state.dances ? t().danceNone : state.display.motion !== "full" ? t().danceStill : "";
+  $("idleNext").disabled = !state.idle.song; $("danceNow").disabled = !state.idle.song || !!noDance;
+  $("danceWhy").hidden = !noDance || !state.rules.dance_along; $("danceWhy").textContent = noDance;
   const night = state.night, power = state.power || {};
   const lineBusy = !!np || state.queue.length > 0, maker = state.can_make !== false;  // the server refuses Good night while anyone waits
   $("nightBox").hidden = !power.here || (!maker && !power.off);  // never over the internet link; nothing to make and nothing to switch off
@@ -883,6 +885,7 @@ document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-k
 const sendIdleVol = debounce(v => saveSetting("idle_volume", v / 100, true).finally(() => dragging.idle = false), 300);
 $("idleVol").oninput = e => { dragging.idle = true; $("idleVolOut").textContent = `${e.target.value}%`; sendIdleVol(+e.target.value); };
 $("idleNext").onclick = () => admin("filler", { action: "next" });
+$("danceNow").onclick = () => admin("filler", { action: "dance" });
 $("wifiName").onchange = e => saveSetting("wifi_name", e.target.value.trim(), true);
 $("wifiShow").onchange = e => { $("wifiPass").type = e.target.checked ? "text" : "password"; };
 $("wifiSave").onclick = () => {  // typed, checked with Show, then saved; the staff page never gets it back

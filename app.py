@@ -100,6 +100,17 @@ def next_to_make(party, skip=()):
     return None
 
 
+def dance_list(text):
+    """dance-songs.txt, "Artist - Title | moves" a line: {library folder: moves}."""
+    out = {}
+    for line in text.splitlines():
+        name, _, moves = line.strip().partition("|")
+        artist, sep, title = name.partition(" - ")
+        if sep and not name.startswith("#"):
+            out[slugify(artist.strip(), title.strip())] = moves.strip()
+    return out
+
+
 def lyric_lines(folder):
     lines = read_json(folder / "lyrics.json", [])
     return [line["text"] for line in lines if isinstance(line, dict) and isinstance(line.get("text"), str)] if isinstance(lines, list) else []
@@ -209,7 +220,7 @@ def ensure_settings(root):
             return f
     if not f.exists():
         pin = f"{secrets.randbelow(10 ** 6):06d}"
-        write_json(f, {**DEFAULT_SETTINGS, "pin": pin, "idle_music": True, "ui_languages": ["en"]}, indent=1)
+        write_json(f, {**DEFAULT_SETTINGS, "pin": pin, "idle_music": True, "dance_along": True, "ui_languages": ["en"]}, indent=1)
         print("Created settings.json. Read the private staff PIN in that file on this PC.", flush=True)
     return f
 
@@ -298,6 +309,10 @@ def create_app(root):
         starter_text = starter.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError):
         starter_text = ""
+    try:
+        dance_songs = dance_list((root / "dance-songs.txt").read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError):
+        dance_songs = {}
     try:
         catalog = Catalog(csv_file if csv_file.exists() else None, starter_text)
     except Exception as e:  # KaraFun changed its columns, or a half download: the night goes on with the starter list
@@ -985,7 +1000,9 @@ def create_app(root):
     player = {"id": None, "seen": 0.0, "playhead": None}  # the one TV screen that runs the queue
     synctest_until = [0.0]
     show_code_until = [0.0]  # staff's "Show the join code": big on the TV until then
-    idle = {"song": None}  # the made song the TV plays between singers: id, title, artist, started
+    # the made song the TV plays between singers: id, title, artist, started, and its moves if the room dances to it;
+    # since: how many tracks since the last dance; dance: staff asked for one
+    idle = {"song": None, "since": 0, "dance": False}
     idle_played = {}       # slug -> when it last played between singers
 
     def idle_allowed():
@@ -1004,7 +1021,8 @@ def create_app(root):
     def filler(change):
         """The track between singers: the one playing, or (change, or none yet) the next one: any ready song at random that
         hasn't played here yet, else the one played longest ago. Never a song in the line, nor one sung tonight unless
-        nothing else is left: a small library plays on rather than fall silent."""
+        nothing else is left: a small library plays on rather than fall silent.
+        Every third track, or when staff ask, it is one of the dance songs, if one is left that wasn't sung tonight."""
         ids = filler_songs()
         with lock:
             if not idle_allowed():
@@ -1018,15 +1036,20 @@ def create_app(root):
                 wished = {words(e["wish"]) for e in party.queue if e.get("wish")}
                 sung = {words(s["artist"], s["title"]) for s in party.sung}
                 free = [s for s in named if s not in line and ids[s] not in line and named[s] not in wished]
-                free = [s for s in free if named[s] not in sung] or free
+                unsung = [s for s in free if named[s] not in sung]
+                due = idle["dance"] or (settings["dance_along"] and idle["since"] >= 2)
+                dances = [s for s in unsung if s in dance_songs] if due else []
+                free = dances or unsung or free
                 fresh = [s for s in free if s not in idle_played]
                 # the clock may not move between two quick picks: the track just played loses a tie
                 oldest = lambda s: (idle_played.get(s, 0), s == current)
                 pick = secrets.choice(fresh) if fresh else min(free, key=oldest, default=None)
                 if pick:
                     idle_played[pick] = now
+                idle.update(since=0 if dances else idle["since"] + 1, dance=False)
                 idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""), "artist": songs[pick].get("artist", ""),
-                                         "started": now, "catalog_id": ids[pick]}  # phones pick it by that id
+                                         "started": now, "catalog_id": ids[pick],  # phones pick it by that id
+                                         **({"dance": dance_songs[pick]} if dances else {})}
             return idle["song"]
 
     def tv_player():
@@ -1323,6 +1346,7 @@ def create_app(root):
                     v["can_play"] = party.playable(e)
                     v["by_staff"] = e["device"].startswith("staff-")  # added at the desk: there is no phone to block
                 extra["alerts"], extra["checklist"], extra["summary"] = alerts(), checklist(), party.summary()
+                extra["dances"] = sum(slug in songs for slug in dance_songs)  # dance songs that are made
             return jsonify(queue=queue, away=list(away.values()), now_playing=playing(device), notes=party.notes_for(device), **extra,
                            paused=party.paused, volume=party.volume, help_vocals=party.help_vocals,
                            join_url=join_url(),  # the Wi-Fi password is for the TV and table cards, not the internet
@@ -1344,7 +1368,7 @@ def create_app(root):
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
-                                                    "idle_music", "idle_volume", "idle_lyrics", "cheers", "applause")})
+                                                    "idle_music", "idle_volume", "idle_lyrics", "dance_along", "cheers", "applause")})
 
     @app.post("/api/queue")
     def api_add():
@@ -1508,7 +1532,7 @@ def create_app(root):
         with lock:
             current = party.now_playing
             if party.next():
-                idle["song"] = None  # a singer is called: the music between singers stops
+                idle.update(song=None, dance=False)  # a singer is called: the music between singers stops
                 if current is None:
                     player["playhead"] = None
             return jsonify(entry=playing())
@@ -1721,10 +1745,11 @@ def create_app(root):
     @app.post("/api/admin/filler")
     @admin
     def admin_filler():
-        """Another track between singers: the TV sees none, fades this one out and asks for the next."""
-        if body().get("action") != "next":
+        """Another track between singers, or a dance: the TV sees none, fades this one out and asks for the next."""
+        action = body().get("action")
+        if action not in ("next", "dance"):
             raise QueueError("bad_request")
-        idle["song"] = None
+        idle.update(song=None, dance=action == "dance")
         return jsonify(ok=True)
 
     @app.post("/api/admin/restart")

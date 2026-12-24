@@ -14,6 +14,7 @@
 <script src="/static/vendor/qrcode.js"></script>
 <script src="/static/backdrop.js"></script>
 <script src="/static/themes.js"></script>
+<script src="/static/dance.js"></script>
 </head>
 <body>
 <div id="bg" aria-hidden="true"></div>
@@ -49,6 +50,16 @@
       </div>
       <p class="hint" id="idleHint" data-say="tvHint" data-join="br">Sing along, or scan the code to take the mic!</p>
     </div>
+  </div>
+  <div class="shade" id="dance" hidden>
+    <div class="cold"></div>
+    <canvas id="dancer" aria-hidden="true"></canvas>
+    <div class="top"><p class="head" data-say="tvDance" data-join="br">Everybody dance!</p><p class="playing" id="danceSong"></p></div>
+    <div class="move"><p class="name" id="danceMove"></p><p id="danceMove2"></p></div>
+    <div class="then" id="danceNext" hidden><p data-say="tvDanceNext">Next</p><canvas id="nextDancer" aria-hidden="true"></canvas>
+      <p class="name" id="nextMove"></p><div class="bar"><i id="nextBar"></i></div></div>
+    <p class="freeze" data-say="tvFreeze" data-join="br">Freeze!</p>
+    <div class="joincard" id="danceCard"><div class="qr" id="danceQr"></div><p data-say="tvScan" data-join="br">Scan to sing</p></div>
   </div>
 </section>
 

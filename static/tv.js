@@ -401,7 +401,7 @@ function fadeOutFiller(seconds = 1.5) {
   const f = filler;
   if (!f) return;
   filler = null; fillerFading = f;
-  $("singalong").hidden = true;
+  $("singalong").hidden = true; dancing(false);
   const t = ctx.currentTime, g = f.gain.gain;
   g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + seconds);
   f.sources.forEach(s => { try { s.stop(t + seconds); } catch (e) {} });
@@ -426,23 +426,24 @@ async function idleMusic() {
     pick = (await post("/api/filler", { ended: fillerEnded })).song;
     fillerEnded = null;
     if (!pick) { fillerAskAt = performance.now() + 5000; return; }
-    const bufs = await loadSong(pick.id);
+    const bufs = await loadSong(pick.id), steps = await danceSteps(pick, bufs);
     if (!wantFiller()) return;  // a singer was called while it loaded
-    const at = ctx.currentTime + 0.1, gain = ctx.createGain();
+    const at = ctx.currentTime + 0.1, gain = ctx.createGain(), hold = ctx.createGain();
     gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(state.idle.volume, at + 1);
-    gain.connect(pre);
-    const sources = [bufs.inst, bufs.voc].map(b => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(gain); s.start(at); return s; });
-    const me = filler = { ...pick, since: performance.now(), at, bufs, sources, gain };
+    hold.connect(gain); gain.connect(pre);
+    const sources = [bufs.inst, bufs.voc].map(b => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(hold); s.start(at); return s; });
+    const me = filler = { ...pick, since: performance.now(), at, bufs, sources, gain, hold, steps };
     sources[0].onended = () => {
       gain.disconnect();
       if (fillerFading === me) fillerFading = null;
       if (filler !== me) return;
       filler = null; fillerEnded = me.id; fillerAskAt = performance.now() + 3000;  // the next track after 3 s
-      $("singalong").hidden = true;
+      $("singalong").hidden = true; dancing(false);
     };
     $("nowPlaying").textContent = `♪ ${pick.title} – ${pick.artist}`;
     ["idleNow", "idleNext"].forEach(id => fillLine($(id), null, -1));
     $("singalong").hidden = false; $("free").hidden = true;
+    if (steps) dancing(true);
   } catch (e) {  // a track that won't load (a damaged file, just deleted): the next one, not this one again
     if (pick) fillerEnded = pick.id;
     fillerAskAt = performance.now() + 10000;
@@ -450,19 +451,68 @@ async function idleMusic() {
   finally { fillerAsking = false; }
 }
 
+// Where the track between singers is, as the room hears it (see lyricTime)
+const fillerTime = () => ctx.currentTime - filler.at + (state.display?.screen_delay_ms || 0) / 1000 - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
 // The words of the track between singers, the line being sung and the next, timed like a singer's lyrics.
 function idleLyrics() {
-  const f = filler, lines = f?.bufs.lyrics || [], on = !!f && state?.idle?.lyrics !== false && lines.length > 0;
+  const f = filler, lines = f?.bufs.lyrics || [], on = !!f && !f.steps && state?.idle?.lyrics !== false && lines.length > 0;
   if ($("idleLines").hidden === on) { $("idleLines").hidden = !on; fitLobby(); }
   if (!on) return;
-  const t = ctx.currentTime - f.at + (state.display?.screen_delay_ms || 0) / 1000 + (f.bufs.song?.sync?.nudge || 0)
-    - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+  const t = fillerTime() + (f.bufs.song?.sync?.nudge || 0);
   let i = lines.findIndex(l => l.end > t);
   if (i < 0) i = lines.length;
   [[$("idleNow"), i], [$("idleNext"), i + 1]].forEach(([p, j]) => {
     if (+p.dataset.i !== j) fillLine(p, lines[j], j);
     paint(p, lines[j], t);
   });
+}
+
+// ---------------------------------------------------------------- dance-along
+// Some of the tracks between singers are dance songs; the server says which, with their moves (dance-songs.txt). A dancer
+// takes the lobby then and the room copies it (dance.js). In a freeze the sound stops too: `hold` closes. It is the
+// track's own gain: `gain` goes back to the staff's volume at every poll.
+const STEADY = 0.88;  // the share of alike gaps between beats a dance needs; below it the song plays as normal music
+async function danceSteps(pick, bufs) {
+  if (typeof pick.dance !== "string" || motionNow() !== "full") return null;
+  try {
+    const { times, steady } = await DANCE.beats(bufs.inst), nudge = bufs.song?.sync?.nudge || 0;  // staff's shift of its words
+    return steady < STEADY ? null : { times, parts: DANCE.plan(times.map(t => t + nudge), bufs.lyrics || [], pick.dance, bufs.song?.theme) };
+  } catch (e) { console.error(e); return null; }
+}
+function dancing(on) {
+  $("dance").hidden = !on; $("lobby").classList.toggle("dancing", on);
+  if (!on) return fitLobby();
+  const { at, hold, steps: { times, parts } } = filler;
+  $("danceSong").textContent = $("nowPlaying").textContent;
+  for (const p of parts.filter(p => p.move === "freeze")) {
+    hold.gain.setTargetAtTime(0, at + times[p.from] - 0.02, 0.012);
+    hold.gain.setTargetAtTime(1, at + times[Math.min(p.to, times.length - 1)] - 0.03, 0.01);
+  }
+}
+// What a move is called, in the venue's languages; for a sung word that is acted, the word itself.
+const moveNames = p => p.said ? [`${p.said[0].toUpperCase()}${p.said.slice(1)}!`] : [...new Set(both("tvMoves").map(names => names[p.move]))];
+function drawDancer(canvas, parts, b) {  // as sharp as the screen, up to a 1080p one: light on a small graphics chip
+  const r = Math.min(devicePixelRatio || 1, 1080 / innerHeight), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  DANCE.draw(canvas, parts, b, lookShown());
+}
+const fitMove = () => fitName($("danceMove"), 12, innerWidth < 1.5 * innerHeight ? 6 : 9);  // 4:3: less room beside the dancer
+function dance() {
+  const s = filler?.steps;
+  if (!s) return;
+  if (motionNow() !== "full") {  // staff calmed the TV: the song goes on without the dance, and without its silences
+    filler.hold.gain.cancelScheduledValues(0); filler.hold.gain.value = 1;
+    filler.steps = null; dancing(false); return;
+  }
+  const b = DANCE.beatAt(s.times, fillerTime()), { part, next, left, lead } = DANCE.now(s.parts, b);
+  if (s.part !== part) {
+    s.part = part;
+    $("dance").classList.toggle("frozen", part.move === "freeze");
+    if (part.move !== "freeze") { [$("danceMove").textContent, $("danceMove2").textContent = ""] = moveNames(part); fitMove(); }
+  }
+  if (s.next !== next) { s.next = next; $("danceNext").hidden = !next; if (next) $("nextMove").textContent = moveNames(next)[0]; }
+  drawDancer($("dancer"), s.parts, b);
+  if (next) { drawDancer($("nextDancer"), DANCE.only(next.move), b - next.from + 1600); $("nextBar").style.width = `${100 * left / lead}%`; }  // on the same beat as the dancer
 }
 
 // ---------------------------------------------------------------- scenes
@@ -522,7 +572,8 @@ function renderLobby() {
   useVoice(state); speak();  // tonight's words, when staff want the theme everywhere
   if (lookShown() !== lobbyLook) cycleLobbyTheme();  // staff changed the look, or a special night began
   document.title = state.pub_name;
-  qr($("joinQr"), state.join_url);
+  qr($("joinQr"), state.join_url); qr($("danceQr"), state.join_url);
+  $("danceCard").classList.toggle("big", state.show_code > 0);
   $("joinUrl").textContent = state.join_url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const w = BOARD ? {} : state.wifi;  // a board can be on the guests' address, where the password is never sent
   $("wifi").hidden = !w.name;
@@ -549,7 +600,7 @@ ${w.password}` : w.name; }  // the label on its own line: the column stays narro
 // A full line-up never pushes the venue's name or the join code off the screen: what the room needs least goes first.
 // The next singer and their wait always stay. The lobby is centred, so its top tells when it is too tall.
 function fitLobby() {
-  if (scene !== "lobby") return;
+  if (scene !== "lobby" || filler?.steps) return;
   const [, second, ...later] = $("lineup").children;
   const drop = [$("idleHint"), $("idleNext"), ...later.reverse(), $("idleNow"), second].filter(Boolean);
   drop.forEach(e => e.classList.remove("nofit"));
@@ -558,13 +609,13 @@ function fitLobby() {
     e.classList.add("nofit");
   }
 }
-// A name as big as the screen allows: from 16vh down to 9vh on one line, then wrapped between its words, and smaller
+// A name as big as the screen allows: from 16vh (`most`) down to 9vh (`least`) on one line, then wrapped between its words, and smaller
 // still only for one word too long to fit. Never broken inside a word. Measured, so the scene must be showing.
-function fitName(node) {
+function fitName(node, most = 16, least = 9) {
   node.style.whiteSpace = "nowrap";
-  for (let vh = 16; vh >= 9; vh--) { node.style.fontSize = `${vh}vh`; if (node.scrollWidth <= node.clientWidth) return; }
+  for (let vh = most; vh >= least; vh--) { node.style.fontSize = `${vh}vh`; if (node.scrollWidth <= node.clientWidth) return; }
   node.style.whiteSpace = "normal";
-  for (let vh = 9; vh > 4 && node.scrollWidth > node.clientWidth; vh--) node.style.fontSize = `${vh}vh`;
+  for (let vh = least; vh > 4 && node.scrollWidth > node.clientWidth; vh--) node.style.fontSize = `${vh}vh`;
 }
 // The next names in the line, each with their song (the lobby and the card between two songs)
 const lineup = n => state.queue.slice(0, n).map(e => {
@@ -873,7 +924,7 @@ function frame() {
     }
   }
   if (scene === "synctest") drawSyncTest();
-  if (scene === "lobby") try { idleLyrics(); } catch (e) { console.error(e); }
+  if (scene === "lobby") try { idleLyrics(); dance(); } catch (e) { console.error(e); }
 }
 
 // A browser without AAC (e.g. VS Code's built-in browser) would take every song off the queue and then drop it.

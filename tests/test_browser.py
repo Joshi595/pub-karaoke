@@ -1,4 +1,5 @@
 """Real-browser fault tests. Install requirements-test.txt and `playwright install chromium`."""
+import array
 import base64
 import io
 import json
@@ -53,6 +54,7 @@ def stage(tmp_path):
     for name in ("instrumental.m4a", "vocals.m4a"):
         with wave.open(str(folder / name), "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(tone)
+    (tmp_path / "dance-songs.txt").write_text("Test - Track | sway / clap\n")  # danced to only when staff ask
     web = app.create_app(tmp_path); web.static_folder = str(Path("static").resolve())
     local = make_server("127.0.0.1", 0, web, threaded=True)
     public = make_server("127.0.0.1", 0, app.PublicIngress(web), threaded=True)
@@ -1119,6 +1121,152 @@ def test_music_fills_the_room_between_singers_and_stops_for_the_singer(browser, 
         web.config["settings"]["idle_music"] = False                       # staff switch it off
         wait_js(p, "filler === null", 5000)
         assert not errors
+    finally: p.close()
+
+
+def drums(seconds=60, gap=0.5, wobble=0.0, faster=0.0):
+    """A song with a beat every `gap` seconds over a steady tone: something to dance to, and to hear stop."""
+    rate, at, hits = 8000, 0.25, []
+    while at < seconds:
+        hits.append(int(at * rate)); at += gap * (1 + wobble * math.sin(7 * at)) * (1 - faster * at / seconds)
+    sound = [int(5000 * math.sin(2 * math.pi * 440 * i / rate)) for i in range(rate)] * seconds
+    for hit in hits:
+        for i in range(min(400, len(sound) - hit)):
+            sound[hit + i] += int(20000 * math.exp(-i / 80) * math.sin(2 * math.pi * 80 * i / rate))
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        w.writeframes(array.array("h", (max(-32768, min(32767, v)) for v in sound)).tobytes())
+    return out.getvalue()
+
+
+@pytest.fixture
+def dance_floor(browser, stage, tmp_path):
+    """The TV with music between singers, a song with a beat, and staff who can start a dance."""
+    web, local, public = stage
+    for stem in ("instrumental.m4a", "vocals.m4a"): (tmp_path / "library" / "test-track" / stem).write_bytes(drums())
+    web.config["settings"].update(idle_music=True, display={"theme": "venue", "motion": "full"})
+    p = browser.new_page(reduced_motion="reduce", viewport={"width": 1366, "height": 768}); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e))); p.on("console", lambda m: m.type == "error" and "Failed to load" not in m.text and errors.append(m.text))  # the song has no cover
+    p.goto(local + "/tv"); wait_js(p, "filler !== null")
+    yield web, p, lambda: web.test_client().post("/api/admin/filler", json={"action": "dance"}, headers={"X-Pin": "999999"})
+    p.close()
+    assert not errors
+
+
+def test_the_beat_is_found_and_a_song_without_a_steady_one_is_not_danced_to(dance_floor):
+    web, p, dance = dance_floor
+    find = """async wav => { const r = await DANCE.beats(await ctx.decodeAudioData(Uint8Array.from(atob(wav), c => c.charCodeAt(0)).buffer));
+      return [r.bpm, r.steady, Math.max(...r.times.slice(4, -4).map(t => Math.abs(((t - 0.25) / 0.5 + 0.5) % 1 - 0.5) * 0.5))]; }"""
+    bpm, steady, off = p.evaluate(find, base64.b64encode(drums(30)).decode())
+    assert abs(bpm - 120) < 1 and steady > 0.95 and off < 0.03
+    assert p.evaluate(find, base64.b64encode(drums(30, wobble=0.35)).decode())[1] < p.evaluate("STEADY")
+    assert p.evaluate(find, base64.b64encode(drums(60, faster=0.2)).decode())[1] > 0.95   # one that speeds up is still easy to follow
+
+
+def test_the_room_dances_freezes_in_silence_and_a_singer_ends_it(dance_floor):
+    web, p, dance = dance_floor
+    assert p.locator("#singalong").is_visible() and not p.locator("#dance").is_visible()
+    dance(); wait_js(p, "!!filler?.steps")
+    p.wait_for_timeout(300)
+    assert p.locator("#dancer").is_visible() and p.locator("#danceQr svg").is_visible() and "Track" in p.locator("#danceSong").inner_text()
+    assert p.locator("#danceMove").inner_text() == "Get ready!"
+    assert not any(p.locator(s).is_visible() for s in ("#singalong", "#free", "#pub", "#joinQr", "#dance .freeze"))
+    painted = "(() => { const c = $('dancer'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v); })()"
+    assert p.evaluate(painted)
+    # a freeze two beats from now, instead of half a minute
+    p.evaluate("""() => { const s = filler.steps, b = Math.ceil(DANCE.beatAt(s.times, fillerTime())) + 2; window.held = []; const ear = new Uint8Array(analyser.fftSize);
+      s.parts = [{ from: 0, to: b, move: "clap", base: 0 }, { from: b, to: b + 6, move: "freeze", base: b }, { from: b + 6, to: 1e9, move: "sway", base: b + 6 }];
+      dancing(true);
+      setInterval(() => { const at = DANCE.beatAt(filler?.steps?.times || [0, 1], filler ? fillerTime() : 0); if (at > b + 1 && at < b + 5.5) { analyser.getByteTimeDomainData(ear); held.push(Math.max(...ear.map(v => Math.abs(v - 128)))); } }, 20); }""")
+    wait_js(p, "$('dance').classList.contains('frozen')")
+    assert p.locator("#dance .freeze").is_visible() and not p.locator("#danceMove").is_visible() and p.locator("#danceQr").is_visible()
+    wait_js(p, "!$('dance').classList.contains('frozen')")
+    count, loudest = p.evaluate("[held.length, Math.max(...held)]")
+    assert count > 20 and loudest <= 1  # silent through it, with polls coming in that set the volume
+    wait_js(p, "level > 0.3", 3000)                                     # and the music is back
+    assert p.locator("#danceMove").inner_text() == "Sway your arms!"
+    web.test_client().post("/api/queue", json={"name": "Anna", "song_id": "test-track"})
+    wait_js(p, "scene === 'singing'")
+    assert p.evaluate("filler === null && fillerFading === null && !$('lobby').classList.contains('dancing')") and not p.locator("#dance").is_visible()
+
+
+def test_a_calm_tv_plays_the_dance_songs_as_music(dance_floor):
+    web, p, dance = dance_floor
+    dance(); wait_js(p, "!!filler?.steps")
+    web.config["settings"]["display"] = {"theme": "venue", "motion": "calm"}  # staff calm the TV during a dance
+    wait_js(p, "filler && !filler.steps")
+    assert p.locator("#singalong").is_visible() and not p.locator("#dance").is_visible()
+    wait_js(p, "level > 0.3 && filler.hold.gain.value === 1", 3000)            # the song goes on, without the silences
+    dance(); wait_js(p, "filler === null", 5000); wait_js(p, "filler !== null")
+    assert p.evaluate("typeof filler.dance === 'string' && filler.steps === null") and p.locator("#singalong").is_visible()
+
+
+def test_the_dance_fits_the_screen_in_every_language(dance_floor):
+    web, p, dance = dance_floor
+    web.config["settings"]["look"] = "halloween"  # the widest letters
+    dance(); wait_js(p, "!!filler?.steps")
+    check = """langs => { venueLangs = langs; speak(); const out = [], box = s => document.querySelector(s).getBoundingClientRect(), X = innerWidth * .05 - 1, Y = innerHeight * .05 - 1;
+      const inside = (n, r) => { if (r.width && (r.left < X || r.top < Y || r.right > innerWidth - X || r.bottom > innerHeight - Y)) out.push(`${langs} ${n} is off the screen`); };
+      const apart = (n, a, b) => { if (a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(`${langs} ${n}: one over the other`); };
+      const wide = s => { const r = document.createRange(); r.selectNodeContents(document.querySelector(s)); return r.getBoundingClientRect(); };
+      $("dance").classList.remove("frozen"); $("danceNext").hidden = false; $("danceSong").textContent = "♪ A Song With Quite a Long Name (Remix) – An Artist and Some Friends";
+      $("lobbyMsg").hidden = false; $("lobbyMsg").textContent = "The kitchen closes at ten"; $("prep").hidden = false; sayAll($("prepText"), "tvMaking", "Annabella", 5);
+      for (const move of Object.keys(both("tvMoves")[0])) {
+        [$("danceMove").textContent, $("danceMove2").textContent = ""] = moveNames({ move }); fitMove(); $("nextMove").textContent = moveNames({ move })[0];
+        const m = $("danceMove"); if (m.scrollWidth > m.clientWidth + 1) out.push(`${langs} ${move} is cut off`);
+        inside(move, box("#dance .move")); inside("next " + move, box("#danceNext")); apart(move, wide("#dance .move"), box("#lobby .lineup")); apart("next " + move, box("#danceNext"), box("#danceCard")); }
+      inside("the song", box("#dance .top")); apart("the song and the code", box("#dance .top"), box("#danceCard")); apart("the song and the message", box("#dance .top"), box("#lobby .lineup"));
+      $("dance").classList.add("frozen"); apart("freeze and the code", wide("#dance .freeze"), box("#danceCard")); const f = wide("#dance .freeze"); if (f.left < X || box("#dance .freeze").top < Y) out.push(`${langs} freeze is off the screen`);
+      return out; }"""
+    for size in ((1366, 768), (1920, 1080), (1024, 768)):
+        p.set_viewport_size({"width": size[0], "height": size[1]})
+        for langs in (["en", "de"], ["de", "en"], ["fr", "es"], ["es", "fr"]):
+            problems = p.evaluate(check, langs)
+            assert not problems, f"{size}: " + "\n".join(problems)
+
+
+def test_every_dance_move_is_drawn_by_every_dancer_and_has_a_name(dance_floor):
+    _, p, _ = dance_floor
+    problems = p.evaluate("""list => { const out = [], named = new Set(Object.keys(WORDS.tv.en.tvMoves)), c = Object.assign(document.createElement("canvas"), { width: 90, height: 90 });
+      for (const [move, m] of Object.entries(DANCE.MOVES)) if (!m.sign !== named.has(move)) out.push(`${move}: ${m.sign ? "a sign needs no name" : "no name"}`);
+      for (const line of list) for (const w of line.split("|")[1].split(" ")) { const move = w.split("=").pop(); if (move && move !== "/" && move !== "none" && !Object.hasOwn(DANCE.MOVES, move)) out.push(`${line}: no move ${move}`); }
+      const looks = Object.keys(DANCE.DANCERS); if (String(looks.sort()) !== "daylight,halloween,neon,pub,stage") out.push(String(looks));
+      const times = Array.from({ length: 400 }, (_, i) => .3 + i * .5), all = Object.keys(DANCE.MOVES).join(" ");
+      const parts = DANCE.plan(times, [], all), freezes = parts.filter(x => x.move === "freeze");
+      if (freezes.length !== 2 || parts.some((x, i) => i && x.from !== parts[i - 1].to)) out.push("the plan has holes or no freezes");
+      for (const look of [...looks, "a look of tomorrow"]) for (const f of freezes) for (let b = f.from - 1; b < f.to + 2; b += .1) DANCE.draw(c, parts, b, look);
+      for (const move in DANCE.MOVES) for (let b = -.5; b < 17; b += .5) DANCE.draw(c, DANCE.only(move), b, looks[Math.floor(b + 1) % 5]);
+      return out; }""", [line for line in Path("dance-songs.txt").read_text(encoding="utf-8").splitlines() if "|" in line and not line.startswith("#")])
+    assert not problems, "\n".join(problems)
+
+
+def test_sung_words_are_acted_and_the_chorus_has_one_routine(dance_floor):
+    _, p, _ = dance_floor
+    plan = p.evaluate("""() => { const times = Array.from({ length: 300 }, (_, i) => i * .5), line = (at, text) => { const words = text.split(" ").map((w, i) => ({ w, t: at + i * .5, e: at + i * .5 + .4 })); return { start: at, end: words.at(-1).e, text, words }; };
+      const chorus = at => [line(at, "Everything goes round and round"), line(at + 5, "up in the bar with you")], lyrics = [line(8, "I walk on and on alone, hush"), ...chorus(24), line(48, "another verse im Bus I'm here"), ...chorus(72)];
+      return DANCE.plan(times, lyrics, "sway / clap jump hush=claps_is_no_move round_and=turn alone=none hush=wave").map(x => ({ ...x })); }""")
+    said = {(x["said"], x["move"], x["from"]) for x in plan if x.get("said")}
+    assert ("round and", "turn", 50) in said and ("round and", "turn", 146) in said          # the song's own words, on their beat, in each chorus
+    assert ("hush", "wave", 22) in said and not any(word == "alone" for word, *_ in said)    # an unknown move is left out, "none" switches one off
+    assert ("walk", "march", 17) in said and ("up", "up", 58) in said                        # words every song may have
+    assert ("I'm", "me", 100) in said and not any(word == "im" for word, *_ in said)         # the German "im" isn't "I'm"
+    blocks = [x["move"] for x in plan if x.get("big") and not x.get("back")]
+    assert blocks and blocks[:len(blocks) // 2] == blocks[len(blocks) // 2:]                 # what the room learns comes back
+
+
+def test_staff_start_a_dance_from_the_staff_page(dance_floor, stage, browser):
+    web, tv, _ = dance_floor
+    p = browser.new_page(viewport={"width": 1366, "height": 768}); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(stage[1] + "/admin"); p.fill("#pin", "999999"); p.press("#pin", "Enter"); wait_js(p, "state?.dances === 1")
+        assert p.locator("#danceNow").is_enabled() and not p.locator("#danceWhy").is_visible()
+        p.click("#danceNow"); wait_js(tv, "!!filler?.steps")
+        p.check("[data-key=dance_along]"); wait_js(p, "state.rules.dance_along === true")
+        web.config["settings"]["display"] = {"theme": "venue", "motion": "calm"}
+        wait_js(p, "$('danceNow').disabled")
+        assert "full movement" in p.locator("#danceWhy").inner_text() and not errors   # it says why
     finally: p.close()
 
 

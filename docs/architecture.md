@@ -24,7 +24,7 @@ flowchart LR
 
 | File | What it holds |
 |---|---|
-| `app.py` | `create_app(root)`: every route, the PIN and staff tokens, the TV's heartbeat, the song maker's queue, music between singers, Good night, the internet link and the backups. |
+| `app.py` | `create_app(root)`: every route, the PIN and staff tokens, the TV's heartbeat, the song maker's queue, music between singers and which of it is a dance (`dance-songs.txt`), Good night, the internet link and the backups. |
 | `party.py` | `Party`: tonight's line. `queue` is in order of asking, as staff have left it; `upcoming()` is the order of singing (nobody twice in a row while someone else waits, those who are away left out). Undo, notes for phones, the night's record. Saved to `state.json` after every change. |
 | `config.py` | `DEFAULT_SETTINGS`, `EDITABLE` (every setting staff may change, each with the check its value must pass), `merge_settings`, and `write_json`, which never leaves half a file. |
 | `catalog.py` | The song list guests search: the starter list or KaraFun's CSV. |
@@ -44,7 +44,7 @@ languages) and `look.js` (the venue's look, tonight's voice, `timeout()`), then 
 |---|---|---|
 | Guests `/` | `guest.*` | Polls `/api/state` every few seconds; a phone is known by a server-issued guest ticket. |
 | Staff `/admin` | `admin.*` | The laptop desk: Tonight, Songs and Setup tabs. Every action sends the staff token. |
-| TV `/tv` | `tv.*`, `backdrop.js`, `themes.js` | Runs the queue: asks `/api/next`, plays the two stems through Web Audio, reports `/api/done`. Backdrops are WebGL shaders (`backdrop.js` is the engine, `themes.js` the scenes). |
+| TV `/tv` | `tv.*`, `backdrop.js`, `themes.js`, `dance.js` | Runs the queue: asks `/api/next`, plays the two stems through Web Audio, reports `/api/done`. Backdrops are WebGL shaders (`backdrop.js` is the engine, `themes.js` the scenes). `dance.js` is the dance-along: it finds a song's beats, plans moves and freezes from its words, and draws the dancer on a 2D canvas, all as a function of the song's time. |
 | Board `/board` | `tv.*` | The TV page that never unlocks: line-up, who sings, the join code. No sound, never runs the queue. |
 | Singer's screen `/stage` | `stage.*` | Follows the TV's playhead from `/api/state` and the song's words from `/api/lyrics`. |
 | Preview `/preview` | `tv.*` | The TV's demo song in a look, for staff on a phone. |

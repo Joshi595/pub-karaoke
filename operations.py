@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 METADATA = ("settings.json", "state.json", "history.json", "catalog-status.json", "guests.json",
-            "wishes.txt", "needs-attention.txt", "starter-songs.txt")
+            "wishes.txt", "needs-attention.txt", "starter-songs.txt", "dance-songs.txt")
 SONG_FILES = ("song.json", "lyrics.json", "instrumental.m4a", "vocals.m4a")
 
 

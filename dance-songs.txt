@@ -1,0 +1,80 @@
+# Dance-along songs: once made, these can play between singers with a dancer on the TV that the room copies.
+# One "Artist - Title" per line, then its moves: "verse moves / chorus moves". The chorus has the same moves every time.
+# Without moves, a song gets those of its kind of music.
+#
+# Sung words: common words are acted by themselves ("you" points at the room, "love" makes a heart, "night" sleeps).
+# word=move gives a word of this song a move of its own, two_words=move a few words together, word=none switches one off.
+#
+# Moves: handsUp clap step point sway roll twist wave stomp guitar robot turn march pump jump lasso heel claws hips monster
+#        swim glide shimmy cheers heart punch snap stack wag kick left right train ride egypt phone
+# Famous routines: macarena and saturday (16 beats), ketchup (12, for its "aserejé"). ymca: the four letters
+# Signs (for words): you me love look hear think crazy stop no up down strong sleep wake clock baby kiss bye gimme fire hot fly
+#        world hair face crown cry free rain shh jazz come first sing push shake stir knees ring chop thrust
+#
+# Choose songs with a steady beat: a song whose beat the TV can't follow plays as normal music.
+
+# Songs with a famous step
+Los del Río - Macarena | macarena / macarena
+Las Ketchup - The Ketchup Song (Aserejé) | sway hips snap / hips clap step aserejéjadejé=ketchup aserejéjade=ketchup
+Whigfield - Saturday Night | saturday clap / saturday
+PSY - Gangnam Style | ride snap ride / ride lasso ride lasso lady=shimmy
+Rednex - Cotton Eye Joe | heel ride lasso / heel lasso kick turn
+Steps - Tragedy | step sway snap / shimmy clap turn tragedy=face
+Michael Jackson - Thriller | snap monster claws / claws monster stomp thriller=claws
+The Bangles - Walk Like an Egyptian | egypt snap step / egypt egyptian=egypt
+Shakira - Waka Waka (This Time for Africa) | hips step wave / handsUp hips jump waka=push africa=handsUp
+Kylie Minogue - The Loco-Motion | train step clap / train hips train locomotion=train loco=train hips=hips jump=jump
+Carl Douglas - Kung Fu Fighting | snap kick step / punch kick chop=chop kung=chop fighting=punch
+Beyoncé - Single Ladies (Put a Ring on It) | hips snap step / shimmy hips ring=ring
+DJ Casper - Cha Cha Slide | step clap / step shimmy to_the_left=left to_the_right=right hop=jump hops=jump stomp=stomp clap=clap criss=knees knees=knees freeze=stop reverse=turn cha=shimmy now=none time=none
+Cupid - Cupid Shuffle | step shimmy / step clap to_the_right=right to_the_left=left kick=kick walk_it=turn now=none time=none
+Donikkl - So a schöner Tag (Fliegerlied) | sway clap wave / jump clap fliag=fly flieg=fly stark=strong groß=up hoch=up spring=jump schwimm=swim nimm=gimme moag=heart toag=world
+Olaf Henning - Cowboy und Indianer | ride step clap / lasso ride handsUp lasso=lasso cowboy=ride pferd=ride
+Black Lace - Agadoo | step clap / sway clap agadoo=clap push=push pineapple=push shake=shake tree=shake grind=stir coffee=stir to_the_left=left to_the_right=right jump=jump knees=knees
+Chubby Checker - The Twist | twist step / twist clap
+
+# Songs to dance to
+ABBA - Dancing Queen | sway step hips / point handsUp turn queen=crown
+ABBA - Gimme! Gimme! Gimme! (A Man After Midnight) | hips sway wave / roll claws pump gimme=gimme man=strong
+ABBA - Lay All Your Love on Me | robot hips step / heart sway handsUp
+ABBA - Mamma Mia | wag shimmy hips / clap sway turn mamma=face
+ABBA - Take a Chance on Me | snap march wave / point sway clap take=gimme
+ABBA - Voulez-Vous | hips roll shimmy / point clap turn voulezvous=come aha=jazz
+ABBA - Waterloo | march guitar wave / swim march clap waterloo=swim
+Aqua - Barbie Girl | robot wave hips / shimmy wave turn barbie=robot plastic=robot
+Billy Ray Cyrus - Achy Breaky Heart | heel lasso step / heel turn clap heart=heart
+Bobby (Boris) Pickett - Monster Mash | claws snap swim / monster stomp twist mash=stack monster=claws
+Britney Spears - Oops!... I Did It Again | robot hips snap / shimmy turn step oops=wag
+Brooks & Dunn - Boot Scootin' Boogie | lasso step clap / heel stomp turn
+Bruno Mars - Uptown Funk | snap glide shimmy / point roll pump uptown=up stop=stop
+Carly Rae Jepsen - Call Me Maybe | sway wave hips / shimmy clap step call=phone
+Chappell Roan - Pink Pony Club | sway hips shimmy / lasso handsUp jump pony=ride
+Cher - Believe | robot sway roll / pump handsUp shimmy
+Cyndi Lauper - Girls Just Want to Have Fun | wave shimmy hips / jump twist clap girls=hair
+Eurythmics - Sweet Dreams (Are Made of This) | robot snap march / sway robot handsUp
+Gala - Freed from Desire | sway roll wave / jump pump clap freed=free
+Gloria Gaynor - I Will Survive | sway snap march / wag point turn door=stop
+Grease - You're the One That I Want | snap hips twist / point shimmy jump chills=shake
+Helene Fischer - Atemlos durch die Nacht | sway step wave / handsUp jump clap atemlos=hot
+Joe Dassin - Les Champs-Élysées | march wave heel / sway march clap
+Lady Gaga - Bad Romance | robot hips snap / claws shimmy turn bad=claws
+Lady Gaga - Poker Face | snap robot wag / point hips robot read=look
+Luis Fonsi - Despacito | hips sway shimmy / hips roll turn despacito=down
+Michael Jackson - Beat It | snap guitar march / punch pump stomp beat=punch
+Michael Jackson - Billie Jean | snap hips point / glide turn snap one=first
+Nena - 99 Luftballons | march sway wave / jump march pump luftballons=fly
+One Direction - What Makes You Beautiful | wave step hips / jump handsUp clap
+Pitbull - Fireball | shimmy hips swim / roll jump pump fireball=handsUp
+Queen - Another One Bites the Dust | guitar snap stomp / punch guitar point dust=down
+Ray Parker Jr. - Ghostbusters | snap robot march / point shimmy clap call=phone ghostbusters=monster ghost=monster afraid=no
+Ricchi e Poveri - Sarà perché ti amo | step wave sway / clap sway turn
+ROSÉ - APT. | snap hips step / jump clap shimmy 아파트=stack uhhuh=wag 건배=cheers
+Shakira - Dai Dai | hips shimmy clap / roll jump hips dai=pump
+Shania Twain - Man! I Feel Like a Woman! | heel wag step / lasso hips turn man=strong woman=hair
+Spice Girls - Wannabe | point wag clap / shimmy jump wave slam=down
+The Champs - Tequila | twist hips swim / roll shimmy step tequila=cheers
+The Proclaimers - I'm Gonna Be (500 Miles) | march clap step / march stomp pump
+Village People - Y.M.C.A. | march point step / clap handsUp ymca=ymca man=strong
+Walk the Moon - Shut Up and Dance | step sway roll / twist jump clap
+Wham! - Wake Me Up Before You Go-Go | snap roll swim / jump twist wave jitterbug=snap gogo=march
+Whitney Houston - I Wanna Dance with Somebody | step hips snap / turn jump clap somebody=you

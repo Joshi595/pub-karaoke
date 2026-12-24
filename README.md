@@ -30,6 +30,7 @@ Nobody has to sit at the laptop.
 - **Songs made on demand.** A song nobody has picked before is made in 2–3 minutes (with an NVIDIA graphics card), before that guest's turn. While the laptop is idle, it makes the songs your venue is likely to want.
 - **Lyrics in time.** The song maker listens to the separated vocals and times every word against the singing. Staff can move a song's lyrics earlier or later, and one sync test sets the TV's delay.
 - **Applause and no silence.** When a singer finishes, an audience claps on the TV's speakers. While nobody is on stage, songs that are already made play with their words on the TV: any of them at random, but none that is in the line or was already sung that night.
+- **Dance-along.** Now and then a dancer comes on the TV between singers, drawn to match the venue's look, and the room copies the moves: they are on the beat, suit the song, show the famous steps where a song has them (Macarena, Gangnam Style, Y.M.C.A.) and act out words as they are sung. Two or three times a song the music stops: *Freeze!* A called singer always ends it at once.
 - **Your venue's look.** Five looks to choose from (stage, pub, neon, daylight, Halloween), plus your own name, logo, accent colour, icon and the song lists phones show. Special nights switch the look by date, by themselves. Each song also gets its own animated background on the TV.
 - **Works on any Wi-Fi.** Phones connect straight to the laptop, or through a free internet link when the Wi-Fi keeps devices apart.
 - **Offline once made.** Songs already made play without internet.
@@ -137,6 +138,8 @@ Everything else is on the staff page under **Venue look**, and saved in `setting
 
 **`starter-songs.txt`** is the hand-picked list: one `Artist - Title` per line, under `# Crowd favourites`, `# Irish` and `# German`. It fills those three lists and gives the song maker its first batch. The Irish and German sections are examples: edit them for your venue.
 
+**`dance-songs.txt`** is the list of songs the room can dance to: `Artist - Title | verse moves / chorus moves`, for example `ABBA - Waterloo | march guitar wave / swim march clap waterloo=swim`. `word=move` acts out a sung word. The names of the moves are at the top of the file; without any, a song gets moves for its kind of music. A song counts once it is made, and needs a steady beat: if the TV can't follow the beat, it plays as normal music. Restart after a change.
+
 To force a look for a song, add it after the title: `Nena - 99 Luftballons | neon80s`. The song looks are `celtic`, `neon80s`, `disco`, `rock`, `ballad`, `pop`, `halloween` and `cover` (colours from the album cover).
 
 ## Settings
@@ -158,6 +161,7 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |
 | `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play while nobody is on stage, with their words on the TV. Chosen at random, never one that is in the line, nor one sung that night unless nothing else is left. *Next track* on the staff page skips one. On for new installs; after an update, switch it on under *Tonight's event*. |
+| `dance_along` | Dance-along: about every third track between singers is a song from `dance-songs.txt`, with the dancer on the TV. Needs music between singers, and the TV's movement on full. *Start a dance* on the staff page starts one at any time, also with this off. On for new installs; after an update, switch it on under *Tonight's event*. |
 | `applause` | An audience claps on the TV's speakers when a singer has finished (on). Switched on the staff page under *On the TV for the room*. |
 | `internet_link` | Open the internet link when cloudflared is installed (on). *File only.* |
 | `port` | Local TV port (5000), bound only to loopback. *File only.* |

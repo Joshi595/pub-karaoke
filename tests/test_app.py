@@ -1760,6 +1760,80 @@ def test_staff_can_skip_the_track_between_singers(tmp_path):
     web.config["shutdown"]()
 
 
+def dance_venue(tmp_path, dances, n=6, **settings):
+    (tmp_path / "dance-songs.txt").write_text("# a comment - not a song\n" + "".join(f"A{i} - T{i} | clap / jump t{i}=point\n" for i in dances)
+                                              + "Nobody - Not Made | clap\nnot a song\n", encoding="utf-8")
+    return music_venue(tmp_path, n=n, **settings)
+
+
+def fillers(c, count):
+    """The next `count` tracks between singers: (id, its moves or None)."""
+    out = []
+    for _ in range(count):
+        c.post("/api/filler", json={"ended": out[-1][0] if out else None})
+        song = c.get("/api/state").json["idle"]["song"]
+        out.append((song["id"], song.get("dance")))
+    return out
+
+
+def test_every_third_track_between_singers_is_a_dance_song(tmp_path):
+    web = dance_venue(tmp_path, dances=(1, 2), dance_along=True)
+    tracks = fillers(web.test_client(), 12)
+    assert [i for i, (_, moves) in enumerate(tracks) if moves is not None] == [2, 5, 8, 11]
+    last = {"a1-t1": -1, "a2-t2": -1}                               # when each last played, as a dance or as music
+    for i, (slug, moves) in enumerate(tracks):
+        if moves is not None:
+            assert moves == f"clap / jump {slug[3:]}=point" and last[slug] == min(last.values())  # the one heard longest ago
+        if slug in last:
+            last[slug] = i
+    web.config["shutdown"]()
+
+
+def test_a_dance_is_never_a_song_in_the_line_or_sung_tonight(tmp_path):
+    web = dance_venue(tmp_path, dances=(0, 1), dance_along=True)
+    c, party = web.test_client(), web.config["party"]
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"})
+    c.post("/api/next", json={})
+    assert c.post("/api/done", json={"id": party.now_playing["id"]}).json["ok"]     # Anna sang a0
+    c.post("/api/queue", json={"name": "Ben", "device": "d2", "song_id": "a1-t1"})  # Ben waits with a1
+    tracks = fillers(c, 6)
+    assert all(moves is None for _, moves in tracks)                # no dance song left: the music goes on as without them
+    web.config["shutdown"]()
+
+
+def test_staff_can_start_a_dance_also_with_the_switch_off(tmp_path):
+    web = dance_venue(tmp_path, dances=(3,))
+    c = web.test_client()
+    ask = lambda **k: c.post("/api/admin/filler", json={"action": "dance"}, **k)
+    assert all(moves is None for _, moves in fillers(c, 7))         # switched off: none by itself
+    assert ask().status_code == 403
+    assert ask(headers=PIN).json["ok"]
+    assert c.get("/api/state").json["idle"]["song"] is None         # the TV fades the track out and asks for the next
+    assert fillers(c, 2)[0] == ("a3-t3", "clap / jump t3=point")
+    assert c.get("/api/state").json["idle"]["song"].get("dance") is None  # one dance, then music again
+    ask(headers=PIN)
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"})
+    c.post("/api/next", json={})                                    # a singer is called first: the dance is forgotten
+    c.post("/api/admin/skip", json={"id": web.config["party"].now_playing["id"]}, headers=PIN)
+    assert fillers(c, 1)[0][1] is None
+    staff = {"X-Staff": c.post("/api/admin/check", headers=PIN).json["token"]}
+    assert c.get("/api/state", headers=staff).json["dances"] == 1 and "dances" not in c.get("/api/state").json  # made ones, for the button
+    web.config["shutdown"]()
+
+
+def test_the_dance_along_is_off_after_an_update_and_on_for_new_installs(client, tmp_path):
+    rule = lambda: client.get("/api/state").json["rules"]["dance_along"]
+    assert rule() is False
+    assert client.post("/api/admin/settings", json={"dance_along": "yes"}, headers=PIN).status_code == 400
+    assert client.post("/api/admin/settings", json={"dance_along": True}, headers=PIN).status_code == 200
+    assert rule() is True
+    new = tmp_path / "new"
+    new.mkdir()
+    web = create_app(new)
+    assert web.config["settings"]["dance_along"] is True
+    web.config["shutdown"]()
+
+
 def test_music_between_singers_is_off_after_an_update_and_on_for_new_installs(client, tmp_path):
     assert client.get("/api/state").json["idle"]["music"] is False   # settings.json from before: no music it didn't ask for
     assert client.post("/api/filler", json={}).json["song"] is None

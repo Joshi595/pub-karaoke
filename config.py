@@ -53,6 +53,7 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"],
                     # music between singers: off for a venue updating from before it existed, on in a new settings.json
                     "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True,
+                    "dance_along": False,  # about every third of those tracks is a dance song with a dancer on the TV: off and on likewise
                     "interlude_seconds": 10,  # the card between two songs: the join code, who's next; 0 = none
                     "cheers": True,  # phones can cheer the singer: sparks on the TV, the count on the applause card
                     "applause": True,  # an audience claps on the TV's speakers when a singer has finished
@@ -199,6 +200,7 @@ EDITABLE = {
     "idle_music": flag,
     "idle_volume": number(0.1, 1),
     "idle_lyrics": flag,
+    "dance_along": flag,
     "cheers": flag,
     "applause": flag,
 }

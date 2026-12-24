@@ -360,6 +360,9 @@ fade after a time based on their length; errors stay until dismissed.
 ### TV scenes
 Lobby (venue name, join code, line-up), call-up (the marquee name, a countdown ring), singing (title card,
 lyrics, bottom bar, corner code), applause, and the interlude between songs. Each is a full-screen layer.
+A dance-along takes over the lobby, not a scene of its own: the dancer in the middle, the move's name big at the bottom left,
+the next move at the bottom right, the join code at the top right. The room mirrors the dancer, so its two hands and two
+shoes have two colours. A freeze tints the edges cold and says one word.
 Song backdrops sit under all of them, at full brightness behind the lyrics too.
 The title card names the singer first, then the song. A new lyric line fades in within 150ms and never
 slides. Calm and still take out everything that slides, jumps, bursts or grows; fades stay, and every

@@ -9,7 +9,7 @@ FILES = (
     "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md", "app.py", "config.py", "party.py", "catalog.py", "finder.py", "make_songs.py",
     "operations.py", "tv_link.py", "run_karaoke.py", "requirements.txt", "requirements-maker.txt",
     "starter-songs.txt", "dance-songs.txt", "setup.bat", "start-karaoke.bat", "install-autostart.ps1", "Setup-Pub-PC.bat",
-    "windows/pub-pc.ps1", "windows/laptop-bootstrap.bat", "windows/laptop.ps1", "docs/pub-pc-setup.md",
+    "windows/pub-pc.ps1", "windows/laptop-bootstrap.bat", "windows/laptop.ps1", "docs/pub-pc-setup.md", "docs/pub-pc-update.md",
 )
 
 

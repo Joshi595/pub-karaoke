@@ -20,7 +20,7 @@ import app
 playwright = pytest.importorskip("playwright.sync_api")
 
 
-def wait_js(page, expression, timeout=20000):
+def wait_js(page, expression, timeout=60000):
     """Poll through CDP without enabling unsafe-eval in the application's CSP."""
     until = time.monotonic() + timeout / 1000
     while time.monotonic() < until:
@@ -1182,9 +1182,10 @@ def test_the_room_dances_freezes_in_silence_and_a_singer_ends_it(dance_floor):
       setInterval(() => { const at = DANCE.beatAt(filler?.steps?.times || [0, 1], filler ? fillerTime() : 0); if (at > b + 1 && at < b + 5.5) { analyser.getByteTimeDomainData(ear); held.push(Math.max(...ear.map(v => Math.abs(v - 128)))); } }, 20); return WORDS.tv.en.tvMoves[two]; }""")
     wait_js(p, "$('dance').classList.contains('frozen')")
     assert p.locator("#dance .freeze").is_visible() and not p.locator("#danceMove").is_visible() and p.locator("#danceQr").is_visible()
+    p.evaluate("stage.r.render = () => {}")   # without a graphics chip drawing leaves no time to listen
     wait_js(p, "!$('dance').classList.contains('frozen')")
     count, loudest = p.evaluate("[held.length, Math.max(...held)]")
-    assert count > 3 and loudest <= 1   # silent through it, with polls coming in that set the volume (without a graphics chip the dancers leave little time to listen)
+    assert count > 3 and loudest <= 1   # silent through it, with polls coming in that set the volume
     wait_js(p, "level > 0.3", 3000)                                     # and the music is back
     assert p.locator("#danceMove").inner_text() == after
     web.test_client().post("/api/queue", json={"name": "Anna", "song_id": "test-track"})

@@ -3207,7 +3207,7 @@ def test_staff_pick_who_dances_and_in_which_place(dance_floor, stage, browser):
     p.on("pageerror", lambda e: errors.append(str(e)))
     who = lambda: tv.evaluate("stage.who()")  # the middle, left, right
     try:
-        dance(); wait_js(tv, "!!filler?.steps"); before = who()
+        dance(); wait_js(tv, "!!filler?.steps"); tv.evaluate("filler.sources.forEach(s => { s.loop = true; })"); before = who()  # a slow computer needs longer than the song lasts
         p.goto(stage[1] + "/admin"); p.fill("#pin", "999999"); p.press("#pin", "Enter"); p.click("#crewOpen")
         assert p.locator("#crewPlaces .dancer").count() == 3 and p.locator("#crewCast .dancer").count() == 38  # everybody, and a surprise
         assert p.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)($('crewClose').getBoundingClientRect())")  # the way out needs no scrolling

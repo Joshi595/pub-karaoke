@@ -99,7 +99,11 @@ Pages that are open load the new version by themselves; the TV waits until no so
 
 Songs are not part of the code. To take them from one PC to another, copy the song's folders in `library/`. To make all
 songs of a list that are still missing, for example the dance songs, run
-`.venv-maker\Scripts\python make_songs.py --list dance-songs.txt` in the app's folder on a day without karaoke.
+`.venv-maker\Scripts\python make_songs.py --list dance-songs.txt` in the app's folder on a day without karaoke, with the
+app closed.
+
+Claude Code or another agent on the pub PC can do all of this, the songs included:
+[docs/pub-pc-update.md](docs/pub-pc-update.md).
 
 ## Uninstalling
 

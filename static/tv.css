@@ -105,12 +105,12 @@ body { font-family: var(--body-font); }
 .singalong .lines .next { opacity: .6; }
 .singalong .hint { margin: 1.5vh 0 0; font-size: var(--tv-floor); line-height: 1.3; opacity: .85; }
 
-/* dance-along: a dancer in the middle, what to do on the left, the join code and the next move on the right */
+/* dance-along: the dancers over the whole screen, what to do on the left, the join code and the next move on the right */
 #dance { position: absolute; inset: 0; }
 #dance p { margin: 0; }
 :is(#dance, #lobby.dancing .lineup) p { -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; stroke-linejoin: round; }  /* outlined letters, no dark box */
 :is(#danceCard, #dance .then) p { -webkit-text-stroke: 0; }  /* these stand on a dark ground */
-#dancer { position: absolute; left: 50%; bottom: 3vh; width: 100vh; height: 88vh; transform: translateX(-50%); }
+#dancer { position: absolute; inset: 0; width: 100%; height: 100%; }
 #dance .top { position: absolute; top: var(--safe-y); left: var(--safe-x); white-space: nowrap; }
 #dance .head { font: 400 var(--tv-s)/1.2 var(--headline-font); color: var(--accent); }
 #dance .head::first-line, #dance .freeze::first-line { font-size: var(--tv-lyric); }
@@ -118,7 +118,8 @@ body { font-family: var(--body-font); }
 #dance .move { position: absolute; left: var(--safe-x); bottom: var(--safe-y); width: 30vw; font-size: var(--tv-s); line-height: 1.2; }
 #dance .move .name { font: 400 var(--tv-title)/1.05 var(--headline-font); }  /* fitName() sizes it */
 #dance .then { position: absolute; right: var(--safe-x); bottom: var(--safe-y); width: 34vh; padding: 1.5vh 0; border-radius: 2vh; background: var(--panel); text-align: center; font-size: var(--tv-floor); }
-#dance .then canvas { width: 30vh; height: 28vh; }
+#dance .then img { display: block; height: 26vh; margin: 0 auto; }
+#dance .then img.flip { transform: scaleX(-1); }
 #dance .then .name { padding: 0 1vh; font: 400 var(--tv-s)/1.1 var(--headline-font); color: var(--accent); overflow-wrap: anywhere; }
 #dance .then .bar { height: 1vh; margin: 1vh 2vh 0; border-radius: 1vh; background: #ffffff33; overflow: hidden; }
 #dance .then .bar i { display: block; height: 100%; background: var(--accent); }
@@ -132,9 +133,8 @@ body { font-family: var(--body-font); }
 #lobby.dancing .lineup .msg { font-size: var(--tv-s); }
 #lobby.dancing .prep .bar { display: none; }
 @media (max-aspect-ratio: 3/2) {  /* 4:3: less room beside the dancer */
-  #dancer { width: 70vh; height: 66vh; }
   #lobby.dancing .lineup { width: 30vw; }
-  #dance .then { width: 26vh; } #dance .then canvas { width: 24vh; height: 22vh; }
+  #dance .then { width: 26vh; } #dance .then img { height: 20vh; }
 }
 
 /* up next */

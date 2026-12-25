@@ -1,80 +1,210 @@
-# Dance-along songs: once made, these can play between singers with a dancer on the TV that the room copies.
+# Dance-along songs: once made, these can play between singers with dancers on the TV that the room copies.
 # One "Artist - Title" per line, then its moves: "verse moves / chorus moves". The chorus has the same moves every time.
 # Without moves, a song gets those of its kind of music.
 #
 # Sung words: common words are acted by themselves ("you" points at the room, "love" makes a heart, "night" sleeps).
 # word=move gives a word of this song a move of its own, two_words=move a few words together, word=none switches one off.
 #
-# Moves: handsUp clap step point sway roll twist wave stomp guitar robot turn march pump jump lasso heel claws hips monster
-#        swim glide shimmy cheers heart punch snap stack wag kick left right train ride egypt phone
+# Moves, all from real dancers. Easy: step swing sides skip hands circle claphigh handsUp point wide disco bounce march jump
+#        Cool: cool robot snake glide run cross pot whip hat low dip drive feet heel hero surf sprinkler wings twist knees turn
+#        Strong: punch kick highlow stomp ride lasso claws monster   Latin: hips shimmy   For a word: left right train egypt
 # Famous routines: macarena and saturday (16 beats), ketchup (12, for its "aserejé"). ymca: the four letters
-# Signs (for words): you me love look hear think crazy stop no up down strong sleep wake clock baby kiss bye gimme fire hot fly
-#        world hair face crown cry free rain shh jazz come first sing push shake stir knees ring chop thrust
+# Signs, made with the arms alone (for words): you me love look hear think crazy stop no up down strong sleep wake clock baby
+#        kiss bye gimme fire hot fly world hair face crown cry free rain shh jazz come first sing push shake stir ring chop
+#        clap snap wag wave sway roll pump swim heart guitar stack phone cheers reach
 #
 # Choose songs with a steady beat: a song whose beat the TV can't follow plays as normal music.
 
 # Songs with a famous step
 Los del Río - Macarena | macarena / macarena
-Las Ketchup - The Ketchup Song (Aserejé) | sway hips snap / hips clap step aserejéjadejé=ketchup aserejéjade=ketchup
-Whigfield - Saturday Night | saturday clap / saturday
-PSY - Gangnam Style | ride snap ride / ride lasso ride lasso lady=shimmy
-Rednex - Cotton Eye Joe | heel ride lasso / heel lasso kick turn
-Steps - Tragedy | step sway snap / shimmy clap turn tragedy=face
-Michael Jackson - Thriller | snap monster claws / claws monster stomp thriller=claws
-The Bangles - Walk Like an Egyptian | egypt snap step / egypt egyptian=egypt
-Shakira - Waka Waka (This Time for Africa) | hips step wave / handsUp hips jump waka=push africa=handsUp
-Kylie Minogue - The Loco-Motion | train step clap / train hips train locomotion=train loco=train hips=hips jump=jump
-Carl Douglas - Kung Fu Fighting | snap kick step / punch kick chop=chop kung=chop fighting=punch
-Beyoncé - Single Ladies (Put a Ring on It) | hips snap step / shimmy hips ring=ring
-DJ Casper - Cha Cha Slide | step clap / step shimmy to_the_left=left to_the_right=right hop=jump hops=jump stomp=stomp clap=clap criss=knees knees=knees freeze=stop reverse=turn cha=shimmy now=none time=none
-Cupid - Cupid Shuffle | step shimmy / step clap to_the_right=right to_the_left=left kick=kick walk_it=turn now=none time=none
-Donikkl - So a schöner Tag (Fliegerlied) | sway clap wave / jump clap fliag=fly flieg=fly stark=strong groß=up hoch=up spring=jump schwimm=swim nimm=gimme moag=heart toag=world
-Olaf Henning - Cowboy und Indianer | ride step clap / lasso ride handsUp lasso=lasso cowboy=ride pferd=ride
-Black Lace - Agadoo | step clap / sway clap agadoo=clap push=push pineapple=push shake=shake tree=shake grind=stir coffee=stir to_the_left=left to_the_right=right jump=jump knees=knees
-Chubby Checker - The Twist | twist step / twist clap
+Las Ketchup - The Ketchup Song (Aserejé) | swing hips cool / hips knees shimmy aserejéjadejé=ketchup aserejéjade=ketchup
+Whigfield - Saturday Night | saturday swing / saturday
+PSY - Gangnam Style | ride drive wide / ride lasso
+Rednex - Cotton Eye Joe | heel skip ride / heel lasso kick turn
+Steps - Tragedy | step swing glide / sides claphigh turn tragedy=face
+Michael Jackson - Thriller | cool monster claws / claws monster stomp thriller=claws
+The Bangles - Walk Like an Egyptian | egypt cool step / egypt egyptian=egypt
+Shakira - Waka Waka (This Time for Africa) | hips step hands / handsUp hips jump waka=push africa=handsUp
+Kylie Minogue - The Loco-Motion | train step swing / train hips train locomotion=train hips=hips jump=jump
+Carl Douglas - Kung Fu Fighting | cool kick whip / punch kick chopping=chop kung=chop fighting=punch
+Beyoncé - Single Ladies (Put a Ring on It) | hips cool cross / shimmy hips hands ring=ring
+DJ Casper - Cha Cha Slide | step swing / step shimmy to_the_left=left to_the_right=right hop=jump hops=jump stomp=stomp clap=clap criscross=cross knees=knees freeze=stop reverse=turn cha=shimmy now=none time=none
+Cupid - Cupid Shuffle | step shimmy / step hands to_the_right=right to_the_left=left kick=kick walk_it=turn now=none time=none
+Black Lace - Agadoo | step swing / swing claphigh agadoo=clap push=push pineapple=push shake=shake tree=shake grind=stir coffee=stir to_the_left=left to_the_right=right jump=jump knees=knees
+Chubby Checker - The Twist | twist step / twist knees
+Queen - We Will Rock You | stomp / stomp
+Queen - Radio Ga Ga | cool step swing / claphigh
+LMFAO - Party Rock Anthem | cool drive run / run feet jump shufflin=run
+The Weeknd - Blinding Lights | run glide cool / run kick punch blinding=look
+Ottawan - Hands Up (Give Me Your Heart) | disco step swing / handsUp circle hands_up=handsUp heart=heart
+Rick Astley - Never Gonna Give You Up | swing cool step / swing sides hands never=no cry=cry goodbye=bye
 
 # Songs to dance to
-ABBA - Dancing Queen | sway step hips / point handsUp turn queen=crown
-ABBA - Gimme! Gimme! Gimme! (A Man After Midnight) | hips sway wave / roll claws pump gimme=gimme man=strong
-ABBA - Lay All Your Love on Me | robot hips step / heart sway handsUp
-ABBA - Mamma Mia | wag shimmy hips / clap sway turn mamma=face
-ABBA - Take a Chance on Me | snap march wave / point sway clap take=gimme
-ABBA - Voulez-Vous | hips roll shimmy / point clap turn voulezvous=come aha=jazz
-ABBA - Waterloo | march guitar wave / swim march clap waterloo=swim
-Aqua - Barbie Girl | robot wave hips / shimmy wave turn barbie=robot plastic=robot
-Billy Ray Cyrus - Achy Breaky Heart | heel lasso step / heel turn clap heart=heart
-Bobby (Boris) Pickett - Monster Mash | claws snap swim / monster stomp twist mash=stack monster=claws
-Britney Spears - Oops!... I Did It Again | robot hips snap / shimmy turn step oops=wag
-Brooks & Dunn - Boot Scootin' Boogie | lasso step clap / heel stomp turn
-Bruno Mars - Uptown Funk | snap glide shimmy / point roll pump uptown=up stop=stop
-Carly Rae Jepsen - Call Me Maybe | sway wave hips / shimmy clap step call=phone
-Chappell Roan - Pink Pony Club | sway hips shimmy / lasso handsUp jump pony=ride
-Cher - Believe | robot sway roll / pump handsUp shimmy
-Cyndi Lauper - Girls Just Want to Have Fun | wave shimmy hips / jump twist clap girls=hair
-Eurythmics - Sweet Dreams (Are Made of This) | robot snap march / sway robot handsUp
-Gala - Freed from Desire | sway roll wave / jump pump clap freed=free
-Gloria Gaynor - I Will Survive | sway snap march / wag point turn door=stop
-Grease - You're the One That I Want | snap hips twist / point shimmy jump chills=shake
-Helene Fischer - Atemlos durch die Nacht | sway step wave / handsUp jump clap atemlos=hot
-Joe Dassin - Les Champs-Élysées | march wave heel / sway march clap
-Lady Gaga - Bad Romance | robot hips snap / claws shimmy turn bad=claws
-Lady Gaga - Poker Face | snap robot wag / point hips robot read=look
-Luis Fonsi - Despacito | hips sway shimmy / hips roll turn despacito=down
-Michael Jackson - Beat It | snap guitar march / punch pump stomp beat=punch
-Michael Jackson - Billie Jean | snap hips point / glide turn snap one=first
-Nena - 99 Luftballons | march sway wave / jump march pump luftballons=fly
-One Direction - What Makes You Beautiful | wave step hips / jump handsUp clap
-Pitbull - Fireball | shimmy hips swim / roll jump pump fireball=handsUp
-Queen - Another One Bites the Dust | guitar snap stomp / punch guitar point dust=down
-Ray Parker Jr. - Ghostbusters | snap robot march / point shimmy clap call=phone ghostbusters=monster ghost=monster afraid=no
-Ricchi e Poveri - Sarà perché ti amo | step wave sway / clap sway turn
-ROSÉ - APT. | snap hips step / jump clap shimmy 아파트=stack uhhuh=wag 건배=cheers
-Shakira - Dai Dai | hips shimmy clap / roll jump hips dai=pump
-Shania Twain - Man! I Feel Like a Woman! | heel wag step / lasso hips turn man=strong woman=hair
-Spice Girls - Wannabe | point wag clap / shimmy jump wave slam=down
-The Champs - Tequila | twist hips swim / roll shimmy step tequila=cheers
-The Proclaimers - I'm Gonna Be (500 Miles) | march clap step / march stomp pump
-Village People - Y.M.C.A. | march point step / clap handsUp ymca=ymca man=strong
-Walk the Moon - Shut Up and Dance | step sway roll / twist jump clap
-Wham! - Wake Me Up Before You Go-Go | snap roll swim / jump twist wave jitterbug=snap gogo=march
-Whitney Houston - I Wanna Dance with Somebody | step hips snap / turn jump clap somebody=you
+a-ha - Take on Me | skip run cool / feet handsUp run gone=bye
+ABBA - Dancing Queen | step wide dip / point handsUp skip queen=crown
+ABBA - Does Your Mother Know | twist cool sprinkler / sides twist swing mother=think
+ABBA - Gimme! Gimme! Gimme! (A Man After Midnight) | glide hips snake / sides drive circle gimme=gimme man=strong
+ABBA - Lay All Your Love on Me | robot glide dip / circle sides handsUp
+ABBA - Mamma Mia | step heel skip / handsUp wide march mamma=face
+ABBA - Money, Money, Money | robot pot march / sides circle cool money=gimme rich=crown
+ABBA - Super Trouper | step swing sides / circle disco point
+ABBA - Take a Chance on Me | march skip swing / point sides claphigh take=gimme
+ABBA - Voulez-Vous | hips glide snake / point turn sides voulezvous=come aha=jazz
+ABBA - Waterloo | march drive skip / swing march claphigh waterloo=swim
+Amy Winehouse - Valerie | swing hands cool / feet twist swing valerie=come
+Aqua - Barbie Girl | robot hips hands / shimmy sides turn barbie=robot plastic=robot
+Avicii - Wake Me Up! | march heel swing / jump lasso heel wake=wake
+Baccara - Yes Sir, I Can Boogie | hips glide sides / twist circle hips boogie=roll
+Baha Men - Who Let the Dogs Out? | bounce wide low / jump punch hips
+Bill Haley & His Comets - Rock Around the Clock | twist kick skip / twist knees feet clock=clock rock=guitar
+Billy Ray Cyrus - Achy Breaky Heart | heel lasso step / heel turn claphigh heart=heart
+Black Eyed Peas - I Gotta Feeling | whip bounce hands / jump handsUp claphigh feeling=heart mazel=cheers
+Bobby (Boris) Pickett - Monster Mash | claws cool snake / monster stomp twist mash=stack monster=claws
+Bon Jovi - It's My Life | bounce march drive / jump punch highlow life=strong alive=jump
+Bon Jovi - Livin' on a Prayer | drive cool march / highlow jump handsUp hand=reach
+Boney M. - Daddy Cool | cool sides pot / disco hips drive crazy=crazy daddy=cool
+Boney M. - Rasputin | highlow march kick / kick highlow claphigh rasputin=punch
+Britney Spears - ...Baby One More Time | cool hips cross / snake hands low baby=baby
+Britney Spears - Oops!... I Did It Again | robot hips cool / shimmy turn cross oops=wag
+Britney Spears - Toxic | snake hips glide / claws low snake toxic=stop
+Brooks & Dunn - Boot Scootin' Boogie | lasso step skip / heel stomp turn
+Bruno Mars - Uptown Funk | cool drive pot / wide run snake uptown=up stop=stop
+Calvin Harris - Feels | cool swing dip / hips hands swing afraid=no
+Carly Rae Jepsen - Call Me Maybe | swing step hips / hands jump skip call=phone
+Chappell Roan - Pink Pony Club | sides hips glide / lasso handsUp jump pony=ride
+Cher - Believe | robot glide snake / handsUp drive circle
+Culture Beat - Mr. Vain | run robot bounce / jump punch run
+Cyndi Lauper - Girls Just Want to Have Fun | skip hands hips / jump twist claphigh girls=hair
+Daddy Yankee - La gasolina | low hips cool / knees jump shimmy gasolina=pump
+David Guetta - Titanium | robot bounce dip / hero jump handsUp titanium=strong shoot=push
+Dirty Dancing - (I've Had) The Time of My Life | hips step swing / turn circle hips
+Dolly Parton - 9 to 5 | march drive heel / feet skip heel nine=clock
+Donna Summer - Hot Stuff | disco hips drive / sides disco low hot=hot
+Dua Lipa - Levitating | glide dip hands / sides circle hands levitating=fly
+Earth, Wind & Fire - September | step wide sides / disco circle skip september=point
+Ed Sheeran - Galway Girl | heel skip step / feet jump heel girl=hair fiddle=guitar
+Eiffel 65 - Blue (Da Ba Dee) | robot bounce whip / jump robot wide blue=world
+Elton John - I'm Still Standing | feet cross cool / punch circle kick standing=strong
+Enrique Iglesias - Bailando | hips swing shimmy / hips circle low bailando=roll
+Eurythmics - Sweet Dreams (Are Made of This) | robot glide march / snake robot handsUp
+Gala - Freed from Desire | step hands swing / jump claphigh punch freed=free
+Gloria Gaynor - I Will Survive | step cool march / disco point turn survive=strong door=stop
+Grease - You're the One That I Want | cool hips twist / point shimmy jump chills=shake
+Haddaway - What Is Love | bounce cool snake / handsUp run circle
+Justin Bieber - Baby | step cool swing / hands sides low baby=baby
+Kaoma - Lambada | hips swing shimmy / hips turn shimmy
+Kesha - TiK ToK | cool wide low / jump hands run tik=clock clock=clock dj=hear
+KPop Demon Hunters - Golden | cool whip glide / circle hero jump golden=crown upupup=up
+Lady Gaga - Bad Romance | robot hips cool / claws monster turn bad=claws
+Lady Gaga - Poker Face | cool robot hat / point hips robot read=look
+Los Lobos - La Bamba | twist step hips / kick twist claphigh bamba=roll
+Lou Bega - Mambo No. 5 | hips swing cool / shimmy twist hips step_left=left step_right=right clap=clap mambo=roll
+Luis Fonsi - Despacito | hips swing shimmy / hips low turn despacito=down
+Madonna - Like a Prayer | swing step glide / claphigh circle hands voice=hear
+Michael Jackson - Beat It | cool punch march / punch highlow stomp beat=punch
+Michael Jackson - Billie Jean | cool hips point / glide turn cool one=first
+Miley Cyrus - Flowers | cool hips glide / sides swing hands myself=me
+Miley Cyrus - Party in the U.S.A. | hands swing cool / handsUp low sides hands=handsUp hips=hips usa=handsUp
+Modern Talking - You're My Heart, You're My Soul | step sides glide / circle swing sides heart=heart soul=me
+Mr. President - Coco Jambo | hips surf swing / hands hips circle
+Nancy Sinatra - These Boots Are Made for Walkin' | cool march heel / march stomp heel walk=march walkin=march
+Neil Diamond - Sweet Caroline | step swing circle / claphigh circle swing good=pump caroline=handsUp reaching=reach
+O-Zone - Dragostea din tei | bounce step hands / jump handsUp circle
+One Direction - What Makes You Beautiful | hands whip swing / jump handsUp claphigh beautiful=face
+Opus - Live Is Life | march step swing / claphigh handsUp circle life=handsUp
+Pet Shop Boys - Go West | march sides step / circle march handsUp west=point
+Pharrell Williams - Happy | step hands cool / claphigh feet swing clap=clap happy=jazz
+Pitbull - Fireball | shimmy hips cool / hands jump drive fireball=handsUp
+Pitbull - Hotel Room Service | cool low hips / bounce hands low forget=wag
+Pitbull - International Love | sprinkler hands swing / circle handsUp hands international=world
+Queen - Another One Bites the Dust | cool stomp drive / punch low pot dust=down
+Queen - Crazy Little Thing Called Love | twist cool heel / twist swing knees crazy=crazy
+Queen - I Want to Break Free | march skip sprinkler / circle hero sides free=free
+Ray Parker Jr. - Ghostbusters | cool robot march / monster claws point call=phone ghostbusters=monster ghost=monster afraid=no
+Ricky Martin - Livin' La Vida Loca | hips cross cool / shimmy hips punch loca=crazy
+ROSÉ - APT. | cool hips whip / jump hands bounce 아파트=stack uhhuh=wag 건배=cheers
+Roy Orbison - Oh, Pretty Woman | march cool hat / sides swing twist pretty=face walking=march
+Shaboozey - A Bar Song (Tipsy) | heel cool hat / heel lasso stomp bar=cheers tipsy=crazy
+Shakira - Dai Dai | hips shimmy hands / drive jump hips dai=pump
+Shakira - Hips Don't Lie | hips shimmy snake / hips low shimmy hips=hips
+Shakira - Whenever, Wherever | hips knees shimmy / hips circle knees
+Shania Twain - Man! I Feel Like a Woman! | heel cool hat / lasso hips turn man=strong woman=hair
+Simple Minds - Don't You (Forget About Me) | glide step cool / circle wide punch forget=think walk=march
+Sister Sledge - We Are Family | step sides glide / disco hands circle family=world
+Smash Mouth - All Star | cool wide surf / run hands jump star=point
+Spice Girls - Wannabe | cool cross whip / shimmy jump hands slam=down
+Stevie Wonder - Superstition | cool pot dip / low snake drive superstition=crazy
+Survivor - Eye of the Tiger | punch march drive / punch highlow claws tiger=claws
+The Champs - Tequila | twist hips cool / shimmy knees surf tequila=cheers
+The Killers - Mr. Brightside | bounce run drive / jump punch highlow
+The Proclaimers - I'm Gonna Be (500 Miles) | march step heel / march stomp claphigh miles=march
+Tones and I - Dance Monkey | swing cool snake / wings jump hands monkey=wings
+Toto - Africa | swing step glide / circle wings step rains=rain africa=handsUp
+Van Morrison - Brown Eyed Girl | twist skip step / swing feet skip browneyed=look
+Vanilla Ice - Ice Ice Baby | cool pot hat / run cross cool ice_ice=shake stop=stop
+Vengaboys - Boom, Boom, Boom, Boom!! | bounce hips whip / jump shimmy drive boom=pump
+Village People - Y.M.C.A. | march disco step / disco handsUp ymca=ymca
+Walk the Moon - Shut Up and Dance | whip cool glide / twist jump claphigh shut=shh
+Weather Girls - It's Raining Men | step drive hands / disco jump circle raining=rain men=strong
+Wham! - Last Christmas | step swing glide / swing sides circle heart=heart away=bye
+Wham! - Wake Me Up Before You Go-Go | swing cool skip / jump twist feet jitterbug=snap gogo=march
+Whitney Houston - I Wanna Dance with Somebody | step hips swing / turn jump claphigh somebody=you
+Zara Larsson - Lush Life | hands cross cool / cross feet hands
+Zara Larsson - Midnight Sun | glide step hands / circle hips sides midnight=clock sun=wake
+
+# Songs from France and Italy
+Desireless - Voyage, voyage | glide step robot / circle sides glide voyage=fly
+Gilbert Montagné - On va s'aimer | step hands swing / circle claphigh swing saimer=love
+Images - Les démons de minuit | step sides cool / handsUp glide claws minuit=clock démons=claws
+Joe Dassin - Les Champs-Élysées | march swing heel / swing march claphigh
+Raffaella Carrà - Pedro (mi sono innamorata seduta stante) | bounce skip step / turn claphigh jump
+Ricchi e Poveri - Sarà perché ti amo | step skip swing / claphigh circle turn
+
+# German songs
+Andrea Berg - Du hast mich tausendmal belogen | step swing glide / sides circle claphigh tausendmal=wag belogen=wag
+Andreas Bourani - Auf uns | step bounce swing / jump handsUp circle auf_uns=cheers
+Andreas Gabalier - Hulapalu | skip heel swing / claphigh hips jump hulapalu=hips
+Blümchen - Herz an Herz | run bounce hands / jump circle run herz=heart
+Costa Cordalis - Anita | hips step swing / turn claphigh hips anita=come
+Cro - Einmal um die Welt | cool wide low / hands circle wide welt=world geld=gimme
+Culcha Candela - Hamma! | cool low pot / hips shimmy hands hamma=stack
+Culcha Candela - Monsta | cool low wide / claws monster jump monsta=claws angst=no
+Die Draufgänger - Cordula grün | swing skip heel / claphigh twist turn cordula=wave
+Die Toten Hosen - Tage wie diese | bounce step march / jump handsUp circle unendlichkeit=world
+DJ Ötzi - Anton Aus Tirol | skip heel march / kick claphigh jump anton=strong tirol=handsUp
+DJ Ötzi - Ein Stern (...der deinen Namen trägt) | step swing sides / circle handsUp swing stern=up
+DJ Ötzi - Hey Baby | swing heel skip / claphigh circle twist baby=baby
+Donikkl - So a schöner Tag (Fliegerlied) | swing hands skip / jump claphigh fliag=fly stark=strong groß=up hoch=up spring=jump schwimm=swim nimm=gimme moag=heart toag=world
+Drafi Deutscher - Marmor, Stein Und Eisen Bricht | step heel cool / highlow swing claphigh dam=punch bricht=chop weine=cry
+Dschinghis Khan - Dschinghis Khan | ride march kick / highlow ride punch reiter=ride ritten=ride khan=strong
+Dschinghis Khan - Moskau | march kick skip / highlow kick jump moskau=handsUp wodka=cheers
+Falco - Rock Me Amadeus | cool robot hat / punch wide cool amadeus=crown
+Geier Sturzflug - Bruttosozialprodukt | march drive pot / highlow drive claphigh hände=push
+Helene Fischer - Atemlos durch die Nacht | step hands swing / handsUp jump claphigh atemlos=hot
+Helene Fischer - Herzbeben | whip run bounce / jump circle punch herzbeben=heart
+Helene Fischer - Luftballon | step skip swing / circle jump hands luftballon=fly
+Höhner - Viva Colonia | march swing step / claphigh circle swing viva=handsUp durst=cheers
+Jürgen Drews - Ein Bett im Kornfeld | heel lasso swing / circle swing heel bett=sleep
+Marianne Rosenberg - Er gehört zu mir | step sides glide / swing circle sides mir=me
+Mark Forster - Chöre | sprinkler hands cool / claphigh jump circle chöre=sing
+Markus - Ich will Spaß | bounce drive robot / jump punch drive spaß=jazz gas=push
+Matthias Reim - Verdammt, Ich Lieb' Dich | step cool drive / highlow sides punch verdammt=punch lieb=love
+Mickie Krause - Schatzi schenk mir ein Foto | swing step heel / claphigh sides swing schatzi=kiss foto=look
+Münchener Freiheit - Ohne Dich (schlaf' ich heut' nacht nicht ein) | step swing glide / circle sides step schlaf=sleep
+Nena - 99 Luftballons | march step cool / jump march run luftballons=fly
+Nena - Irgendwie, Irgendwo, Irgendwann | step glide run / sides circle jump irgendwann=clock
+Oimara - Wackelkontakt | robot hips cool / shimmy knees jump wackelkontakt=shake
+Olaf Henning - Cowboy und Indianer | ride step hat / lasso ride handsUp lasso=lasso cowboy=ride reiten=ride
+Peter Fox - Haus Am See | cool hat dip / swing wide hands see=swim
+Peter Schilling - Major Tom (Völlig Losgelöst) | robot glide cool / hero circle glide losgelöst=fly erde=world
+Riegler Hias - Gloana Bauer | march heel skip / kick claphigh stomp bauer=strong
+Roland Kaiser - Joana | step swing glide / sides circle claphigh joana=come
+Roy Bianco & Die Abbrunzati Boys - Bella Napoli | step swing skip / circle claphigh hips napoli=kiss
+Spider Murphy Gang - Schickeria | cool twist robot / twist hands knees schickeria=crown
+Spider Murphy Gang - Skandal im Sperrbezirk | cool twist drive / jump twist highlow skandal=handsUp rosi=phone
+Udo Jürgens - Aber bitte mit Sahne | step swing dip / sides claphigh march sahne=stir
+Udo Jürgens - Griechischer Wein | swing step sides / circle claphigh swing wein=cheers
+Udo Jürgens - Ich war noch niemals in New York | step glide swing / circle hero sides niemals=no hawaii=swim
+Vicky Léandros - Ich liebe das leben | step glide hands / circle turn swing leben=jazz
+Wolfgang Petry - Verlieben, Verloren, Vergessen, Verzeih'n | step twist swing / claphigh sides highlow verlieben=love verloren=cry vergessen=think verzeihn=heart
+Wolfgang Petry - Wahnsinn | step drive swing / highlow claphigh jump wahnsinn=crazy hölle=punch

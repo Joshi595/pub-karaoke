@@ -468,17 +468,25 @@ function idleLyrics() {
 }
 
 // ---------------------------------------------------------------- dance-along
-// Some of the tracks between singers are dance songs; the server says which, with their moves (dance-songs.txt). A dancer
-// takes the lobby then and the room copies it (dance.js). In a freeze the sound stops too: `hold` closes. It is the
+// Some of the tracks between singers are dance songs; the server says which, with their moves (dance-songs.txt). Three
+// dancers take the lobby then and the room copies them (dance.js plans, dancers.js draws; it and its 3D library load with
+// the first dance). In a freeze the sound stops too: `hold` closes. It is the
 // track's own gain: `gain` goes back to the staff's volume at every poll.
 const STEADY = 0.88;  // the share of alike gaps between beats a dance needs; below it the song plays as normal music
+let stage = null;
 async function danceSteps(pick, bufs) {
   if (typeof pick.dance !== "string" || motionNow() !== "full") return null;
   try {
-    const { times, steady } = await DANCE.beats(bufs.inst), nudge = bufs.song?.sync?.nudge || 0;  // staff's shift of its words
-    return steady < STEADY ? null : { times, parts: DANCE.plan(times.map(t => t + nudge), bufs.lyrics || [], pick.dance, bufs.song?.theme) };
-  } catch (e) { console.error(e); return null; }
+    const beat = await DANCE.beats(bufs.inst), shift = bufs.song?.sync?.nudge || 0, lyrics = bufs.lyrics || [];  // shift: staff's, of its words
+    if (beat.steady < STEADY) return null;
+    stage ||= await (await import("/static/dancers.js")).openStage($("dancer"));
+    await cast();
+    return { ...beat, shift, lyrics, voice: DANCE.voice(bufs.voc), parts: DANCE.plan(beat.times.map(t => t + shift), lyrics, pick.dance, bufs.song?.theme, beat.change, beat.loud, await DANCE.highs(bufs.voc, beat.times)) };
+  } catch (e) { console.warn("No dance:", e); return null; }  // no 3D on this computer, or a file is missing: the song plays as music
 }
+// Who dances: staff's pick for a place, or somebody new for every song. The setting counts from the left, the stage from the middle.
+let asked = "";
+const cast = now => { const [left, middle, right] = state?.rules?.dancers || []; asked = String(state?.rules?.dancers); return stage.cast([middle, left, right], now); };
 function dancing(on) {
   $("dance").hidden = !on; $("lobby").classList.toggle("dancing", on);
   if (!on) return fitLobby();
@@ -491,11 +499,6 @@ function dancing(on) {
 }
 // What a move is called, in the venue's languages; for a sung word that is acted, the word itself.
 const moveNames = p => p.said ? [`${p.said[0].toUpperCase()}${p.said.slice(1)}!`] : [...new Set(both("tvMoves").map(names => names[p.move]))];
-function drawDancer(canvas, parts, b) {  // as sharp as the screen, up to a 1080p one: light on a small graphics chip
-  const r = Math.min(devicePixelRatio || 1, 1080 / innerHeight), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r);
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  DANCE.draw(canvas, parts, b, lookShown());
-}
 const fitMove = () => fitName($("danceMove"), 12, innerWidth < 1.5 * innerHeight ? 6 : 9);  // 4:3: less room beside the dancer
 function dance() {
   const s = filler?.steps;
@@ -504,15 +507,18 @@ function dance() {
     filler.hold.gain.cancelScheduledValues(0); filler.hold.gain.value = 1;
     filler.steps = null; dancing(false); return;
   }
-  const b = DANCE.beatAt(s.times, fillerTime()), { part, next, left, lead } = DANCE.now(s.parts, b);
+  if (asked !== String(state?.rules?.dancers)) cast(true).catch(e => console.warn("The dancers stay:", e));  // staff picked others just now
+  const t = fillerTime(), b = DANCE.beatAt(s.times, t), { part, next, left, lead } = DANCE.now(s.parts, b);
   if (s.part !== part) {
     s.part = part;
     $("dance").classList.toggle("frozen", part.move === "freeze");
     if (part.move !== "freeze") { [$("danceMove").textContent, $("danceMove2").textContent = ""] = moveNames(part); fitMove(); }
   }
-  if (s.next !== next) { s.next = next; $("danceNext").hidden = !next; if (next) $("nextMove").textContent = moveNames(next)[0]; }
-  drawDancer($("dancer"), s.parts, b);
-  if (next) { drawDancer($("nextDancer"), DANCE.only(next.move), b - next.from + 1600); $("nextBar").style.width = `${100 * left / lead}%`; }  // on the same beat as the dancer
+  if (s.next !== next) { s.next = next; $("danceNext").hidden = !next; if (next) {
+    $("nextMove").textContent = moveNames(next)[0];
+    $("nextPic").src = `/static/dancers/moves/${next.move === "left" ? "right" : next.move}.webp`; $("nextPic").classList.toggle("flip", next.move === "left"); } }
+  stage.draw(s.parts, b, t, s, lookShown());
+  if (next) $("nextBar").style.width = `${100 * left / lead}%`;
 }
 
 // ---------------------------------------------------------------- scenes

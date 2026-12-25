@@ -214,6 +214,7 @@ function render() {
   $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";
   const noDance = !state.dances ? t().danceNone : state.display.motion !== "full" ? t().danceStill : "";
   $("idleNext").disabled = !state.idle.song; $("danceNow").disabled = !state.idle.song || !!noDance;
+  renderCrew();
   $("danceWhy").hidden = !noDance || !state.rules.dance_along; $("danceWhy").textContent = noDance;
   const night = state.night, power = state.power || {};
   const lineBusy = !!np || state.queue.length > 0, maker = state.can_make !== false;  // the server refuses Good night while anyone waits
@@ -886,6 +887,38 @@ const sendIdleVol = debounce(v => saveSetting("idle_volume", v / 100, true).fina
 $("idleVol").oninput = e => { dragging.idle = true; $("idleVolOut").textContent = `${e.target.value}%`; sendIdleVol(+e.target.value); };
 $("idleNext").onclick = () => admin("filler", { action: "next" });
 $("danceNow").onclick = () => admin("filler", { action: "dance" });
+
+// Who dances where: a place, then who stands there. Every tap is saved; the TV changes at once, also in the middle of a dance.
+let spot = 1;  // the middle: on a slow computer the only one
+const dancerPic = name => { const pic = el(name ? "img" : "b", "pic", name ? null : "?"); if (name) { pic.src = `/static/dancers/cast/${name}.webp`; pic.alt = ""; pic.loading = "lazy"; } else pic.ariaHidden = "true"; return pic; };
+function tiles(box, group, list, chosen, pick) {
+  const at = box.contains(document.activeElement);
+  box.querySelectorAll(".dancer").forEach(n => n.remove());
+  box.append(...list.map(([value, name, who, title]) => {
+    const tile = el("label", "dancer"), input = el("input"), words = el("span", null, name);
+    input.type = "radio"; input.name = group; input.value = value; input.checked = value === chosen; input.onchange = () => pick(value);
+    if (title) words.prepend(el("b", null, title));
+    tile.append(input, dancerPic(who), words);
+    return tile;
+  }));
+  if (at) box.querySelector("input:checked")?.focus();
+}
+function renderCrew() {
+  if (!$("crewDialog").open || !state) return;
+  const now = state.rules.dancers, names = t().dancers, key = JSON.stringify([lang, spot, now]);
+  if ($("crewDialog").dataset.key === key) return;
+  $("crewDialog").dataset.key = key;
+  tiles($("crewPlaces"), "crewPlace", t().crewPlaces.map((title, i) => [String(i), names[now[i]] || t().crewAny, now[i], title]), String(spot), v => { spot = +v; renderCrew(); });
+  $("crewFor").textContent = t().crewFor[spot];
+  tiles($("crewCast"), "crewWho", [["", t().crewAny, ""], ...Object.entries(names).map(([n, name]) => [n, name, n])], now[spot], who => saveCrew(now.map((n, i) => i === spot ? who : n)));
+}
+async function saveCrew(who) {
+  $("crewError").textContent = "";
+  if (!await admin("settings", { dancers: who }, "POST", text => { $("crewError").textContent = text; })) { $("crewDialog").dataset.key = ""; renderCrew(); }  // not saved: back to who really dances
+}
+$("crewOpen").onclick = () => { $("crewError").textContent = ""; $("crewDialog").showModal(); renderCrew(); };
+$("crewClear").onclick = () => saveCrew(["", "", ""]);
+$("crewClose").onclick = () => $("crewDialog").close();
 $("wifiName").onchange = e => saveSetting("wifi_name", e.target.value.trim(), true);
 $("wifiShow").onchange = e => { $("wifiPass").type = e.target.checked ? "text" : "password"; };
 $("wifiSave").onclick = () => {  // typed, checked with Show, then saved; the staff page never gets it back

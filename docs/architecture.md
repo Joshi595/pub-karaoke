@@ -44,7 +44,7 @@ languages) and `look.js` (the venue's look, tonight's voice, `timeout()`), then 
 |---|---|---|
 | Guests `/` | `guest.*` | Polls `/api/state` every few seconds; a phone is known by a server-issued guest ticket. |
 | Staff `/admin` | `admin.*` | The laptop desk: Tonight, Songs and Setup tabs. Every action sends the staff token. |
-| TV `/tv` | `tv.*`, `backdrop.js`, `themes.js`, `dance.js` | Runs the queue: asks `/api/next`, plays the two stems through Web Audio, reports `/api/done`. Backdrops are WebGL shaders (`backdrop.js` is the engine, `themes.js` the scenes). `dance.js` is the dance-along: it finds a song's beats, plans moves and freezes from its words, and draws the dancer on a 2D canvas, all as a function of the song's time. |
+| TV `/tv` | `tv.*`, `backdrop.js`, `themes.js`, `dance.js`, `dancers.js`, `characters/` | Runs the queue: asks `/api/next`, plays the two stems through Web Audio, reports `/api/done`. Backdrops are WebGL shaders (`backdrop.js` is the engine, `themes.js` the scenes). `dance.js` and `dancers.js` are the dance-along: see [The dancers](#the-dancers). |
 | Board `/board` | `tv.*` | The TV page that never unlocks: line-up, who sings, the join code. No sound, never runs the queue. |
 | Singer's screen `/stage` | `stage.*` | Follows the TV's playhead from `/api/state` and the song's words from `/api/lyrics`. |
 | Preview `/preview` | `tv.*` | The TV's demo song in a look, for staff on a phone. |
@@ -52,6 +52,39 @@ languages) and `look.js` (the venue's look, tonight's voice, `timeout()`), then 
 
 Classic scripts share one global scope: a second top-level `const $` or `let state` in a file loaded by the same page
 is a syntax error that stops the page, and `node --check` on one file cannot see it. A shared file exposes one name.
+
+## The dancers
+
+`dance.js` listens and plans: a song's beats, bars (from the changes of harmony), drums and voice, then moves and freezes
+from its words. `dancers.js` draws, with three.js in `static/vendor/three/`. It and `characters/` are ES modules, loaded with
+the first dance of the night, so the TV page starts without them. Both are functions of the song's time: a picture can be drawn again.
+
+- **People** (`static/dancers/<name>/`): five Microsoft Rocketbox avatars. `body.bin` holds one mesh of 7,000 to 10,000
+  triangles, 54 bones turned so that all of them stand straight, and 15 of the avatar's face shapes for the first corners of the
+  mesh. Pictures are WebP: colours and bumps for body and head, and the hair.
+- **Characters** (`static/characters/`): `cast.js` lists them. `avatars.js` loads the 17 free ones, each one file in
+  `static/dancers/avatars/`; `made.js` and `guests.js` build the others from one of four smooth bodies (`bodies.bin`) and what
+  grows on it or is worn over it: fur, feathers, mirrors, leather shorts, skirts that swing. `skeleton.js` is the skeleton.
+- **One movement for everybody**: whoever dances has the same handles, `stand(pose)`, `look(...)`, `wear(...)` and, where there is
+  one, `face(weights)`. A pose is the turns of the joints against a T-pose, so a person, a shark with short legs (`rig.js`) and
+  a beer glass dance the same step on the same beat. A new character needs nothing from the dance.
+- **Who comes**: `cast()` takes the next three from a shuffled list, people and characters mixed, so that everybody has been
+  there before anybody comes again. Staff's pick for a place (the setting `dancers`) stands there instead, also in the
+  middle of a dance; `config.py` holds the names, `static/dancers/cast/` the pictures for the staff page. The three before them are taken out of the graphics card's memory.
+- **Movements** (`static/dancers/moves.bin`): moves in several takes. The dance steps were read from films of real dancers
+  (`static/vendor/LICENSES.md` names them) and cut into loops on the beat of the film's own music; they are played as they were
+  danced. The signs for sung words were made with NVIDIA Kimodo and move the arms alone. Each take is a loop of whole beats, 16
+  frames or so a beat: the turns of 22 joints against a T-pose, the place of the hips and of both feet. The header also holds
+  what the faces of real dancers did.
+- **A picture**: the move's pose, blended into the next one so that a new move is there on its first beat; then the legs, solved so
+  that the feet stand where they stood; then the eyes and the face. A high note or a lift-off of the song (`DANCE.highs`) lifts
+  arms, faces and lights.
+- **Slow computers**: more than 36 ms a picture on average drops the soft shadows and a quarter of the sharpness, then two of
+  the three dancers. The TV page shows the songs as normal music where WebGL is missing.
+
+Each file starts with the length of its header, then the header as JSON, then plain arrays; the comment at the top of
+`dancers.js` lists them. A new move needs takes in `moves.bin`, a picture in `static/dancers/moves/`, a line in `MOVES`
+(`dance.js`) and a name in each language (`tvMoves` in `words.js`); a test checks that no move lacks one.
 
 ## Two listeners
 

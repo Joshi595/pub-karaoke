@@ -2372,3 +2372,13 @@ def test_last_nights_count_waits_until_the_night_is_over(tmp_path, monkeypatch):
     assert c.get("/api/admin/health", headers=PIN).json["last_night"] is None         # not "0 songs" while it runs
     c.post("/api/admin/goodnight", json={"action": "cancel"}, headers=PIN)
     web.config["shutdown"]()
+
+
+def test_staff_pick_who_dances_on_the_left_in_the_middle_and_on_the_right(client):
+    save = lambda who: client.post("/api/admin/settings", json={"dancers": who}, headers=PIN).status_code
+    now = lambda: client.get("/api/state").json["rules"]["dancers"]
+    assert now() == ["", "", ""]  # somebody new for every song
+    assert save(["monkey", "", "brew"]) == 200 and now() == ["monkey", "", "brew"]
+    assert save(["monkey", "monkey", "monkey"]) == 200
+    for wrong in (["monkey"], ["monkey", "", "nobody"], "monkey", [None, "", ""], ["", "", "", ""]):
+        assert save(wrong) == 400 and now() == ["monkey"] * 3

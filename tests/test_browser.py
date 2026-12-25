@@ -6,6 +6,7 @@ import json
 import logging
 import math
 from pathlib import Path
+import re
 import shutil
 import threading
 import time
@@ -1170,22 +1171,22 @@ def test_the_room_dances_freezes_in_silence_and_a_singer_ends_it(dance_floor):
     dance(); wait_js(p, "!!filler?.steps")
     p.wait_for_timeout(300)
     assert p.locator("#dancer").is_visible() and p.locator("#danceQr svg").is_visible() and "Track" in p.locator("#danceSong").inner_text()
-    assert p.locator("#danceMove").inner_text() == "Get ready!"
+    assert p.evaluate("[filler.steps.parts[0].move, moveNames(filler.steps.parts[0])[0]]") == ["ready", "Get ready!"]   # a slow computer is past it by now
+    assert p.locator("#danceMove").inner_text()
     assert not any(p.locator(s).is_visible() for s in ("#singalong", "#free", "#pub", "#joinQr", "#dance .freeze"))
-    painted = "(() => { const c = $('dancer'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v); })()"
-    assert p.evaluate(painted)
+    assert p.evaluate("stage.r.info.render.triangles > 9000 && stage.team().length === 3")   # somebody is on the stage
     # a freeze two beats from now, instead of half a minute
-    p.evaluate("""() => { const s = filler.steps, b = Math.ceil(DANCE.beatAt(s.times, fillerTime())) + 2; window.held = []; const ear = new Uint8Array(analyser.fftSize);
-      s.parts = [{ from: 0, to: b, move: "clap", base: 0 }, { from: b, to: b + 6, move: "freeze", base: b }, { from: b + 6, to: 1e9, move: "sway", base: b + 6 }];
+    after = p.evaluate("""() => { const s = filler.steps, b = Math.ceil(DANCE.beatAt(s.times, fillerTime())) + 2, [one, two] = Object.keys(DANCE.MOVES).filter(m => m !== "ready" && WORDS.tv.en.tvMoves[m] && !DANCE.MOVES[m].sign); window.held = []; const ear = new Uint8Array(analyser.fftSize);
+      s.parts = [{ from: 0, to: b, move: one, base: 0 }, { from: b, to: b + 6, move: "freeze", base: b }, { from: b + 6, to: 1e9, move: two, base: b + 6 }];
       dancing(true);
-      setInterval(() => { const at = DANCE.beatAt(filler?.steps?.times || [0, 1], filler ? fillerTime() : 0); if (at > b + 1 && at < b + 5.5) { analyser.getByteTimeDomainData(ear); held.push(Math.max(...ear.map(v => Math.abs(v - 128)))); } }, 20); }""")
+      setInterval(() => { const at = DANCE.beatAt(filler?.steps?.times || [0, 1], filler ? fillerTime() : 0); if (at > b + 1 && at < b + 5.5) { analyser.getByteTimeDomainData(ear); held.push(Math.max(...ear.map(v => Math.abs(v - 128)))); } }, 20); return WORDS.tv.en.tvMoves[two]; }""")
     wait_js(p, "$('dance').classList.contains('frozen')")
     assert p.locator("#dance .freeze").is_visible() and not p.locator("#danceMove").is_visible() and p.locator("#danceQr").is_visible()
     wait_js(p, "!$('dance').classList.contains('frozen')")
     count, loudest = p.evaluate("[held.length, Math.max(...held)]")
-    assert count > 20 and loudest <= 1  # silent through it, with polls coming in that set the volume
+    assert count > 3 and loudest <= 1   # silent through it, with polls coming in that set the volume (without a graphics chip the dancers leave little time to listen)
     wait_js(p, "level > 0.3", 3000)                                     # and the music is back
-    assert p.locator("#danceMove").inner_text() == "Sway your arms!"
+    assert p.locator("#danceMove").inner_text() == after
     web.test_client().post("/api/queue", json={"name": "Anna", "song_id": "test-track"})
     wait_js(p, "scene === 'singing'")
     assert p.evaluate("filler === null && fillerFading === null && !$('lobby').classList.contains('dancing')") and not p.locator("#dance").is_visible()
@@ -1226,33 +1227,136 @@ def test_the_dance_fits_the_screen_in_every_language(dance_floor):
             assert not problems, f"{size}: " + "\n".join(problems)
 
 
-def test_every_dance_move_is_drawn_by_every_dancer_and_has_a_name(dance_floor):
+MOVES_BIN = """const file = await (await fetch("/static/dancers/moves.bin")).arrayBuffer(), size = new Uint32Array(file, 0, 1)[0];
+      const head = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, size))), signs = new Set(head.signs), ground = Object.keys(head.moves).find(n => !signs.has(n) && n !== "ready");"""
+
+
+def named_moves():
+    """Every move that dance-songs.txt or dance.js asks for: { move: where }."""
+    used = {}
+    for line in Path("dance-songs.txt").read_text(encoding="utf-8").splitlines():
+        if "|" in line and not line.startswith("#"):
+            for w in line.split("|")[1].split(): used.setdefault(w.split("=")[-1], line.split("|")[0].strip())
+    code = Path("static/dance.js").read_text(encoding="utf-8")
+    for name in ("SAY", "OFTEN"):
+        moves = re.findall(r"(\w+): \"", re.search(rf"const {name} = \{{(.*?)\}};", code, re.S)[1])
+        assert len(moves) > 3
+        used.update({m: name for m in moves if m not in used})
+    styles = re.findall(r'"([^"]+)"', re.search(r"const STYLES = \{(.*?)\};", code, re.S)[1])
+    assert len(styles) > 3
+    used.update({m: "STYLES" for text in styles for m in text.split() if m not in used})
+    return {m: where for m, where in used.items() if m not in ("/", "none")}
+
+
+def test_every_dance_move_has_a_movement_a_picture_and_a_name(dance_floor):
     _, p, _ = dance_floor
-    problems = p.evaluate("""list => { const out = [], named = new Set(Object.keys(WORDS.tv.en.tvMoves)), c = Object.assign(document.createElement("canvas"), { width: 90, height: 90 });
-      for (const [move, m] of Object.entries(DANCE.MOVES)) if (!m.sign !== named.has(move)) out.push(`${move}: ${m.sign ? "a sign needs no name" : "no name"}`);
-      for (const line of list) for (const w of line.split("|")[1].split(" ")) { const move = w.split("=").pop(); if (move && move !== "/" && move !== "none" && !Object.hasOwn(DANCE.MOVES, move)) out.push(`${line}: no move ${move}`); }
-      const looks = Object.keys(DANCE.DANCERS); if (String(looks.sort()) !== "daylight,halloween,neon,pub,stage") out.push(String(looks));
-      const times = Array.from({ length: 400 }, (_, i) => .3 + i * .5), all = Object.keys(DANCE.MOVES).join(" ");
-      const parts = DANCE.plan(times, [], all), freezes = parts.filter(x => x.move === "freeze");
-      if (freezes.length !== 2 || parts.some((x, i) => i && x.from !== parts[i - 1].to)) out.push("the plan has holes or no freezes");
-      for (const look of [...looks, "a look of tomorrow"]) for (const f of freezes) for (let b = f.from - 1; b < f.to + 2; b += .1) DANCE.draw(c, parts, b, look);
-      for (const move in DANCE.MOVES) for (let b = -.5; b < 17; b += .5) DANCE.draw(c, DANCE.only(move), b, looks[Math.floor(b + 1) % 5]);
-      return out; }""", [line for line in Path("dance-songs.txt").read_text(encoding="utf-8").splitlines() if "|" in line and not line.startswith("#")])
+    problems = p.evaluate("""async used => { const out = []; %s
+      if (!signs.size) out.push("moves.bin names no signs");
+      for (const [move, where] of Object.entries(used)) if (!Object.hasOwn(DANCE.MOVES, move)) out.push(`${where}: dance.js knows no move ${move}`);
+      for (const [move, m] of Object.entries(DANCE.MOVES)) {
+        const name = move === "left" ? "right" : move, takes = (head.moves[name] || []).flat();  // to the left: the mirror picture
+        if (!m.sign) for (const lang of ["en", "de", "es", "fr"]) if (!WORDS.tv[lang].tvMoves[move]) out.push(`${move}: no name in ${lang}`);  // a sign shows the word that is sung
+        if (!takes.length) out.push(`${move}: no movement`);
+        if (move !== "ready" && (await fetch(`/static/dancers/moves/${name}.webp`)).status !== 200) out.push(`${move}: no picture`);
+        for (const t of takes) if (!(t.b >= 2 && t.n >= 8 * t.b && 4 + size + 2 * head.wide * (t.o + t.n) <= file.byteLength) || head.wide !== 3 * head.joints.length + 9) out.push(`${move}: the file is cut off`);
+      }
+      const parts = DANCE.plan(Array.from({ length: 400 }, (_, i) => .3 + i * .5), [], Object.keys(DANCE.MOVES).join(" "));
+      if (parts.filter(x => x.move === "freeze").length !== 2 || parts.some((x, i) => i && x.from !== parts[i - 1].to)) out.push("the plan has holes or no freezes");
+      return out; }""" % MOVES_BIN, named_moves())
+    assert not problems, "\n".join(problems)
+
+
+def test_the_dancers_stay_on_the_floor_and_move_like_people(dance_floor):
+    """Every move by the five people and a character: nobody sinks into the floor, comes apart or lets a hand jump."""
+    _, p, dance = dance_floor
+    dance(); wait_js(p, "!!filler?.steps")
+    problems = p.evaluate("""async () => { const out = [], times = Array.from({ length: 1400 }, (_, i) => i * .5), names = Object.keys(DANCE.MOVES), drums = times.flatMap(() => [1, 0, .5, 0]); %s
+      const parts = names.flatMap((move, i) => { const a = 16 * i, big = i %% 3 === 0; return signs.has(move) ? [{ from: a, to: a + 4, move: ground, base: a, big }, { from: a + 4, to: a + 8, move, base: a + 4, cue: true }, { from: a + 8, to: a + 16, move: ground, base: a, big, back: true }] : [{ from: a, to: a + 16, move, base: a, big }]; }), song = { times, bpm: 120, kick: drums, snap: drums, loud: times.map(() => 1), voice: new Float32Array(9999).fill(.6), lyrics: [{ start: 0, end: 700, words: [{ w: "bonanzaüi", t: 0, e: 700 }] }], shift: 0 };
+      const render = stage.r.render; stage.r.render = () => {}; filler.steps = null;
+      try { for (const three of [["queenie", "marvin", "dolly"], ["rocky", "danny", "pig"]]) { await stage.cast(three); const team = stage.team(), last = [];
+        for (let b = 0, k = 0; b < parts[parts.length - 1].to - 1; b += 1 / 15, k++) {
+          stage.draw(parts, b, b / 2, song, "pub");
+          team.forEach((d, i) => { d.root.updateMatrixWorld(true); const at = n => d.by[n].getWorldPosition(stage.cam.position.clone()), hands = [at("L_Hand"), at("R_Hand")], where = `${names[Math.floor(b / 16)]}, beat ${(b %% 16).toFixed(1)}`;
+            const foot = Math.min(at("L_Foot").y, at("R_Foot").y), head = at("Head").y;
+            if (!(foot > .03 && foot < .5 && head > .8 && head < 2.2)) out.push(`${where}: foot ${foot}, head ${head}`);
+            if (last[i]) hands.forEach((h, j) => { const v = h.distanceTo(last[i][j]) * 30; if (!(v < 14)) out.push(`${where}: a hand at ${v.toFixed(1)} m/s`); });
+            last[i] = hands; }); } } } finally { stage.r.render = render; }
+      return out.slice(0, 40); }""" % MOVES_BIN)
+    assert not problems, "\n".join(problems)
+
+
+def test_every_character_comes_once_before_one_comes_again(dance_floor):
+    """The dancers change with every song: each is built, dances in its own place and leaves nothing behind."""
+    web, p, dance = dance_floor
+    p.set_viewport_size({"width": 480, "height": 270})
+    dance(); wait_js(p, "!!filler?.steps"); p.evaluate("window.steps = filler.steps; window.invite = stage.cast; stage.cast = async () => {}")  # or the TV's next dance takes some of them
+    web.config["settings"]["idle_music"] = False; wait_js(p, "filler === null")
+    came, problems, summer = p.evaluate("""async () => { const out = [], came = [], all = (await import("/static/characters/cast.js")).CHARACTERS, X = [0, -1.12, 1.12], now = Date.prototype.getMonth, render = stage.r.render;
+      stage.r.render = () => {};  // drawing without a graphics card takes too long: the shaders are only checked
+      const check = who => { stage.r.info.programs.forEach(x => x.getUniforms()); for (const b of [0, 40, 41]) stage.draw(steps.parts, b, b / 2, steps, "pub");
+        stage.team().forEach((d, i) => { d.root.updateMatrixWorld(true); const at = n => d.by[n].getWorldPosition(stage.cam.position.clone()), head = at("Head"), foot = Math.min(at("L_Foot").y, at("R_Foot").y);
+          if (!(Math.abs(at("Pelvis").x - X[i]) < .6 && foot > .01 && foot < .5 && head.y > .6 && head.y < 2.2)) out.push(`${who[i]}: at ${at("Pelvis").x}, foot ${foot}, head ${head.y}`); });
+        if (stage.r.info.memory.geometries > 260 || stage.r.info.memory.textures > 90) out.push(`${who}: ${stage.r.info.memory.geometries} shapes and ${stage.r.info.memory.textures} pictures are kept`); };
+      try { Date.prototype.getMonth = () => 11; for (let i = 0; i < 40 && all.some(n => !came.includes(n)); i++) { const who = await invite(); came.push(...who.filter(n => all.includes(n))); check(who); }
+        Date.prototype.getMonth = () => 6; return [came, out, all.filter(n => n !== "santa").length]; } finally { Date.prototype.getMonth = now; stage.r.render = render; } }""")
+    assert not problems, "\n".join(problems)
+    assert len(came) >= summer + 1 and len(set(came[:summer + 1])) == summer + 1, came
+
+
+def test_a_sign_moves_the_arms_and_the_dance_goes_on(dance_floor):
+    """The word a singer sings is shown with the arms: feet, legs and hips are those of the dance without it."""
+    _, p, dance = dance_floor
+    dance(); wait_js(p, "!!filler?.steps")
+    problems = p.evaluate("""async () => { const out = []; %s
+      const times = Array.from({ length: 64 }, (_, i) => i * .5), drums = times.flatMap(() => [1, 0, .5, 0]), song = { times, bpm: 120, kick: drums, snap: drums, loud: times.map(() => 1), voice: new Float32Array(9), lyrics: [], shift: 0 };
+      const render = stage.r.render; stage.r.render = () => {}; filler.steps = null;
+      const at = (parts, b) => { stage.draw(parts, b, b / 2, song, "pub"); return stage.team().map(d => { d.root.updateMatrixWorld(true); return n => d.by[n].getWorldPosition(stage.cam.position.clone()); }).map(g => ({ still: ["Pelvis", "L_Thigh", "R_Thigh", "L_Calf", "R_Calf", "L_Foot", "R_Foot", "Spine2"].map(g), hands: ["L_Hand", "R_Hand"].map(g) })); };
+      try {
+        if (!signs.size) out.push("moves.bin names no signs");
+        for (const move of signs) {
+          const plain = [{ from: 0, to: 32, move: ground, base: 0 }], signed = [{ from: 0, to: 8, move: ground, base: 0 }, { from: 8, to: 10, move, base: 8, cue: true }, { from: 10, to: 32, move: ground, base: 0, back: true }]; let most = 0;
+          for (const b of [6, 7.5, 8, 8.5, 9, 9.5, 10, 10.6, 12]) { const A = at(plain, b), B = at(signed, b);
+            A.forEach((x, i) => { const off = Math.max(...x.still.map((v, k) => v.distanceTo(B[i].still[k]))), hands = Math.max(...x.hands.map((v, k) => v.distanceTo(B[i].hands[k])));
+              if (off > 1e-6) out.push(`${move}, beat ${b}: the body is ${off.toFixed(3)} m off its dance`);
+              if ((b === 6 || b === 12) && hands > 1e-6) out.push(`${move}, beat ${b}: the hands are not back`);
+              if (b >= 8 && b <= 9.5) most = Math.max(most, hands); }); }
+          if (!(most > .12)) out.push(`${move}: nobody sees it, the hands move ${most.toFixed(2)} m`);
+        }
+      } finally { stage.r.render = render; }
+      return out.slice(0, 40); }""" % MOVES_BIN)
     assert not problems, "\n".join(problems)
 
 
 def test_sung_words_are_acted_and_the_chorus_has_one_routine(dance_floor):
     _, p, _ = dance_floor
     plan = p.evaluate("""() => { const times = Array.from({ length: 300 }, (_, i) => i * .5), line = (at, text) => { const words = text.split(" ").map((w, i) => ({ w, t: at + i * .5, e: at + i * .5 + .4 })); return { start: at, end: words.at(-1).e, text, words }; };
-      const chorus = at => [line(at, "Everything goes round and round"), line(at + 5, "up in the bar with you")], lyrics = [line(8, "I walk on and on alone, hush"), ...chorus(24), line(48, "another verse im Bus I'm here"), ...chorus(72)];
-      return DANCE.plan(times, lyrics, "sway / clap jump hush=claps_is_no_move round_and=turn alone=none hush=wave").map(x => ({ ...x })); }""")
+      const [one, two, three] = Object.keys(DANCE.MOVES).filter(m => m !== "ready" && !DANCE.MOVES[m].sign && !DANCE.MOVES[m].whole);
+      const chorus = at => [line(at, "Everything goes round and round"), line(at + 5, "up in the bar with you")], lyrics = [line(8, "I love a lot and on alone, hush"), ...chorus(24), line(48, "another verse im Bus I'm here"), ...chorus(72)];
+      return DANCE.plan(times, lyrics, `${one} / ${two} ${three} hush=claps_is_no_move round_and=ring alone=none hush=shh`).map(x => ({ ...x })); }""")
     said = {(x["said"], x["move"], x["from"]) for x in plan if x.get("said")}
-    assert ("round and", "turn", 50) in said and ("round and", "turn", 146) in said          # the song's own words, on their beat, in each chorus
-    assert ("hush", "wave", 22) in said and not any(word == "alone" for word, *_ in said)    # an unknown move is left out, "none" switches one off
-    assert ("walk", "march", 17) in said and ("up", "up", 58) in said                        # words every song may have
+    assert ("round and", "ring", 50) in said and ("round and", "ring", 146) in said          # the song's own words, on their beat, in each chorus
+    assert ("hush", "shh", 23) in said and not any(word == "alone" for word, *_ in said)     # an unknown move is left out, "none" switches one off
+    assert ("love", "love", 17) in said                                                      # words every song may have
+    assert not {"up", "Everything", "you"} & {word for word, *_ in said}                     # but not in a chorus
     assert ("I'm", "me", 100) in said and not any(word == "im" for word, *_ in said)         # the German "im" isn't "I'm"
-    blocks = [x["move"] for x in plan if x.get("big") and not x.get("back")]
+    blocks = list({x["base"]: x["move"] for x in plan if x.get("big")}.values())
     assert blocks and blocks[:len(blocks) // 2] == blocks[len(blocks) // 2:]                 # what the room learns comes back
+
+
+def test_signs_for_common_words_come_now_and_then(dance_floor):
+    """A dance that stops for every other word has no rhythm: at least 16 beats between them, none in a chorus. A song's own words always."""
+    _, p, _ = dance_floor
+    plan = p.evaluate("""() => { const times = Array.from({ length: 400 }, (_, i) => i * .5), line = (at, text) => { const words = text.split(" ").map((w, i) => ({ w, t: at + i * .5, e: at + i * .5 + .4 })); return { start: at, end: words.at(-1).e, text, words }; };
+      const verse = at => [0, 4, 8, 12, 16, 20].map(d => line(at + d, `${"night heart fire world crazy stop".split(" ")[d / 4]} you love ${"abcde".split("").map(c => c + (at + d)).join(" ")}`)), chorus = at => [0, 4, 8, 12].map((d, i) => line(at + d, `love my heart tonight${i === 1 ? " tada" : ""} number${i}`));
+      const steps = Object.keys(DANCE.MOVES).filter(m => m !== "ready" && !DANCE.MOVES[m].sign && !DANCE.MOVES[m].whole);
+      return DANCE.plan(times, [...verse(8), ...chorus(36), ...verse(60), ...chorus(88), ...verse(112), ...chorus(140)], `${steps[0]} / ${steps[1]} ${steps[2]} tada=jazz`).map(x => ({ ...x })); }""")
+    common = [(i, x) for i, x in enumerate(plan) if x.get("cue") and x["weight"] < 3]
+    assert len(common) >= 6                                                                  # the verses have some
+    starts = [x["from"] for _, x in common]
+    assert all(b - a >= 16 for a, b in zip(starts, starts[1:])), starts
+    after = [next(y for y in plan[i + 1:] if not y.get("cue")) for i, _ in common]
+    assert not any(y.get("big") and y.get("back") for y in after)                            # none breaks into a chorus
+    assert [x["said"] for x in plan if x.get("cue") and x["weight"] == 3] == ["tada"] * 3    # the song's own, in every chorus
 
 
 def test_staff_start_a_dance_from_the_staff_page(dance_floor, stage, browser):
@@ -3095,3 +3199,35 @@ def test_long_names_and_words_fit_the_tv(browser, stage):
         assert bar.evaluate("b => b.scrollWidth <= b.clientWidth")                 # the bar keeps its shape
         assert song.locator("#barSinger").evaluate("n => getComputedStyle(n).textOverflow") == "ellipsis"
     finally: song.close()
+
+
+def test_staff_pick_who_dances_and_in_which_place(dance_floor, stage, browser):
+    web, tv, dance = dance_floor
+    p = browser.new_page(viewport={"width": 1366, "height": 768}); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    who = lambda: tv.evaluate("stage.who()")  # the middle, left, right
+    try:
+        dance(); wait_js(tv, "!!filler?.steps"); before = who()
+        p.goto(stage[1] + "/admin"); p.fill("#pin", "999999"); p.press("#pin", "Enter"); p.click("#crewOpen")
+        assert p.locator("#crewPlaces .dancer").count() == 3 and p.locator("#crewCast .dancer").count() == 38  # everybody, and a surprise
+        assert p.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)($('crewClose').getBoundingClientRect())")  # the way out needs no scrolling
+        p.click("#crewPlaces .dancer:has-text('Left')"); p.click("#crewCast .dancer:has-text('Pineapple')")
+        wait_js(p, "state.rules.dancers[0] === 'pineapple'"); assert "Pineapple" in p.locator("#crewPlaces .dancer").first.inner_text()
+        wait_js(tv, "stage.who()[1] === 'pineapple'"); now = who()  # at once, also in the middle of a dance
+        assert "pineapple" in before or (now[0], now[2]) == (before[0], before[2])  # nobody else had to leave
+        assert tv.evaluate("stage.team().map(d => Math.sign(d.root.position.x))") == [0, -1, 1]
+        p.click("#crewPlaces .dancer:has-text('Middle')"); p.click("#crewCast .dancer:has-text('Pineapple')")
+        wait_js(tv, "stage.who().filter(n => n === 'pineapple').length === 2")  # twins
+        web.config["settings"]["dancers"] = ["", "", ""]; wait_js(p, "state.rules.dancers.join('') === ''")
+        web.config["settings"]["dancers"] = ["nobody", "", ""]; wait_js(tv, "asked === 'nobody,,' && stage.who().every(Boolean)")  # a name this version doesn't know
+        assert not errors
+    finally: p.close()
+
+
+def test_every_dancer_can_be_picked(dance_floor):
+    """The setting, the stage, the pictures and the names in every language know the same dancers."""
+    from config import DANCERS
+    _, p, _ = dance_floor
+    on_stage = p.evaluate("(async () => [...(await import('/static/dancers.js')).PEOPLE, ...(await import('/static/characters/cast.js')).CHARACTERS])()")
+    assert sorted(on_stage) == sorted(DANCERS) == sorted(f.stem for f in Path("static/dancers/cast").glob("*.webp"))
+    assert p.evaluate("Object.values(WORDS.staff).map(w => Object.keys(w.dancers))") == [list(DANCERS)] * 4

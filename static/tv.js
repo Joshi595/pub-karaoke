@@ -588,7 +588,7 @@ function renderLobby() {
   document.title = state.pub_name;
   qr($("joinQr"), state.join_url); qr($("danceQr"), state.join_url);
   $("danceCard").classList.toggle("big", state.show_code > 0);
-  $("danceWho").hidden = !state.next_up; if (state.next_up) sayAll($("danceWho"), "tvThen", state.next_up.name);
+  $("danceWho").hidden = !state.next_up; if (state.next_up) $("danceWho").textContent = both("tvThen", state.next_up.name)[0];
   $("joinUrl").textContent = state.join_url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const w = BOARD ? {} : state.wifi;  // a board can be on the guests' address, where the password is never sent
   $("wifi").hidden = !w.name;

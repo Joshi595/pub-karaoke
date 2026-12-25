@@ -114,7 +114,8 @@ body { font-family: var(--body-font); }
 #dance .top { position: absolute; top: var(--safe-y); left: var(--safe-x); white-space: nowrap; }
 #dance .head { font: 400 var(--tv-s)/1.2 var(--headline-font); color: var(--accent); }
 #dance .head::first-line, #dance .freeze::first-line { font-size: var(--tv-lyric); }
-#dance .playing { margin-top: 1vh; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; font-size: var(--tv-floor); }
+#dance .playing { margin-top: 1vh; max-width: 36vw; overflow: hidden; text-overflow: ellipsis; font-size: var(--tv-floor); line-height: 1.25; }
+#dance #danceWho { margin-top: 0; }
 #dance .move { position: absolute; left: var(--safe-x); bottom: var(--safe-y); width: 30vw; font-size: var(--tv-s); line-height: 1.2; }
 #dance .move .name { font: 400 var(--tv-title)/1.05 var(--headline-font); }  /* fitName() sizes it */
 #dance .then { position: absolute; right: var(--safe-x); bottom: var(--safe-y); width: 34vh; padding: 1.5vh 0; border-radius: 2vh; background: var(--panel); text-align: center; font-size: var(--tv-floor); }
@@ -129,7 +130,7 @@ body { font-family: var(--body-font); }
 #dance:not(.frozen) :is(.freeze, .cold), #dance.frozen :is(.top, .move, .then), #dance .then[hidden] { display: none; }
 /* of the lobby itself only what can't wait stays: staff's message, "last songs", and whose song is being made */
 #lobby.dancing :is(.brand, .join, h2, ol, .free, .singalong) { display: none; }
-#lobby.dancing .lineup { position: absolute; z-index: 1; top: 32vh; left: var(--safe-x); width: 25vw; padding: 0; background: none; backdrop-filter: none; }
+#lobby.dancing .lineup { position: absolute; z-index: 1; top: 27vh; left: var(--safe-x); width: 25vw; padding: 0; background: none; backdrop-filter: none; }
 #lobby.dancing .lineup .msg { font-size: var(--tv-s); }
 #lobby.dancing .prep .bar { display: none; }
 @media (max-aspect-ratio: 3/2) {  /* 4:3: less room beside the dancer */

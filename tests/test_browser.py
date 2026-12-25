@@ -1211,7 +1211,7 @@ def test_the_dance_fits_the_screen_in_every_language(dance_floor):
       const inside = (n, r) => { if (r.width && (r.left < X || r.top < Y || r.right > innerWidth - X || r.bottom > innerHeight - Y)) out.push(`${langs} ${n} is off the screen`); };
       const apart = (n, a, b) => { if (a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(`${langs} ${n}: one over the other`); };
       const wide = s => { const r = document.createRange(); r.selectNodeContents(document.querySelector(s)); return r.getBoundingClientRect(); };
-      $("dance").classList.remove("frozen"); $("danceNext").hidden = false; $("danceSong").textContent = "♪ A Song With Quite a Long Name (Remix) – An Artist and Some Friends"; $("danceWho").hidden = false; sayAll($("danceWho"), "tvThen", "Annabella Montgomery");
+      $("dance").classList.remove("frozen"); $("danceNext").hidden = false; $("danceSong").textContent = "♪ A Song With Quite a Long Name (Remix) – An Artist and Some Friends"; $("danceWho").hidden = false; $("danceWho").textContent = both("tvThen", "Annabella Montgomery")[0];
       $("lobbyMsg").hidden = false; $("lobbyMsg").textContent = "The kitchen closes at ten"; $("prep").hidden = false; sayAll($("prepText"), "tvMaking", "Annabella", 5);
       for (const move of Object.keys(both("tvMoves")[0])) {
         [$("danceMove").textContent, $("danceMove2").textContent = ""] = moveNames({ move }); fitMove(); $("nextMove").textContent = moveNames({ move })[0];

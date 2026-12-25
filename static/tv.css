@@ -129,7 +129,7 @@ body { font-family: var(--body-font); }
 #dance:not(.frozen) :is(.freeze, .cold), #dance.frozen :is(.top, .move, .then), #dance .then[hidden] { display: none; }
 /* of the lobby itself only what can't wait stays: staff's message, "last songs", and whose song is being made */
 #lobby.dancing :is(.brand, .join, h2, ol, .free, .singalong) { display: none; }
-#lobby.dancing .lineup { position: absolute; z-index: 1; top: 27vh; left: var(--safe-x); width: 25vw; padding: 0; background: none; backdrop-filter: none; }
+#lobby.dancing .lineup { position: absolute; z-index: 1; top: 32vh; left: var(--safe-x); width: 25vw; padding: 0; background: none; backdrop-filter: none; }
 #lobby.dancing .lineup .msg { font-size: var(--tv-s); }
 #lobby.dancing .prep .bar { display: none; }
 @media (max-aspect-ratio: 3/2) {  /* 4:3: less room beside the dancer */

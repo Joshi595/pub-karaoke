@@ -111,7 +111,7 @@ function layers(parts) {
   if (parts.layers) return parts.layers;
   const dance = [], signs = [];
   for (const p of parts) {
-    const last = dance[dance.length - 1];
+    const end = dance[dance.length - 1], last = end?.move === "freeze" ? null : end;  // after a freeze it starts anew
     if (last && p.cue && moves.signs.has(p.move)) { signs.push(p); last.to = p.to; }
     else if (last && p.back && p.base === last.base) { last.to = p.to; if (moves.signs.has(p.move)) signs.push(p); }
     else { const arms = moves.signs.has(p.move); if (arms) signs.push(p); dance.push({ ...p, move: arms ? "step" : p.move }); }

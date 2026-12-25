@@ -66,7 +66,7 @@ DANCERS = ("queenie", "marvin", "dolly", "rocky", "danny", "gent", "brew", "hans
            "pineapple", "yeti", "possum", "dino", "brain", "cat", "shark", "bunny", "streettv")  # static/dancers.js and static/characters/cast.js
 THEME_NAMES = ("celtic", "neon80s", "disco", "rock", "ballad", "pop", "cover", "halloween")
 DEFAULT_DISPLAY = {"layout": "auto", "highlight": "auto", "size": "L", "position": "middle", "next_line": True,
-                   "dots": True, "band": False, "theme": "auto", "screen_delay_ms": 0, "motion": "full", "variety": "off"}
+                   "dots": True, "band": False, "theme": "auto", "one_backdrop": False, "screen_delay_ms": 0, "motion": "full", "variety": "off"}
 
 
 def one_of(*options):
@@ -184,6 +184,7 @@ EDITABLE = {
                 "highlight": one_of("auto", "wipe", "glow", "pop", "spot"),
                 "size": one_of("S", "M", "L", "XL"), "position": one_of("middle", "lower"), "next_line": flag, "dots": flag,
                 "band": flag, "theme": one_of("auto", "venue", *THEME_NAMES),  # venue: tonight's theme everywhere
+                "one_backdrop": flag,  # the TV keeps the look's first backdrop: in the lobby and for every song
                 "screen_delay_ms": number(-1000, 1000, int), "motion": one_of("full", "calm", "still"),  # the TV backdrops' movement
                 "variety": one_of("off", "song", "during")},  # the TV changes its lyric screen by itself
     "songs_per_singer": number(1, 5, int),

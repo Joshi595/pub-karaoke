@@ -1697,7 +1697,7 @@ def test_music_between_singers_plays_made_songs_nobody_has_picked(tmp_path):
     assert set(played) == {"a1-t1", "a2-t2"}                       # a0 is Anna's, a3 is explicit
     assert all(a != b for a, b in zip(played, played[1:]))       # never the same one twice in a row while others wait
     idle = c.get("/api/state").json["idle"]
-    assert idle == {"music": True, "volume": 0.5, "lyrics": True,
+    assert idle == {"music": True, "free": True, "dance": False, "first": False, "volume": 0.5, "lyrics": True,
                     "song": {"id": played[-1], "title": idle["song"]["title"], "artist": idle["song"]["artist"],
                              "started": idle["song"]["started"], "catalog_id": "k" + str(int(played[-1][1]) + 1)}}
     assert c.post("/api/filler", json={}).json["song"] == idle["song"]   # a TV that reloads carries on with the same track
@@ -1809,15 +1809,88 @@ def test_staff_can_start_a_dance_also_with_the_switch_off(tmp_path):
     assert ask().status_code == 403
     assert ask(headers=PIN).json["ok"]
     assert c.get("/api/state").json["idle"]["song"] is None         # the TV fades the track out and asks for the next
-    assert fillers(c, 2)[0] == ("a3-t3", "clap / jump t3=point")
-    assert c.get("/api/state").json["idle"]["song"].get("dance") is None  # one dance, then music again
-    ask(headers=PIN)
+    assert fillers(c, 3) == [("a3-t3", "clap / jump t3=point")] * 3  # one dance after another
     c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"})
-    c.post("/api/next", json={})                                    # a singer is called first: the dance is forgotten
+    c.post("/api/next", json={})                                    # until a singer is called
     c.post("/api/admin/skip", json={"id": web.config["party"].now_playing["id"]}, headers=PIN)
     assert fillers(c, 1)[0][1] is None
     staff = {"X-Staff": c.post("/api/admin/check", headers=PIN).json["token"]}
     assert c.get("/api/state", headers=staff).json["dances"] == 1 and "dances" not in c.get("/api/state").json  # made ones, for the button
+    web.config["shutdown"]()
+
+
+def test_staff_pick_the_dance_song_and_the_dancing_goes_on_until_they_stop_it(tmp_path):
+    web = dance_venue(tmp_path, dances=(1, 3, 5), idle_music=False)
+    c = web.test_client()
+    ask = lambda **b: c.post("/api/admin/filler", json=b, headers=PIN)
+    idle = lambda: c.get("/api/state").json["idle"]
+    ended = lambda slug=None: (c.post("/api/filler", json={"ended": slug}).json["song"] or {}).get("id")
+    assert c.get("/api/admin/dances").status_code == 403
+    made = c.get("/api/admin/dances", headers=PIN).json["songs"]
+    assert [s["id"] for s in made] == ["a1-t1", "a3-t3", "a5-t5"] and made[0] == {"id": "a1-t1", "title": "T1", "artist": "A1"}
+    for wrong in ("a0-t0", "", ["a3-t3"], 3):                       # no dance song, or not even a name
+        assert ask(action="dance", song=wrong).status_code == 400, wrong
+    assert ended() is None and not idle()["music"]                  # the music between singers is off
+    assert ask(action="dance", song="a3-t3").json["ok"] and idle()["music"] and idle()["dance"]
+    played = [ended()]
+    for _ in range(5):
+        played.append(ended(played[-1]))
+    assert played[0] == played[3] == "a3-t3" and set(played[:3]) == set(played[3:]) == {"a1-t1", "a3-t3", "a5-t5"}
+    ask(action="next"); assert idle()["song"] is None and ended() != played[-1] and idle()["dance"]  # another one: they dance on
+    ask(action="stop"); assert ended() is None and not idle()["music"] and not idle()["dance"]       # and it is quiet again
+    ask(action="dance"); c.post("/api/admin/event", json={"action": "close"}, headers=PIN)
+    c.post("/api/admin/event", json={"action": "open"}, headers=PIN)
+    assert ended() is None                                          # nor does it come back with the next night
+    web.config["shutdown"]()
+
+
+def test_with_singers_waiting_it_is_one_dance_song_and_then_the_next_singer(tmp_path):
+    web = dance_venue(tmp_path, dances=(3, 4), idle_music=False)
+    c, party = web.test_client(), web.config["party"]
+    ask = lambda **b: c.post("/api/admin/filler", json=b, headers=PIN)
+    call = lambda: (c.post("/api/next", json={}).json["entry"] or {}).get("name")
+    idle = lambda: c.get("/api/state").json["idle"]
+    ended = lambda slug=None: (c.post("/api/filler", json={"ended": slug}).json["song"] or {}).get("id")
+    for i, name in enumerate(("Anna", "Ben", "Cleo")):
+        c.post("/api/queue", json={"name": name, "device": f"d{i}", "song_id": f"a{i}-t{i}"})
+    assert call() == "Anna"
+    ask(action="dance", song="a4-t4")                               # while Anna sings: it comes after her
+    assert call() == "Anna" and idle()["first"] and idle()["song"] is None
+    c.post("/api/done", json={"id": party.now_playing["id"]})
+    assert call() is None and ended() == "a4-t4" and call() is None  # Ben waits for the end of it
+    assert ended("a4-t4") is None and not idle()["dance"]
+    assert call() == "Ben"
+    c.post("/api/done", json={"id": party.now_playing["id"]})
+    ask(action="dance"); assert ended() and call() is None
+    ask(action="stop"); assert call() == "Cleo"                     # staff change their mind
+    c.post("/api/done", json={"id": party.now_playing["id"]})
+    ask(action="dance"); first = ended()                            # nobody waits: dancing on
+    assert not idle()["first"] and ended(first) not in (None, first)
+    c.post("/api/queue", json={"name": "Dora", "device": "d9", "song_id": "a5-t5"})
+    assert call() == "Dora" and not idle()["dance"]                 # until somebody sings
+    web.config["shutdown"]()
+
+
+def test_a_dance_without_a_dance_song_never_holds_the_singers_up(tmp_path):
+    web = dance_venue(tmp_path, dances=())
+    c = web.test_client()
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"})
+    c.post("/api/admin/filler", json={"action": "dance"}, headers=PIN); c.post("/api/filler", json={})
+    assert c.post("/api/next", json={}).json["entry"]["name"] == "Anna"
+    web.config["shutdown"]()
+
+
+def test_staff_stop_the_music_in_a_dance_and_only_there(tmp_path):
+    web = dance_venue(tmp_path, dances=(3,))
+    c = web.test_client()
+    freeze = lambda **k: c.post("/api/admin/filler", json={"action": "freeze"}, **k)
+    song = lambda: c.get("/api/state").json["idle"]["song"]
+    c.post("/api/filler", json={}); track = song()
+    assert freeze().status_code == 403 and freeze(headers=PIN).json["ok"] and song() == track  # ordinary music plays on
+    c.post("/api/admin/filler", json={"action": "dance"}, headers=PIN); c.post("/api/filler", json={})
+    assert song()["freeze"] == 0
+    freeze(headers=PIN); freeze(headers=PIN)
+    assert song()["freeze"] == 2
     web.config["shutdown"]()
 
 
@@ -1844,7 +1917,7 @@ def test_music_between_singers_is_off_after_an_update_and_on_for_new_installs(cl
     assert json.loads((new / "settings.json").read_text(encoding="utf-8"))["idle_music"] is True
     web.config["shutdown"]()
     r = client.post("/api/admin/settings", json={"idle_music": True, "idle_volume": 0.3, "idle_lyrics": False}, headers=PIN)
-    assert r.json["ok"] and client.get("/api/state").json["idle"] == {"music": True, "volume": 0.3, "lyrics": False,
+    assert r.json["ok"] and client.get("/api/state").json["idle"] == {"music": True, "free": True, "dance": False, "first": False, "volume": 0.3, "lyrics": False,
                                                                       "song": client.get("/api/state").json["idle"]["song"]}
     for bad in ({"idle_volume": 0}, {"idle_volume": 1.5}, {"idle_music": "yes"}):
         assert client.post("/api/admin/settings", json=bad, headers=PIN).status_code == 400

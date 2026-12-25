@@ -55,8 +55,8 @@ is a syntax error that stops the page, and `node --check` on one file cannot see
 
 ## The dancers
 
-`dance.js` listens and plans: a song's beats, bars (from the changes of harmony), drums and voice, then moves and freezes
-from its words. `dancers.js` draws, with three.js in `static/vendor/three/`. It and `characters/` are ES modules, loaded with
+`dance.js` listens and plans: a song's beats, bars (from the changes of harmony), drums and voice, then moves
+from its words, and a freeze when staff ask for one. `dancers.js` draws, with three.js in `static/vendor/three/`. It and `characters/` are ES modules, loaded with
 the first dance of the night, so the TV page starts without them. Both are functions of the song's time: a picture can be drawn again.
 
 - **People** (`static/dancers/<name>/`): five Microsoft Rocketbox avatars. `body.bin` holds one mesh of 7,000 to 10,000

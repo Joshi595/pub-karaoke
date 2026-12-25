@@ -634,6 +634,8 @@ const WORDS = {
       everyday: name => `${name} (everyday)`,
       tonightNote: (same, everyday) => same ? "Your everyday look. Change it for good, or plan nights like Halloween, under Venue look."
                                               : `For tonight only: from 6 am it's ${everyday} again.`,
+      tonightKeep: "Keep it for good",
+      oneBackdrop: "Always this one backdrop on the TV: nothing changes by itself, in every song and in between",
       everywhere: "Use it everywhere: for every song on the TV, on the guests' phones, and in what the screens say",
       looks: {
         stage: ["Stage", "Velvet and a spotlight"],
@@ -849,7 +851,10 @@ const WORDS = {
       idleVolume: "Music volume",
       idleLyrics: "Show its words on the TV",
       idleNext: "Next track",
-      danceAlong: "Dance-along: dancers on the TV, about every third song", danceNow: "Start a dance",
+      danceBox: "Dance-along", danceAlong: "By itself too: about every third song between singers", danceNow: "Start dancing", danceStop: "Stop dancing", danceFreeze: "Freeze!",
+      danceOpen: "Choose the song", danceFind: "Find a dance song", danceNoFind: "No dance song with these words is made yet.",
+      danceNote: "Tap a song to start it. After it come other dance songs, until a singer is called or you stop. While singers are waiting it is only this one.",
+      danceFirst: "One dance song, then the karaoke goes on.",
       danceNone: "No song from dance-songs.txt is made yet.", danceStill: "The dancers need the TV's full movement: see Setup.",
       crewOpen: "Choose the dancers", crewPlace: "Place", crewPlaces: ["Left", "Middle", "Right"], crewAny: "Surprise", crewClear: "Surprise everywhere",
       crewFor: ["Who dances on the left", "Who dances in the middle", "Who dances on the right"],
@@ -967,6 +972,8 @@ const WORDS = {
       everyday: name => `${name} (sonst)`,
       tonightNote: (same, everyday) => same ? "Euer gewohnter Stil. Dauerhaft ändern oder Abende wie Halloween planen: unter Aussehen."
                                               : `Nur für heute Abend: ab 6 Uhr wieder ${everyday}.`,
+      tonightKeep: "Dauerhaft behalten",
+      oneBackdrop: "Am TV immer genau dieser Hintergrund: nichts wechselt von selbst, bei jedem Song und dazwischen",
       everywhere: "Überall verwenden: für jeden Song am TV, auf den Handys der Gäste und in den Texten der Bildschirme",
       looks: {
         stage: ["Bühne", "Samt und Scheinwerfer"],
@@ -1190,7 +1197,10 @@ const WORDS = {
       idleVolume: "Lautstärke der Musik",
       idleLyrics: "Text dazu am TV zeigen",
       idleNext: "Nächster Titel",
-      danceAlong: "Mittanzen: Tanzgruppe am TV, etwa bei jedem dritten Song", danceNow: "Tanz starten",
+      danceBox: "Mittanzen", danceAlong: "Auch von selbst: etwa bei jedem dritten Song zwischen den Auftritten", danceNow: "Tanzen starten", danceStop: "Tanzen beenden", danceFreeze: "Stopp-Tanz!",
+      danceOpen: "Song wählen", danceFind: "Tanzsong suchen", danceNoFind: "Dazu ist noch kein Tanzsong fertig.",
+      danceNote: "Tipp auf einen Song, und er startet. Danach kommen weitere Tanzsongs, bis jemand zum Singen dran ist oder du das Tanzen beendest. Wartet schon jemand, kommt nur dieser eine.",
+      danceFirst: "Ein Tanzsong, dann geht das Karaoke weiter.",
       danceNone: "Noch kein Song aus dance-songs.txt ist fertig.", danceStill: "Die Tanzgruppe braucht die volle Bewegung am TV: siehe Einrichtung.",
       crewOpen: "Tanzgruppe wählen", crewPlace: "Platz", crewPlaces: ["Links", "Mitte", "Rechts"], crewAny: "Überraschung", crewClear: "Überall Überraschung",
       crewFor: ["Wer links tanzt", "Wer in der Mitte tanzt", "Wer rechts tanzt"],
@@ -1308,6 +1318,8 @@ const WORDS = {
       everyday: name => `${name} (habitual)`,
       tonightNote: (same, everyday) => same ? "Tu estilo habitual. Cámbialo para siempre, o planea noches como Halloween, en Estilo del local."
                                               : `Solo para esta noche: desde las 6 de la mañana vuelve a ser ${everyday}.`,
+      tonightKeep: "Dejarlo para siempre",
+      oneBackdrop: "Siempre este mismo fondo en la tele: nada cambia solo, ni en las canciones ni entre ellas",
       everywhere: "Usarlo en todas partes: en cada canción de la tele, en los móviles de los clientes y en los textos de las pantallas",
       looks: {
         stage: ["Escenario", "Terciopelo y un foco"],
@@ -1539,7 +1551,10 @@ const WORDS = {
       idleVolume: "Volumen de la música",
       idleLyrics: "Mostrar su letra en la tele",
       idleNext: "Siguiente canción",
-      danceAlong: "A bailar: un grupo baila en la tele, más o menos cada tres canciones", danceNow: "Empezar un baile",
+      danceBox: "A bailar", danceAlong: "También por sí solo: más o menos cada tres canciones entre cantantes", danceNow: "Empezar a bailar", danceStop: "Parar el baile", danceFreeze: "¡Quietos!",
+      danceOpen: "Elegir la canción", danceFind: "Buscar una canción de baile", danceNoFind: "Todavía no hay lista ninguna canción de baile con esas palabras.",
+      danceNote: "Toca una canción para ponerla. Después vienen otras de baile, hasta que alguien salga a cantar o pares el baile. Si ya hay gente esperando, solo suena esta.",
+      danceFirst: "Una canción de baile y sigue el karaoke.",
       danceNone: "Todavía no hay lista ninguna canción de dance-songs.txt.", danceStill: "El grupo necesita el movimiento completo de la tele: mira en Ajustes.",
       crewOpen: "Elegir quién baila", crewPlace: "Sitio", crewPlaces: ["Izquierda", "Centro", "Derecha"], crewAny: "Sorpresa", crewClear: "Sorpresa en todos",
       crewFor: ["Quién baila a la izquierda", "Quién baila en el centro", "Quién baila a la derecha"],
@@ -1657,6 +1672,8 @@ const WORDS = {
       everyday: name => `${name} (habituel)`,
       tonightNote: (same, everyday) => same ? "Ton style habituel. Change-le pour de bon, ou prévois des soirées comme Halloween, dans Style du bar."
                                               : `Pour ce soir seulement\u00a0: dès 6 h, c'est de nouveau ${everyday}.`,
+      tonightKeep: "Le garder pour de bon",
+      oneBackdrop: "Toujours ce même fond à la télé\u00a0: rien ne change tout seul, pendant les chansons et entre elles",
       everywhere: "L'utiliser partout\u00a0: pour chaque chanson à la télé, sur les téléphones des clients et dans les textes des écrans",
       looks: {
         stage: ["Scène", "Velours et projecteur"],
@@ -1888,7 +1905,10 @@ const WORDS = {
       idleVolume: "Volume de la musique",
       idleLyrics: "Afficher ses paroles à la télé",
       idleNext: "Morceau suivant",
-      danceAlong: "On danse\u00a0: un groupe danse à la télé, environ une chanson sur trois", danceNow: "Lancer une danse",
+      danceBox: "On danse", danceAlong: "Aussi tout seul\u00a0: environ une chanson sur trois entre les chanteurs", danceNow: "Lancer la danse", danceStop: "Arrêter la danse", danceFreeze: "On ne bouge plus\u00a0!",
+      danceOpen: "Choisir la chanson", danceFind: "Chercher une chanson à danser", danceNoFind: "Aucune chanson à danser avec ces mots n'est encore prête.",
+      danceNote: "Touche une chanson pour la lancer. D'autres suivent, jusqu'à ce que quelqu'un chante ou que tu arrêtes la danse. Si quelqu'un attend déjà, il n'y a que celle-ci.",
+      danceFirst: "Une chanson à danser, puis le karaoké continue.",
       danceNone: "Aucune chanson de dance-songs.txt n'est encore prête.", danceStill: "Le groupe a besoin du mouvement complet de la télé\u00a0: voir Réglages.",
       crewOpen: "Choisir qui danse", crewPlace: "Place", crewPlaces: ["Gauche", "Centre", "Droite"], crewAny: "Surprise", crewClear: "Surprise partout",
       crewFor: ["Qui danse à gauche", "Qui danse au centre", "Qui danse à droite"],

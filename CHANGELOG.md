@@ -14,13 +14,18 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
   right. The TV changes at once. A place left on *Surprise* gets somebody new with every song.
 - It needs no graphics card: a slow computer gets simpler pictures by itself, down to one dancer. The download is about
   17 MB bigger.
-- *Freeze!* Two or three times a song the music stops for about four seconds and everybody holds still.
-- A called singer ends the dance at once, and the join code stays on the screen. Staff can start a dance or skip it.
-- About every third track between singers is a dance, from the new list `dance-songs.txt`: 186 songs, 47 of them German, each
+- The staff page has a box for it, *Dance-along*. *Start dancing* plays one dance song after another until a singer is called or
+  staff stop it, also while the music between singers is off. *Choose the song* starts one from the list of those that are made.
+- While somebody sings or waits, it is one dance song: after the singer on stage and before the next one, whose name stands on the TV.
+- *Freeze!* When staff press it, the music stops for about four seconds and everybody holds still. It never happens by itself.
+- The join code stays on the screen while the room dances.
+- About every third track between singers is a dance too, from the new list `dance-songs.txt`: 186 songs, 47 of them German, each
   with its own moves. You can edit it. A song plays once it is made, and *Updating* in the README says how. New installs
-  have it on; after this update, switch on *Dance-along* on the staff page under *Tonight's event*.
+  have it on; after this update, switch it on in that box.
 
 **Also new**
+- The TV can keep one backdrop: *Always this one backdrop*, under *Tonight's look*, stops it from changing with every song and every
+  minute. *Keep it for good* makes tonight's look the everyday one, so it is still there after 6 am.
 - When a song is finished, an audience claps on the TV's speakers, at the volume staff set. A skipped song gets no applause.
   Switch it off on the staff page under *On the TV for the room*.
 - Warnings on the staff page no longer push the night's controls away: on a laptop they are side by side at the top, at most a

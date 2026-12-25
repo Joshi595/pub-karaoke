@@ -265,9 +265,19 @@ window.DANCE = (() => {
       return !c.gone;
     });
   }
+  // A part in the middle of others: what it interrupts goes on after it.
+  const into = (list, c) => list.flatMap(p => p.to <= c.from || p.from >= c.to ? [p] : [...(p.from < c.from ? [{ ...p, to: c.from }] : []), ...(p.to > c.to ? [{ ...p, from: c.to, back: true }] : [])]).concat(c).sort((a, b) => a.from - b.from);
+  const partAt = (parts, b) => parts.find(p => b < p.to) || parts[parts.length - 1];
+  // Staff stop the music: everybody stands still for eight beats, from beat `from` on, or a little later when the dancers
+  // are just going over to another move: they get there first. Not twice at once.
+  function freeze(parts, from) {
+    if (parts.some(p => p.move === "freeze" && p.to > from - 4)) return parts;
+    for (let i = 0; i < 4 && partAt(parts, from).to - from < 1.8; i++) from = Math.ceil(partAt(parts, from).to) + 1;
+    return into(parts, { from, to: from + 8, move: "freeze", base: null });
+  }
   // The song's plan in beats: [{ from, to, move, base }], base the beat its poses count from. The verse goes through its
-  // moves; every chorus has the same routine, so the room learns it. Two or three freezes, best in a verse. A sung word
-  // with a move of its own breaks in, and the move before it goes on after. Moves and freezes start on the "one" of a bar.
+  // moves; every chorus has the same routine, so the room learns it. A sung word
+  // with a move of its own breaks in, and the move before it goes on after. Moves start on the "one" of a bar.
   // `loud` and `highs` are the song's high moments: where it lifts off everybody jumps, a high note lifts the arms.
   function plan(times, lyrics = [], moves = "", theme = "", change = [], loud = [], highs = []) {
     const count = times.length, { verse, chorus: routine, cues } = read(moves, theme), lines = lyrics.map(l => beatAt(times, l.start));
@@ -290,36 +300,25 @@ window.DANCE = (() => {
     };
     for (const [a, b] of sung) { lay(a, false); lay(b, true); }
     lay(count, false);
-    const into = (list, c) => list.flatMap(p => p.to <= c.from || p.from >= c.to ? [p] : [...(p.from < c.from ? [{ ...p, to: c.from }] : []), ...(p.to > c.to ? [{ ...p, from: c.to, back: true }] : [])]).concat(c).sort((a, b) => a.from - b.from);
     const acts = acted(times, lyrics, cues, one), own = (a, b) => acts.some(c => c.weight === 3 && c.from < b && c.to > a), ups = lifts(loud, one).filter(k => !own(k, k + 4));  // the song's own words come first
-    for (const share of count > 420 ? [.3, .55, .8] : [.36, .7]) {
-      // best of all, everybody stands still in the quiet before the song lifts off, and jumps out of it
-      const off = k => Math.abs(k - share * count), up = ups.filter(k => k >= 48 && k <= count - 16 && off(k) < .15 * count && !own(k - 8, k) && !parts.some(p => p.move === "freeze" ? Math.abs(p.to - k) < 40 : MOVES[p.move].whole && p.from < k && k - 8 < p.to)).sort((a, b) => off(a) - off(b))[0];
-      if (up) { parts = into(parts, { from: up - 8, to: up, move: "freeze", base: up - 8 }).map(p => p.from === up ? { ...p, base: up, back: false } : p); continue; }
-      const cost = p => p.move === "freeze" || p.to - p.from < 16 || p.from < 40 || p.to > count - 16 ? Infinity : Math.abs(p.from - share * count) + (p.big ? .08 * count : 0) + (own(p.from, p.from + 8) ? .12 * count : 0);
-      const best = parts.reduce((a, b) => cost(b) < cost(a) ? b : a), i = parts.indexOf(best);
-      if (cost(best) > count * .2) continue;
-      parts.splice(i, 1, { from: best.from, to: best.from + 8, move: "freeze", base: best.from }, { ...best, from: best.from + 8, base: best.from + 8, move: MOVES[best.move].whole ? "clap" : best.move });  // a routine starts again at its beginning
-    }
     for (const c of acts) {
       const over = parts.filter(p => p.from < c.to && c.from < p.to);
-      if (c.from < START || c.to > count || c.to - c.from < 1 || over.some(p => p.move === "freeze" || (c.weight < 3 && (p.big || MOVES[p.move].whole)))) continue;  // a famous routine stays whole, and a chorus is always the same
+      if (c.from < START || c.to > count || c.to - c.from < 1 || over.some(p => c.weight < 3 && (p.big || MOVES[p.move].whole))) continue;  // a famous routine stays whole, and a chorus is always the same
       parts = into(parts, c);
     }
     const tops = [...ups.map(k => { const p = parts.find(p => k < p.to), hook = p.big && HOOKS.has(p.move); return { ...(hook ? p : {}), from: k, to: k + 4, move: hook ? p.move : "jump", lift: true }; }), ...highs.map(h => { const from = Math.round(2 * h.from) / 2; return { from, to: Math.max(from + 2, Math.min(from + 6, Math.ceil(2 * h.to) / 2)), move: "reach", high: true }; })];
     for (const c of tops) {
       const gap = c.lift ? 0 : 1, over = parts.filter(p => p.from < c.to + gap && c.from - gap < p.to);
-      if (c.from < START || c.to > count || over.some(p => p.move === "freeze" || p.weight === 3 || MOVES[p.move].whole)) continue;
+      if (c.from < START || c.to > count || over.some(p => p.weight === 3 || MOVES[p.move].whole)) continue;
       parts = into(parts, { base: c.from, ...c, cue: c.move === "jump" || c.high, weight: 3 });
     }
     // Less than two beats between two acted words is too short for a move: the word stays until the next one.
     return parts.reduce((out, p) => {
       const last = out[out.length - 1];
-      if (last?.cue && !p.cue && p.move !== "freeze" && p.to - p.from < 2.1) last.to = p.to; else out.push({ ...p });
+      if (last?.cue && !p.cue && p.to - p.from < 2.1) last.to = p.to; else out.push({ ...p });
       return out;
     }, []);
   }
-  const partAt = (parts, b) => parts.find(p => b < p.to) || parts[parts.length - 1];
   // What the room is told on beat b: the move, and the next one in the last beats before it. A freeze is a surprise, and
   // going on after a sung word is no news. lead: how many beats ahead it is told.
   function now(parts, b) {
@@ -327,5 +326,5 @@ window.DANCE = (() => {
     const news = next && next.move !== "freeze" && (next.cue || next.move !== part.move) && next.from - b <= lead;
     return { part, next: news ? next : null, left: news ? next.from - b : 0, lead };
   }
-  return { beats, beatAt, voice, highs, lifts, plan, now, partAt, MOVES };
+  return { beats, beatAt, voice, highs, lifts, plan, freeze, now, partAt, MOVES };
 })();

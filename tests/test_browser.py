@@ -1175,11 +1175,10 @@ def test_the_room_dances_freezes_in_silence_and_a_singer_ends_it(dance_floor):
     assert p.locator("#danceMove").inner_text()
     assert not any(p.locator(s).is_visible() for s in ("#singalong", "#free", "#pub", "#joinQr", "#dance .freeze"))
     assert p.evaluate("stage.r.info.render.triangles > 9000 && stage.team().length === 3")   # somebody is on the stage
-    # a freeze two beats from now, instead of half a minute
-    after = p.evaluate("""() => { const s = filler.steps, b = Math.ceil(DANCE.beatAt(s.times, fillerTime())) + 2, [one, two] = Object.keys(DANCE.MOVES).filter(m => m !== "ready" && WORDS.tv.en.tvMoves[m] && !DANCE.MOVES[m].sign); window.held = []; const ear = new Uint8Array(analyser.fftSize);
-      s.parts = [{ from: 0, to: b, move: one, base: 0 }, { from: b, to: b + 6, move: "freeze", base: b }, { from: b + 6, to: 1e9, move: two, base: b + 6 }];
-      dancing(true);
-      setInterval(() => { const at = DANCE.beatAt(filler?.steps?.times || [0, 1], filler ? fillerTime() : 0); if (at > b + 1 && at < b + 5.5) { analyser.getByteTimeDomainData(ear); held.push(Math.max(...ear.map(v => Math.abs(v - 128)))); } }, 20); return WORDS.tv.en.tvMoves[two]; }""")
+    assert not p.evaluate("filler.steps.parts.some(x => x.move === 'freeze')")   # never by itself
+    p.evaluate("""() => { window.held = []; const ear = new Uint8Array(analyser.fftSize);
+      setInterval(() => { const x = filler?.steps?.parts.find(x => x.move === "freeze"), at = x && DANCE.beatAt(filler.steps.times, fillerTime()); if (x && at > x.from + 1 && at < x.to - .5) { analyser.getByteTimeDomainData(ear); held.push(Math.max(...ear.map(v => Math.abs(v - 128)))); } }, 20); }""")
+    web.test_client().post("/api/admin/filler", json={"action": "freeze"}, headers={"X-Pin": "999999"})  # staff press Freeze!
     wait_js(p, "$('dance').classList.contains('frozen')")
     assert p.locator("#dance .freeze").is_visible() and not p.locator("#danceMove").is_visible() and p.locator("#danceQr").is_visible()
     p.evaluate("stage.r.render = () => {}")   # without a graphics chip drawing leaves no time to listen
@@ -1187,7 +1186,7 @@ def test_the_room_dances_freezes_in_silence_and_a_singer_ends_it(dance_floor):
     count, loudest = p.evaluate("[held.length, Math.max(...held)]")
     assert count > 3 and loudest <= 1   # silent through it, with polls coming in that set the volume
     wait_js(p, "level > 0.3", 3000)                                     # and the music is back
-    assert p.locator("#danceMove").inner_text() == after
+    assert p.locator("#danceMove").inner_text() and p.evaluate("filler.steps.parts.filter(x => x.move === 'freeze').map(x => x.to - x.from).join()") == "8"   # once
     web.test_client().post("/api/queue", json={"name": "Anna", "song_id": "test-track"})
     wait_js(p, "scene === 'singing'")
     assert p.evaluate("filler === null && fillerFading === null && !$('lobby').classList.contains('dancing')") and not p.locator("#dance").is_visible()
@@ -1212,7 +1211,7 @@ def test_the_dance_fits_the_screen_in_every_language(dance_floor):
       const inside = (n, r) => { if (r.width && (r.left < X || r.top < Y || r.right > innerWidth - X || r.bottom > innerHeight - Y)) out.push(`${langs} ${n} is off the screen`); };
       const apart = (n, a, b) => { if (a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(`${langs} ${n}: one over the other`); };
       const wide = s => { const r = document.createRange(); r.selectNodeContents(document.querySelector(s)); return r.getBoundingClientRect(); };
-      $("dance").classList.remove("frozen"); $("danceNext").hidden = false; $("danceSong").textContent = "♪ A Song With Quite a Long Name (Remix) – An Artist and Some Friends";
+      $("dance").classList.remove("frozen"); $("danceNext").hidden = false; $("danceSong").textContent = "♪ A Song With Quite a Long Name (Remix) – An Artist and Some Friends"; $("danceWho").hidden = false; sayAll($("danceWho"), "tvThen", "Annabella Montgomery");
       $("lobbyMsg").hidden = false; $("lobbyMsg").textContent = "The kitchen closes at ten"; $("prep").hidden = false; sayAll($("prepText"), "tvMaking", "Annabella", 5);
       for (const move of Object.keys(both("tvMoves")[0])) {
         [$("danceMove").textContent, $("danceMove2").textContent = ""] = moveNames({ move }); fitMove(); $("nextMove").textContent = moveNames({ move })[0];
@@ -1262,7 +1261,13 @@ def test_every_dance_move_has_a_movement_a_picture_and_a_name(dance_floor):
         for (const t of takes) if (!(t.b >= 2 && t.n >= 8 * t.b && 4 + size + 2 * head.wide * (t.o + t.n) <= file.byteLength) || head.wide !== 3 * head.joints.length + 9) out.push(`${move}: the file is cut off`);
       }
       const parts = DANCE.plan(Array.from({ length: 400 }, (_, i) => .3 + i * .5), [], Object.keys(DANCE.MOVES).join(" "));
-      if (parts.filter(x => x.move === "freeze").length !== 2 || parts.some((x, i) => i && x.from !== parts[i - 1].to)) out.push("the plan has holes or no freezes");
+      const holes = parts => parts.some((x, i) => i && x.from !== parts[i - 1].to);
+      if (parts.some(x => x.move === "freeze") || holes(parts)) out.push("the plan has holes, or a freeze nobody asked for");
+      for (let b = 1; b < 380; b++) {  // staff may press Freeze! at any moment
+        const now = DANCE.freeze(parts, b), x = now.find(x => x.move === "freeze"), to = now[now.indexOf(x) + 1]?.to;
+        if (!x || holes(now) || x.to - x.from !== 8 || x.from < b || x.from > b + 8 || now.length > parts.length + 2) out.push(`a freeze at beat ${b} went wrong`);
+        if (DANCE.freeze(now, x?.from + 2) !== now) out.push(`a second freeze at beat ${b}`);
+      }
       return out; }""" % MOVES_BIN, named_moves())
     assert not problems, "\n".join(problems)
 
@@ -1367,12 +1372,36 @@ def test_staff_start_a_dance_from_the_staff_page(dance_floor, stage, browser):
     try:
         p.goto(stage[1] + "/admin"); p.fill("#pin", "999999"); p.press("#pin", "Enter"); wait_js(p, "state?.dances === 1")
         assert p.locator("#danceNow").is_enabled() and not p.locator("#danceWhy").is_visible()
-        p.click("#danceNow"); wait_js(tv, "!!filler?.steps")
+        assert p.locator("#danceNow").inner_text() == "Start dancing" and p.locator("#danceFreeze").is_disabled()
+        web.config["settings"]["idle_music"] = False; wait_js(p, "!state.idle.music"); wait_js(tv, "!filler")
+        p.click("#danceNow"); wait_js(tv, "!!filler?.steps")                          # also while the music between singers is off
+        wait_js(p, "!$('danceFreeze').disabled"); p.click("#danceFreeze"); wait_js(tv, "$('dance').classList.contains('frozen')")
+        assert p.locator("#danceNow").inner_text() == "Stop dancing"
+        p.click("#danceNow"); wait_js(tv, "!filler"); wait_js(p, "!state.idle.dance && $('danceFreeze').disabled")
+        p.click("#danceOpen"); wait_js(p, "$('danceDialog').open")
+        assert p.evaluate("(r => r.top >= 0 && r.bottom <= innerHeight)($('danceClose').getBoundingClientRect())")
+        p.fill("#danceFind", "nothing like it"); assert "No dance song" in p.locator("#danceList").inner_text() and not p.locator("#danceList button").count()
+        p.fill("#danceFind", "TRÁCK"); p.click("#danceList button"); wait_js(tv, "!!filler?.steps"); wait_js(p, "!$('danceDialog').open && state.idle.dance")
         p.check("[data-key=dance_along]"); wait_js(p, "state.rules.dance_along === true")
         web.config["settings"]["display"] = {"theme": "venue", "motion": "calm"}
-        wait_js(p, "$('danceNow').disabled")
+        wait_js(p, "$('danceOpen').disabled")
         assert "full movement" in p.locator("#danceWhy").inner_text() and not errors   # it says why
     finally: p.close()
+
+
+def test_a_dance_asked_for_during_a_song_comes_after_it_and_before_the_next_singer(dance_floor):
+    web, tv, _ = dance_floor
+    c = web.test_client(); web.config["settings"]["upnext_seconds"] = 1
+    for name in ("Anna", "Ben"): c.post("/api/queue", json={"name": name, "device": name, "song_id": "test-track"})
+    wait_js(tv, "scene === 'singing' && current.name === 'Anna'")
+    c.post("/api/admin/filler", json={"action": "dance", "song": "test-track"}, headers={"X-Pin": "999999"})
+    tv.wait_for_timeout(1500); assert tv.evaluate("scene === 'singing' && !filler")            # Anna sings on
+    tv.evaluate("Object.defineProperty(song.inst, 'duration', { value: 1 })")                  # to the end of her song
+    wait_js(tv, "!!filler?.steps", 40000)
+    assert "then: Ben" in tv.locator("#danceWho").inner_text()
+    tv.wait_for_timeout(2500); assert tv.evaluate("!!filler?.steps && scene === 'lobby'")      # Ben waits for the end of it
+    tv.evaluate("filler.sources.forEach(s => s.stop())")
+    wait_js(tv, "current?.name === 'Ben' && scene === 'singing'"); assert not tv.evaluate("state.idle.dance")
 
 
 def test_the_room_can_sing_along_to_the_music_between_singers(browser, stage):
@@ -2910,6 +2939,27 @@ def test_the_venue_keeps_its_look_around_the_song_and_the_song_has_its_own(brows
         wait_js(tv, venue)                                                          # and back to the venue for the applause
         assert tv.evaluate(accent, "applause") == "#FF5A36" and not errors
     finally: tv.close()
+
+
+def test_staff_can_keep_one_backdrop_and_a_look_for_good(browser, stage):
+    web, local, public = stage
+    settings = web.config["settings"]
+    settings.update(look="pub", upnext_seconds=1, display={"theme": "auto", "motion": "still", "variety": "song"})
+    tv = browser.new_page(reduced_motion="reduce"); p = browser.new_page(viewport={"width": 1366, "height": 768}); errors = []
+    for page in (tv, p): page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        tv.goto(local + "/tv"); wait_js(tv, "state !== null && LOOK_THEMES.pub.includes(themeName)")
+        p.goto(public + "/admin#setup"); p.fill("#pin", "999999"); p.press("#pin", "Enter"); p.click("#tab-setup")
+        assert not p.locator("#tonightKeep").is_visible()
+        p.select_option("#tonightLook", "neon"); p.check("#oneBackdrop")
+        wait_js(tv, "themeName === 'tubes'")                                        # the one the staff page shows
+        seen = tv.evaluate("() => { window.seen = []; const start = THEMES.tubes.start; for (const n in THEMES) { const s = THEMES[n].start; THEMES[n].start = (...a) => { seen.push(n); return s(...a); }; } for (let i = 0; i < 20; i++) cycleLobbyTheme(); return seen; }")
+        web.test_client().post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "test-track"})
+        wait_js(tv, "scene === 'singing'"); wait_js(tv, "scene === 'lobby'", 40000)
+        assert seen == [] == tv.evaluate("seen") and tv.evaluate("themeName") == "tubes"  # not even started again
+        p.click("#tonightKeep"); wait_js(p, "state.look.look === 'neon' && !state.look.night && $('tonightKeep').hidden")
+        assert settings["look"] == "neon" and settings["nights"] == [] and not errors
+    finally: tv.close(); p.close()
 
 
 def test_the_join_code_is_big_when_nobody_sings_and_staff_can_put_it_up(browser, stage):

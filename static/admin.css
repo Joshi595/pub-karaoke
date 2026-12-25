@@ -161,6 +161,13 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .keys dd { margin: 0; }
 .adderror:empty { display: none; }
 .dlg .buttons { margin-top: var(--space-md); }
+/* the dance songs that are made */
+.songs[open] { display: flex; flex-direction: column; }
+.songs > * { flex: none; }
+.songs ul { list-style: none; margin: var(--space-sm) 0 var(--space-xs); padding: 4px; flex: 0 1 auto; min-height: 9rem; overflow-y: auto; }
+.songs ul .btn { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); width: 100%; margin-bottom: var(--space-xxs); text-align: start; }
+.pairs { display: grid; grid-template-columns: 1fr 1fr; }
+.songs small { font-size: var(--text-label); font-weight: 400; text-align: end; }
 /* who dances where: three places, then the dancers; the pictures stand on the TV's dark, whatever the page's look */
 .crew { width: min(58rem, calc(100vw - 2 * var(--space-md))); }
 .crew[open] { display: flex; flex-direction: column; }

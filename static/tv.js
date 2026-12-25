@@ -121,6 +121,8 @@ function nightScenes() {
   const shown = lookShown();
   return state?.display?.theme === "venue" || Object.prototype.hasOwnProperty.call(THEMES, shown) ? LOOK_THEMES[shown] : null;
 }
+// Staff can keep the look's first backdrop (the one their page shows): in the lobby and for every song, all night.
+const kept = () => state?.display?.one_backdrop ? (LOOK_THEMES[lookShown()] || LOOK_THEMES.stage)[0] : null;
 const another = (list, now) => { const rest = list.filter(n => n !== now); return rest.length ? rest[Math.floor(Math.random() * rest.length)] : list[0]; };
 // The logo on the TV: when tonight's look has several, another one with each scene.
 let logoPick = null;
@@ -470,7 +472,7 @@ function idleLyrics() {
 // ---------------------------------------------------------------- dance-along
 // Some of the tracks between singers are dance songs; the server says which, with their moves (dance-songs.txt). Three
 // dancers take the lobby then and the room copies them (dance.js plans, dancers.js draws; it and its 3D library load with
-// the first dance). In a freeze the sound stops too: `hold` closes. It is the
+// the first dance). When staff press Freeze!, everybody stands still and the sound stops too: `hold` closes. It is the
 // track's own gain: `gain` goes back to the staff's volume at every poll.
 const STEADY = 0.88;  // the share of alike gaps between beats a dance needs; below it the song plays as normal music
 let stage = null;
@@ -490,12 +492,16 @@ const cast = now => { const [left, middle, right] = state?.rules?.dancers || [];
 function dancing(on) {
   $("dance").hidden = !on; $("lobby").classList.toggle("dancing", on);
   if (!on) return fitLobby();
-  const { at, hold, steps: { times, parts } } = filler;
   $("danceSong").textContent = $("nowPlaying").textContent;
-  for (const p of parts.filter(p => p.move === "freeze")) {
-    hold.gain.setTargetAtTime(0, at + times[p.from] - 0.02, 0.012);
-    hold.gain.setTargetAtTime(1, at + times[Math.min(p.to, times.length - 1)] - 0.03, 0.01);
-  }
+}
+function freeze(t) {
+  const { at, hold, steps: s } = filler, last = s.times.length - 1;
+  const from = Math.ceil(DANCE.beatAt(s.times, Math.max(t, ctx.currentTime - at) + 0.15));  // not heard yet, not seen yet
+  const parts = DANCE.freeze(s.parts, from), p = parts.find(p => p.move === "freeze" && p.from >= from);
+  if (parts === s.parts || !p || p.from > last - 2) return;  // they stand still already, or the song is over
+  s.parts = parts;
+  hold.gain.setTargetAtTime(0, at + s.times[p.from] - 0.02, 0.012);
+  hold.gain.setTargetAtTime(1, at + s.times[Math.min(p.to, last)] - 0.03, 0.01);
 }
 // What a move is called, in the venue's languages; for a sung word that is acted, the word itself.
 const moveNames = p => p.said ? [`${p.said[0].toUpperCase()}${p.said.slice(1)}!`] : [...new Set(both("tvMoves").map(names => names[p.move]))];
@@ -508,7 +514,9 @@ function dance() {
     filler.steps = null; dancing(false); return;
   }
   if (asked !== String(state?.rules?.dancers)) cast(true).catch(e => console.warn("The dancers stay:", e));  // staff picked others just now
-  const t = fillerTime(), b = DANCE.beatAt(s.times, t), { part, next, left, lead } = DANCE.now(s.parts, b);
+  const t = fillerTime(), song = state?.idle?.song;
+  if (song?.id === filler.id && song.started === filler.started && song.freeze > filler.freeze) { filler.freeze = song.freeze; freeze(t); }
+  const b = DANCE.beatAt(s.times, t), { part, next, left, lead } = DANCE.now(s.parts, b);
   if (s.part !== part) {
     s.part = part;
     $("dance").classList.toggle("frozen", part.move === "freeze");
@@ -576,10 +584,11 @@ function renderLobby() {
   $("free").dataset.arg = Math.max(0, Math.floor(Number(state.event?.sung) || 0));  // the night's songs, a real number
   applyVenueLook({ ...state.look, logo: logoNow() });
   useVoice(state); speak();  // tonight's words, when staff want the theme everywhere
-  if (lookShown() !== lobbyLook) cycleLobbyTheme();  // staff changed the look, or a special night began
+  if (lookShown() !== lobbyLook || (kept() && kept() !== themeName)) cycleLobbyTheme();  // staff changed the look, or a special night began
   document.title = state.pub_name;
   qr($("joinQr"), state.join_url); qr($("danceQr"), state.join_url);
   $("danceCard").classList.toggle("big", state.show_code > 0);
+  $("danceWho").hidden = !state.next_up; if (state.next_up) sayAll($("danceWho"), "tvThen", state.next_up.name);
   $("joinUrl").textContent = state.join_url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const w = BOARD ? {} : state.wifi;  // a board can be on the guests' address, where the password is never sent
   $("wifi").hidden = !w.name;
@@ -690,7 +699,7 @@ async function poll() {
   if (current && np && np.id === current.id && np.restarts !== current.restarts) { current.restarts = np.restarts; restartSong(); }
   if (unlocked && state.synctest && scene === "lobby" && !busy) startSyncTest();
   if (!state.synctest && scene === "synctest") stopSyncTest();
-  if (scene === "lobby" && !busy && unlocked && (state.queue.length || state.now_playing)) next();
+  if (scene === "lobby" && !busy && unlocked && !state.idle?.first && (state.queue.length || state.now_playing)) next();  // first: a dance song before the next singer
   idleMusic();
   } catch (e) {  // a song goes on from what it has: a note; the lobby would show a dead code: say so on the whole screen
     if (++poll.fails >= 2 && ["lobby", "interlude", "applause"].includes(scene)) $("reconnecting").hidden = false;
@@ -885,13 +894,14 @@ async function playVideo(ids, alive) {
 
 async function sing(entry, bufs, alive) {
   // the song's own theme starts with the song: the call-up before it and the applause after it are the venue's
-  const forced = state?.display?.theme, scenes = nightScenes();  // staff can set one theme for the whole night
+  const forced = state?.display?.theme, scenes = nightScenes(), keep = kept();  // staff can set one theme for the whole night
   const fixed = forced && forced !== "auto" && forced !== "venue";
-  let name = fixed ? forced : scenes ? another(scenes, themeName) : entry.theme || "cover";
-  if (!fixed && varietyNow() !== "off" && name === lastSongTheme)  // changing by itself: never the same backdrop twice running
+  let name = keep || (fixed ? forced : scenes ? another(scenes, themeName) : entry.theme || "cover");
+  if (!keep && !fixed && varietyNow() !== "off" && name === lastSongTheme)  // changing by itself: never the same backdrop twice running
     name = another(Object.keys(THEMES).filter(n => !LOOK_THEMES.halloween.includes(n)), lastSongTheme);
   lastSongTheme = name;
-  await setTheme(name, `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`, entry.song_id);
+  if (name === keep && name === themeName) themeRequest++;  // it just goes on
+  else await setTheme(name, keep ? null : `/library/${encodeURIComponent(entry.song_id)}/cover.jpg`, entry.song_id);
   if (!alive()) return;
   song = bufs; lyrics = bufs.lyrics; planVariety(); look = null; applyLook();
   coverOf(`/library/${encodeURIComponent(entry.song_id)}/cover.jpg`);
@@ -907,12 +917,12 @@ async function sing(entry, bufs, alive) {
 
 // ---------------------------------------------------------------- main loop
 
-// Around the song (lobby, call-up, applause, good night) the venue's own look: one of its backdrops, another each minute.
+// Around the song (lobby, call-up, applause, good night) the venue's own look: one of its backdrops, another each minute unless staff keep one.
 let lobbyTheme = 0, lobbyLook;
 function cycleLobbyTheme() {
   if (scene === "singing" || scene === "video") return;  // the song's own theme, until the applause
   lobbyLook = lookShown();
-  const next = another(LOOK_THEMES[lobbyLook] || LOOK_THEMES.stage, themeName);
+  const next = kept() || another(LOOK_THEMES[lobbyLook] || LOOK_THEMES.stage, themeName);
   if (next === themeName) themeRequest++;  // cancel a song backdrop that was still loading when it was skipped
   return next === themeName || setTheme(next, null, `lobby-${lobbyTheme++}`);
 }

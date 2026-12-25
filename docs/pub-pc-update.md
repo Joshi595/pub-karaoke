@@ -118,13 +118,13 @@ if (Get-ScheduledTask 'Pub Karaoke server' -ErrorAction SilentlyContinue) { Star
 .venv\Scripts\python run_karaoke.py --wait; "ready: $($LASTEXITCODE -eq 0)"
 ```
 
-Then ask the owner to press *Start a dance* on the staff page (box *Music between singers*) and to tell you what the TV shows:
+Then ask the owner to press *Start dancing* on the staff page (tab *Tonight*, box *Dance-along*) and to tell you what the TV shows:
 
 - **Three dancers, smooth:** all good.
 - **One dancer alone:** the computer at the TV is slow, and the app has switched to simpler pictures by itself. It works; say so.
 - **Jerky, or music without dancers:** try a second song, since one with an uneven beat plays as normal music. If it stays, note the
   processor and graphics chip (`Get-CimInstance Win32_VideoController | Select-Object Name`) for a bug report, and offer to switch
-  *Dance-along* off under *Tonight's event*.
+  the check box in *Dance-along* off.
 
 Done when the owner has seen a dance on the TV.
 

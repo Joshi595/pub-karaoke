@@ -129,6 +129,14 @@
         <p id="makingWhat"></p>
         <progress class="meter" id="makingBar" max="100" aria-labelledby="makingWhat"></progress>
       </section>
+      <fieldset class="music" id="danceBox"><legend data-t="danceBox"></legend>
+        <p class="sub" id="danceWhy" hidden></p>
+        <div class="buttons pairs"><button type="button" class="btn quiet" id="danceNow"></button>
+          <button type="button" class="btn quiet" id="danceFreeze" data-t="danceFreeze"></button>
+          <button type="button" class="btn quiet" id="danceOpen" data-t="danceOpen"></button>
+          <button type="button" class="btn quiet" id="crewOpen" data-t="crewOpen"></button></div>
+        <label class="check"><input type="checkbox" data-key="dance_along" data-top="1"><span data-t="danceAlong"></span></label>
+      </fieldset>
       <fieldset class="music"><legend data-t="music"></legend>
         <label class="check"><input type="checkbox" data-key="idle_music" data-top="1"><span data-t="idleMusicOn"></span></label>
         <p class="sub" id="idlePlaying"></p>
@@ -137,11 +145,7 @@
           <input id="idleVol" type="range" min="10" max="100" step="5">
         </div>
         <label class="check"><input type="checkbox" data-key="idle_lyrics" data-top="1"><span data-t="idleLyrics"></span></label>
-        <label class="check"><input type="checkbox" data-key="dance_along" data-top="1"><span data-t="danceAlong"></span></label>
-        <p class="sub" id="danceWhy" hidden></p>
-        <div class="buttons"><button type="button" class="btn quiet" id="idleNext" data-t="idleNext"></button>
-          <button type="button" class="btn quiet" id="danceNow" data-t="danceNow"></button>
-          <button type="button" class="btn quiet" id="crewOpen" data-t="crewOpen"></button></div>
+        <div class="buttons"><button type="button" class="btn quiet" id="idleNext" data-t="idleNext"></button></div>
       </fieldset>
       <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
         <p class="sub" id="nightNote"></p>
@@ -205,6 +209,8 @@
       <div class="banner" id="themeBanner" aria-hidden="true"><img class="logo" alt=""></div>
       <select id="tonightLook" aria-labelledby="themeTitle"></select>
       <p class="sub" id="tonightNote"></p>
+      <button type="button" class="btn quiet" id="tonightKeep" data-t="tonightKeep" hidden></button>
+      <label class="check"><input type="checkbox" id="oneBackdrop"><span data-t="oneBackdrop"></span></label>
       <label class="check"><input type="checkbox" id="everywhere"><span data-t="everywhere"></span></label>
     </section>
 
@@ -315,6 +321,14 @@
   <p class="adderror" id="crewError" role="alert"></p>
   <p class="sub" data-t="crewNote"></p>
   <div class="buttons"><button type="button" class="btn" id="crewClear" data-t="crewClear"></button><button type="button" class="btn main" id="crewClose" data-t="close"></button></div>
+</dialog>
+<dialog class="dlg songs" id="danceDialog" aria-labelledby="danceTitle">
+  <h2 id="danceTitle" data-t="danceOpen"></h2>
+  <label for="danceFind" data-t="danceFind"></label><input id="danceFind" type="search" autocomplete="off">
+  <ul id="danceList"></ul>
+  <p class="adderror" id="danceError" role="alert"></p>
+  <p class="sub" data-t="danceNote"></p>
+  <div class="buttons"><button type="button" class="btn main" id="danceClose" data-t="close"></button></div>
 </dialog>
 <dialog class="dlg" id="keysDialog" aria-labelledby="keysTitle">
   <h2 id="keysTitle" data-t="keysTitle"></h2>

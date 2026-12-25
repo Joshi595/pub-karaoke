@@ -941,6 +941,7 @@ def create_app(root):
                 old = party.event_date
                 party.rollover()
                 if old != party.event_date:
+                    idle.update(dance=False, first=False)
                     failed.clear(); prefetched.clear(); message.clear()  # last night's "Last call" isn't tonight's
         if public_request() and request.method == "POST" and request.path in ("/api/queue", "/api/wish"):
             owner = guest_device(required=True)
@@ -1001,15 +1002,25 @@ def create_app(root):
     synctest_until = [0.0]
     show_code_until = [0.0]  # staff's "Show the join code": big on the TV until then
     # the made song the TV plays between singers: id, title, artist, started, and its moves if the room dances to it;
-    # since: how many tracks since the last dance; dance: staff asked for one
-    idle = {"song": None, "since": 0, "dance": False}
+    # freeze: how often staff stopped the music in that dance; since: how many tracks since the last dance;
+    # dance: staff started dancing: one dance song after another, also while the music between singers is off, until
+    # they stop it or a singer is called; pick: the song they want next; first: started while singers wait, so one dance
+    # song comes before the next singer and that's it
+    idle = {"song": None, "since": 0, "dance": False, "pick": None, "first": False}
     idle_played = {}       # the songs that played between singers, the one played last at the end
 
-    def idle_allowed():
-        """Music between singers: switched on, nobody singing, no sync test, and the night is on (requests open, or
-        singers still waiting). Closed with nobody waiting is before or after the night: the PC may be left on."""
-        return (settings["idle_music"] and not party.now_playing and not party.paused and not party.synctest and not night
+    def stage_free():
+        """Nobody singing, no sync test, and the night is on (requests open, or singers still waiting).
+        Closed with nobody waiting is before or after the night: the PC may be left on."""
+        return (not party.now_playing and not party.paused and not party.synctest and not night
                 and (party.event_open or bool(party.upcoming())))
+
+    def idle_music():
+        """Music between singers: switched on, or staff started dancing."""
+        return settings["idle_music"] or idle["dance"]
+
+    def idle_allowed():
+        return idle_music() and stage_free()
 
     def filler_songs():
         """Made songs that may play between singers, each with its song-list id.
@@ -1022,9 +1033,12 @@ def create_app(root):
         """The track between singers: the one playing, or (change, or none yet) the next one: any ready song at random that
         hasn't played here yet, else the one played longest ago. Never a song in the line, nor one sung tonight unless
         nothing else is left: a small library plays on rather than fall silent.
-        Every third track, or when staff ask, it is one of the dance songs, if one is left that wasn't sung tonight."""
+        Every third track, or every one while staff let the room dance, it is one of the dance songs, if one is left that
+        wasn't sung tonight."""
         ids = filler_songs()
         with lock:
+            if change and idle["first"]:  # the one dance song is over: the karaoke goes on
+                idle.update(song=None, first=False, dance=idle["dance"] and not party.upcoming())
             if not idle_allowed():
                 idle["song"] = None
             elif change or not idle["song"] or idle["song"]["id"] not in songs:  # deleted since: never handed back
@@ -1039,16 +1053,18 @@ def create_app(root):
                 unsung = [s for s in free if named[s] not in sung]
                 due = idle["dance"] or (settings["dance_along"] and idle["since"] >= 2)
                 dances = [s for s in unsung if s in dance_songs] if due else []
+                if idle["dance"]:  # the one staff picked, also when it's in the line; and better one sung tonight than none
+                    dances = [idle["pick"]] if idle["pick"] in named else dances or [s for s in free if s in dance_songs]
                 free = dances or unsung or free
                 fresh = [s for s in free if s not in idle_played]
                 pick = secrets.choice(fresh) if fresh else next((s for s in idle_played if s in free), None)  # else the one played longest ago
                 if pick:
                     idle_played.pop(pick, None)
                     idle_played[pick] = True
-                idle.update(since=0 if dances else idle["since"] + 1, dance=False)
+                idle.update(since=0 if dances else idle["since"] + 1, pick=None, first=idle["first"] and bool(dances))
                 idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""), "artist": songs[pick].get("artist", ""),
                                          "started": now, "catalog_id": ids[pick],  # phones pick it by that id
-                                         **({"dance": dance_songs[pick]} if dances else {})}
+                                         **({"dance": dance_songs[pick], "freeze": 0} if dances else {})}
             return idle["song"]
 
     def tv_player():
@@ -1360,7 +1376,7 @@ def create_app(root):
                            songs_per_singer=settings["songs_per_singer"], nudge=party.nudge, synctest=party.synctest,
                            display={**DEFAULT_DISPLAY, **settings.get("display", {})}, maker={**making, "pct": progress()} if making else {},
                            making_minutes=math.ceil(make_estimate() / 60),
-                           idle={"music": settings["idle_music"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
+                           idle={"music": idle_music(), "free": stage_free(), "dance": idle["dance"], "first": idle["first"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
                            night=night_view or None, can_make=party.can_make, cheers=settings["cheers"],
                            show_code=max(0, math.ceil(show_code_until[0] - time.monotonic())),  # seconds left, a whole number
@@ -1529,11 +1545,11 @@ def create_app(root):
     @tv_only
     def api_next():
         with lock:
-            current = party.now_playing
-            if party.next():
-                idle.update(song=None, dance=False)  # a singer is called: the music between singers stops
-                if current is None:
-                    player["playhead"] = None
+            if idle["first"] and stage_free():
+                return jsonify(entry=None)  # staff want a dance song before the next singer
+            if not party.now_playing and party.next():  # a singer is called: the music between singers stops, and the dancing
+                idle.update(song=None, dance=False, first=False)
+                player["playhead"] = None
             return jsonify(entry=playing())
 
     @app.post("/api/filler")
@@ -1620,10 +1636,12 @@ def create_app(root):
             if party.now_playing:
                 raise QueueError("song_playing")
             party.new_event()
+            idle.update(dance=False, first=False)
             message.clear()
             failed.clear(); prefetched.clear()
         elif action in ("close", "open"):
             party.event_open = action == "open"
+            idle.update(dance=False, first=False)
             party.save()
             if action == "open":
                 keep_on()
@@ -1651,7 +1669,7 @@ def create_app(root):
             raise QueueError("queue_busy")
         party.event_open = False
         party.save()
-        idle["song"] = None
+        idle.update(song=None, dance=False, first=False)
         keep_on()  # started again during the 60 s warning: that shutdown is called off first
         night.update(until=time.time() + b["hours"] * 3600, started=time.time(), made=0)
         note_night()
@@ -1732,7 +1750,8 @@ def create_app(root):
     def admin_play_now():
         """This singer on stage at once. The TV sees another song on stage and changes to it."""
         party.play_now(body().get("id"))
-        idle["song"] = player["playhead"] = None
+        idle.update(song=None, dance=False, first=False)
+        player["playhead"] = None
         return jsonify(ok=True)
 
     @app.post("/api/admin/restore")
@@ -1744,12 +1763,31 @@ def create_app(root):
     @app.post("/api/admin/filler")
     @admin
     def admin_filler():
-        """Another track between singers, or a dance: the TV sees none, fades this one out and asks for the next."""
-        action = body().get("action")
-        if action not in ("next", "dance"):
+        """next: another track between singers. dance: one dance song after another from now on, the first one of them
+        `song` if staff picked it, but only one while singers wait; stop: no more of them. The TV sees no track, fades this one out and asks for the
+        next. freeze: the music stops for a moment in the dance on the TV."""
+        action, song = body().get("action"), body().get("song")
+        if action not in ("next", "dance", "stop", "freeze") or (song is not None and str(song) not in dance_songs):
             raise QueueError("bad_request")
-        idle.update(song=None, dance=action == "dance")
+        with lock:
+            if action == "dance":
+                idle.update(song=None, pick=song, dance=True, first=bool(party.now_playing or party.upcoming()))
+            elif action == "next":
+                idle.update(song=None, pick=None)
+            elif action == "stop":
+                idle.update(song=None, dance=False, first=False)
+            elif idle["song"] and "dance" in idle["song"]:
+                idle["song"]["freeze"] += 1
         return jsonify(ok=True)
+
+    @app.get("/api/admin/dances")
+    @admin
+    def admin_dances():
+        """The dance songs staff can start: the made ones, by artist."""
+        ready = filler_songs()
+        with lock:
+            rows = [{"id": s, "title": songs[s].get("title", ""), "artist": songs[s].get("artist", "")} for s in dance_songs if s in ready and s in songs]
+        return jsonify(songs=sorted(rows, key=lambda r: (fold(r["artist"]), fold(r["title"]))))
 
     @app.post("/api/admin/restart")
     @admin

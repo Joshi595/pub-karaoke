@@ -30,7 +30,7 @@ async function admin(path, body, method = "POST", say = null) {
   try {
     const file = body instanceof Blob;  // the logo goes as it is; everything else as JSON
     const r = await fetch(`/api/admin/${path}`, { method, headers: { "Content-Type": file ? body.type : "application/json", "X-Staff": staff },
-                                                   signal: timeout(15000), body: file ? body : JSON.stringify(body || {}) });
+                                                   signal: timeout(15000), body: method === "GET" ? undefined : file ? body : JSON.stringify(body || {}) });
     if (r.status === 403) { lockUp([path, body, method]); throw "pin"; }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw data.error === "locked" ? data : data.error || "error";
@@ -161,7 +161,7 @@ function render() {
   const idleSong = state.idle?.song, line = (...parts) => parts.filter(Boolean).join(", ");
   setText($("who"), np ? np.name : t().nobody); setText($("miniWho"), $("who").textContent);
   // what the room hears: the singer's song, or between singers the music, or why it is silent
-  setText($("what"), np ? line(np.title, np.artist) : tvOff ? t().idleNoTv : state.queue.length ? t().idle
+  setText($("what"), np ? line(np.title, np.artist) : tvOff ? t().idleNoTv : state.queue.length && !idleSong?.dance ? t().idle
     : idleSong ? t().idleMusic(line(idleSong.title, idleSong.artist)) : state.idle?.music ? t().idleWaiting : t().idleSilent);
   // nobody on stage: what helps now instead of a wall of dead controls (a pause can still be lifted)
   $("stageIdle").hidden = !!np;
@@ -213,9 +213,11 @@ function render() {
   $("idleVolOut").textContent = `${$("idleVol").value}%`;
   $("idlePlaying").textContent = state.idle.song ? t().idlePlaying(state.idle.song.title, state.idle.song.artist) : "";
   const noDance = !state.dances ? t().danceNone : state.display.motion !== "full" ? t().danceStill : "";
-  $("idleNext").disabled = !state.idle.song; $("danceNow").disabled = !state.idle.song || !!noDance;
+  $("idleNext").disabled = !state.idle.song;
+  setText($("danceNow"), state.idle.dance ? t().danceStop : t().danceNow); $("danceNow").disabled = !state.idle.dance && (!(state.idle.free || np) || !!noDance);
+  $("danceOpen").disabled = !(state.idle.free || np) || !!noDance; $("danceFreeze").disabled = !!noDance || state.idle.song?.dance === undefined;
   renderCrew();
-  $("danceWhy").hidden = !noDance || !state.rules.dance_along; $("danceWhy").textContent = noDance;
+  $("danceWhy").hidden = !noDance && !state.idle.first; setText($("danceWhy"), noDance || (state.idle.first ? t().danceFirst : ""));  // why not, or what comes
   const night = state.night, power = state.power || {};
   const lineBusy = !!np || state.queue.length > 0, maker = state.can_make !== false;  // the server refuses Good night while anyone waits
   $("nightBox").hidden = !power.here || (!maker && !power.off);  // never over the internet link; nothing to make and nothing to switch off
@@ -251,7 +253,9 @@ function render() {
   }
   if (idle(sel)) sel.value = shown;
   $("tonightNote").textContent = t().tonightNote(shown === everyday, (t().looks[everyday] || [everyday])[0]);
+  $("tonightKeep").hidden = shown === everyday;
   if (idle($("everywhere"))) $("everywhere").checked = d.theme === "venue";
+  if (idle($("oneBackdrop"))) $("oneBackdrop").checked = d.one_backdrop;
   themeBanner($("themeBanner"), shown, true);  // still on the desk: the PC by the TV draws the TV's backdrop already
   renderNights();
   renderLogos();
@@ -262,7 +266,7 @@ function render() {
   if (!dragging.delay) $("delay").value = d.screen_delay_ms;
   $("delayOut").textContent = `${$("delay").value} ms`;
   $("syncTest").textContent = state.synctest ? t().syncStop : t().syncStart;
-  const q = new URLSearchParams({ demo: d.theme === "auto" ? "cover" : d.theme === "venue" ? (LOOK_THEMES[shown] || ["cover"])[0] : d.theme, size: d.size });
+  const q = new URLSearchParams({ demo: d.one_backdrop || d.theme === "venue" ? (LOOK_THEMES[shown] || ["cover"])[0] : d.theme === "auto" ? "cover" : d.theme, size: d.size });
   if (d.layout !== "auto") q.set("layout", d.layout);
   if (d.highlight !== "auto") q.set("highlight", d.highlight);
   $("preview").href = `/preview?${q}`;  // opens on a phone too: /tv is the PC's own
@@ -886,7 +890,28 @@ document.querySelectorAll("#screen [data-key], #rules [data-key], .music [data-k
 const sendIdleVol = debounce(v => saveSetting("idle_volume", v / 100, true).finally(() => dragging.idle = false), 300);
 $("idleVol").oninput = e => { dragging.idle = true; $("idleVolOut").textContent = `${e.target.value}%`; sendIdleVol(+e.target.value); };
 $("idleNext").onclick = () => admin("filler", { action: "next" });
-$("danceNow").onclick = () => admin("filler", { action: "dance" });
+$("danceNow").onclick = () => admin("filler", { action: state.idle.dance ? "stop" : "dance" });
+$("danceFreeze").onclick = () => admin("filler", { action: "freeze" });
+
+// The dance songs that are made: a tap starts one, and the dancing goes on after it.
+let dances = [];
+const plain = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function renderDances() {
+  const words = plain($("danceFind").value).split(/\s+/).filter(Boolean), found = dances.filter(s => words.every(w => plain(`${s.artist} ${s.title}`).includes(w)));
+  $("danceList").replaceChildren(...found.map(s => {
+    const li = el("li"), b = el("button", "btn quiet", s.title);
+    b.type = "button"; b.append(el("small", null, s.artist)); li.append(b);
+    b.onclick = async () => { if (await admin("filler", { action: "dance", song: s.id }, "POST", text => { $("danceError").textContent = text; })) $("danceDialog").close(); };
+    return li;
+  }), ...(found.length ? [] : [el("li", "sub", t().danceNoFind)]));
+}
+$("danceFind").oninput = renderDances;
+$("danceOpen").onclick = async () => {
+  const got = await admin("dances", null, "GET");
+  if (!got) return;
+  dances = got.songs; $("danceFind").value = $("danceError").textContent = ""; renderDances(); $("danceDialog").showModal();
+};
+$("danceClose").onclick = () => $("danceDialog").close();
 
 // Who dances where: a place, then who stands there. Every tap is saved; the TV changes at once, also in the middle of a dance.
 let spot = 1;  // the middle: on a slow computer the only one
@@ -945,6 +970,11 @@ $("accent").onchange = async e => {
 };
 $("accentReset").onclick = () => saveSetting("accent", "", true);
 $("tonightLook").onchange = e => admin("tonight", { look: e.target.value }).then(ok => ok && toast(t().saved, true));
+$("tonightKeep").onclick = async () => {  // for good: the everyday look, so tonight's own one isn't needed any more
+  const look = state.look.night;
+  if (await admin("settings", { look }) && await admin("tonight", { look })) toast(t().saved, true);
+};
+$("oneBackdrop").onchange = e => saveSetting("one_backdrop", e.target.checked);
 $("everywhere").onchange = e => saveSetting("theme", e.target.checked ? "venue" : "auto");
 // a new night changes nothing tonight: tomorrow, in the everyday look, until staff pick its date and look
 $("addNight").onclick = () => saveNights([...state.nights, { date: tomorrow(), look: state.look.look, yearly: true }]);

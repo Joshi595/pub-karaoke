@@ -5,12 +5,19 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 ## Unreleased
 
 **The room dances**
-- Dance-along between singers: a dancer on the TV, one for each look (a pint, a microphone, a disco ball, an ice cream, a
-  skeleton), and the room copies the moves. They are on the beat, fit the song, include the famous steps of songs such as
-  Macarena, Gangnam Style and Y.M.C.A., and act out words as they are sung. The next move is shown early.
+- Dance-along between singers: three dancers on the TV, and the room copies them. Their steps come from real dancers. Every
+  song brings other ones: five people and 32 characters, among them a beer man, a pint of stout, two ladies in dirndls, a
+  monkey, a skeleton and a mirror ball. Father Christmas only comes in December. The moves follow the song's bars and drums, include the famous steps of songs such as
+  Macarena, Gangnam Style and Y.M.C.A., and act out words as they are sung. The dancers sing along, and the next move is
+  shown early. On a high note or when the song takes off, the dancers show it.
+- Staff pick who dances: *Choose the dancers* on the staff page has a picture of all 37, and a place for each: left, middle or
+  right. The TV changes at once. A place left on *Surprise* gets somebody new with every song.
+- It needs no graphics card: a slow computer gets simpler pictures by itself, down to one dancer. The download is about
+  17 MB bigger.
 - *Freeze!* Two or three times a song the music stops for about four seconds and everybody holds still.
 - A called singer ends the dance at once, and the join code stays on the screen. Staff can start a dance or skip it.
-- About every third track between singers is a dance, from the new list `dance-songs.txt`, which you can edit. New installs
+- About every third track between singers is a dance, from the new list `dance-songs.txt`: 186 songs, 47 of them German, each
+  with its own moves. You can edit it. A song plays once it is made, and *Updating* in the README says how. New installs
   have it on; after this update, switch on *Dance-along* on the staff page under *Tonight's event*.
 
 **Also new**

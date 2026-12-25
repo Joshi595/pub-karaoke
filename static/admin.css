@@ -161,6 +161,24 @@ ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }
 .keys dd { margin: 0; }
 .adderror:empty { display: none; }
 .dlg .buttons { margin-top: var(--space-md); }
+/* who dances where: three places, then the dancers; the pictures stand on the TV's dark, whatever the page's look */
+.crew { width: min(58rem, calc(100vw - 2 * var(--space-md))); }
+.crew[open] { display: flex; flex-direction: column; }
+.crew > * { flex: none; }
+.crew h3 { font-size: var(--text-body); margin: 0 0 var(--space-xs); }
+.crew .places { display: grid; gap: var(--space-xs); margin-bottom: var(--space-md); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.crew .cast { display: grid; gap: var(--space-xs); grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); flex: 0 1 auto; min-height: 9rem; overflow-y: auto; padding: 4px; margin-bottom: var(--space-xs); }
+.crew .dancer { display: grid; justify-items: center; align-content: start; gap: var(--space-xxs); margin: 0; padding: var(--space-xs); border: 2px solid var(--line); border-radius: var(--radius-control);
+  background: var(--bg); font-weight: 400; font-size: var(--text-label); line-height: 1.2; text-align: center; cursor: pointer; }
+.crew .places .dancer { grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center; justify-items: start; text-align: start; gap: var(--space-sm); font-size: var(--text-body); }
+.crew .places b:not(.pic) { display: block; }
+.crew .dancer input { position: absolute; opacity: 0; pointer-events: none; }
+.crew .pic { width: 100%; max-width: 84px; height: auto; aspect-ratio: 84 / 104; border-radius: var(--radius-control); background: var(--bg); color: var(--fg); }
+.crew .places .pic { width: 52px; }
+@media (max-width: 600px) { .crew .places .dancer { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; font-size: var(--text-label); gap: var(--space-xxs); } }
+.crew b.pic { display: grid; place-items: center; font: 400 2.5rem var(--display-font); }
+.crew .dancer:has(input:checked) { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 0; }
+.crew .dancer:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 1px; }
 .rowmenu { margin: 0; inset: auto; position: fixed; min-width: 15rem; max-width: calc(100vw - 16px); padding: var(--space-sm); border: 1px solid var(--edge);
   border-radius: var(--radius-control); background: var(--surface); color: var(--fg); box-shadow: var(--shadow-overlay); }
 .rowmenu p { margin: 0 0 var(--space-xs); font-weight: 700; overflow-wrap: anywhere; }
@@ -194,6 +212,7 @@ fieldset.music legend { font: 400 var(--text-title) var(--display-font); margin-
 fieldset.music .sub { margin: 0; }
 fieldset.music .slider { margin-top: var(--space-xs); }
 fieldset.music .buttons { margin-top: var(--space-xs); }
+#crewOpen { flex-basis: 100%; }
 #nightHours .btn { flex: 1 1 0; }
 #nightHours .btn[data-armed] { flex-basis: 100%; border-radius: var(--radius-control); }  /* "Press again: PC off at 1:05": room for it */
 .theme select { width: 100%; margin-top: var(--space-md); }

@@ -30,7 +30,7 @@ Nobody has to sit at the laptop.
 - **Songs made on demand.** A song nobody has picked before is made in 2–3 minutes (with an NVIDIA graphics card), before that guest's turn. While the laptop is idle, it makes the songs your venue is likely to want.
 - **Lyrics in time.** The song maker listens to the separated vocals and times every word against the singing. Staff can move a song's lyrics earlier or later, and one sync test sets the TV's delay.
 - **Applause and no silence.** When a singer finishes, an audience claps on the TV's speakers. While nobody is on stage, songs that are already made play with their words on the TV: any of them at random, but none that is in the line or was already sung that night.
-- **Dance-along.** Now and then a dancer comes on the TV between singers, drawn to match the venue's look, and the room copies the moves: they are on the beat, suit the song, show the famous steps where a song has them (Macarena, Gangnam Style, Y.M.C.A.) and act out words as they are sung. Two or three times a song the music stops: *Freeze!* A called singer always ends it at once.
+- **Dance-along.** Now and then three dancers come on the TV between singers and the room copies their moves. They dance like people, because their steps come from real dancers, and other ones come with every song: people, a beer man, a monkey, ladies in dirndls, a mirror ball, a shark and some thirty more. Father Christmas joins in December. They follow the song's bars and drums, show the famous steps where a song has them (Macarena, Gangnam Style, Y.M.C.A.), act out words as they are sung and sing along. Two or three times a song the music stops: *Freeze!* Staff can pick who dances, and where. A called singer always ends it at once.
 - **Your venue's look.** Five looks to choose from (stage, pub, neon, daylight, Halloween), plus your own name, logo, accent colour, icon and the song lists phones show. Special nights switch the look by date, by themselves. Each song also gets its own animated background on the TV.
 - **Works on any Wi-Fi.** Phones connect straight to the laptop, or through a free internet link when the Wi-Fi keeps devices apart.
 - **Offline once made.** Songs already made play without internet.
@@ -97,6 +97,10 @@ to switch on afterwards, are in [CHANGELOG.md](CHANGELOG.md).
 
 Pages that are open load the new version by themselves; the TV waits until no song is playing.
 
+Songs are not part of the code. To take them from one PC to another, copy the song's folders in `library/`. To make all
+songs of a list that are still missing, for example the dance songs, run
+`.venv-maker\Scripts\python make_songs.py --list dance-songs.txt` in the app's folder on a day without karaoke.
+
 ## Uninstalling
 
 1. Stop it: close the server window. With autostart on Windows, delete the tasks **Pub Karaoke server** and **Pub
@@ -138,7 +142,7 @@ Everything else is on the staff page under **Venue look**, and saved in `setting
 
 **`starter-songs.txt`** is the hand-picked list: one `Artist - Title` per line, under `# Crowd favourites`, `# Irish` and `# German`. It fills those three lists and gives the song maker its first batch. The Irish and German sections are examples: edit them for your venue.
 
-**`dance-songs.txt`** is the list of songs the room can dance to: `Artist - Title | verse moves / chorus moves`, for example `ABBA - Waterloo | march guitar wave / swim march clap waterloo=swim`. `word=move` acts out a sung word. The names of the moves are at the top of the file; without any, a song gets moves for its kind of music. A song counts once it is made, and needs a steady beat: if the TV can't follow the beat, it plays as normal music. Restart after a change.
+**`dance-songs.txt`** is the list of songs the room can dance to: `Artist - Title | verse moves / chorus moves`, for example `ABBA - Waterloo | march drive skip / swing march claphigh waterloo=swim`. `word=move` acts out a sung word. The names of the moves are at the top of the file; without any, a song gets moves for its kind of music. A song counts once it is made, and needs a steady beat: if the TV can't follow the beat, it plays as normal music. Restart after a change.
 
 To force a look for a song, add it after the title: `Nena - 99 Luftballons | neon80s`. The song looks are `celtic`, `neon80s`, `disco`, `rock`, `ballad`, `pop`, `halloween` and `cover` (colours from the album cover).
 
@@ -161,7 +165,8 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |
 | `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play while nobody is on stage, with their words on the TV. Chosen at random, never one that is in the line, nor one sung that night unless nothing else is left. *Next track* on the staff page skips one. On for new installs; after an update, switch it on under *Tonight's event*. |
-| `dance_along` | Dance-along: about every third track between singers is a song from `dance-songs.txt`, with the dancer on the TV. Needs music between singers, and the TV's movement on full. *Start a dance* on the staff page starts one at any time, also with this off. On for new installs; after an update, switch it on under *Tonight's event*. |
+| `dance_along` | Dance-along: about every third track between singers is a song from `dance-songs.txt`, with dancers on the TV. Needs music between singers, and the TV's movement on full. A slow computer shows simpler pictures by itself; without WebGL the songs play as normal music. *Start a dance* on the staff page starts one at any time, also with this off. On for new installs; after an update, switch it on under *Tonight's event*. |
+| `dancers` | Who dances on the left, in the middle and on the right. `["", "", ""]`: somebody new for every song. *Choose the dancers* on the staff page sets it, with pictures. |
 | `applause` | An audience claps on the TV's speakers when a singer has finished (on). Switched on the staff page under *On the TV for the room*. |
 | `internet_link` | Open the internet link when cloudflared is installed (on). *File only.* |
 | `port` | Local TV port (5000), bound only to loopback. *File only.* |
@@ -323,8 +328,9 @@ Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the setup, the
 
 ## Credits
 
-- **Libraries:** [Flask](https://flask.palletsprojects.com), [waitress](https://docs.pylonsproject.org/projects/waitress), [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (UVR / Roformer models), [stable-ts](https://github.com/jianfch/stable-ts) (Whisper) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator).
+- **Libraries:** [Flask](https://flask.palletsprojects.com), [waitress](https://docs.pylonsproject.org/projects/waitress), [RapidFuzz](https://github.com/rapidfuzz/RapidFuzz), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator) (UVR / Roformer models), [stable-ts](https://github.com/jianfch/stable-ts) (Whisper), [three.js](https://github.com/mrdoob/three.js) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator).
 - **Data:** lyrics from [LRCLIB](https://lrclib.net); metadata from the iTunes Search API and [MusicBrainz](https://musicbrainz.org).
+- **Dancers:** the people are avatars from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), 17 characters come from [100Avatars](https://github.com/ToxSam/open-source-avatars) (CC0), the bodies of the others from [MakeHuman](https://github.com/makehumancommunity/makehuman) (CC0). The steps were read from lessons by Gibson Moraes, Alejandro Jiguer, Supagenki, TheBoomFitness and Tu Michael (CC BY): [the list](static/vendor/LICENSES.md#the-dancers-movements).
 - **Fonts:** Atkinson Hyperlegible, Oswald, IM FELL English, Orbitron and Fredoka, all under the SIL Open Font License. See [static/vendor/LICENSES.md](static/vendor/LICENSES.md).
 
 ## License

@@ -1003,7 +1003,7 @@ def create_app(root):
     # the made song the TV plays between singers: id, title, artist, started, and its moves if the room dances to it;
     # since: how many tracks since the last dance; dance: staff asked for one
     idle = {"song": None, "since": 0, "dance": False}
-    idle_played = {}       # slug -> when it last played between singers
+    idle_played = {}       # the songs that played between singers, the one played last at the end
 
     def idle_allowed():
         """Music between singers: switched on, nobody singing, no sync test, and the night is on (requests open, or
@@ -1028,7 +1028,7 @@ def create_app(root):
             if not idle_allowed():
                 idle["song"] = None
             elif change or not idle["song"] or idle["song"]["id"] not in songs:  # deleted since: never handed back
-                now, current = time.time(), (idle["song"] or {}).get("id")
+                now = time.time()
                 # by its words too: a song from YouTube is only known by what the guest typed, "Toto - Africa"
                 words = lambda artist, title="": in_order(fold(f"{artist} {title}"))
                 named = {s: words(songs[s].get("artist", ""), songs[s].get("title", "")) for s in ids if s in songs}
@@ -1041,11 +1041,10 @@ def create_app(root):
                 dances = [s for s in unsung if s in dance_songs] if due else []
                 free = dances or unsung or free
                 fresh = [s for s in free if s not in idle_played]
-                # the clock may not move between two quick picks: the track just played loses a tie
-                oldest = lambda s: (idle_played.get(s, 0), s == current)
-                pick = secrets.choice(fresh) if fresh else min(free, key=oldest, default=None)
+                pick = secrets.choice(fresh) if fresh else next((s for s in idle_played if s in free), None)  # else the one played longest ago
                 if pick:
-                    idle_played[pick] = now
+                    idle_played.pop(pick, None)
+                    idle_played[pick] = True
                 idle.update(since=0 if dances else idle["since"] + 1, dance=False)
                 idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""), "artist": songs[pick].get("artist", ""),
                                          "started": now, "catalog_id": ids[pick],  # phones pick it by that id
@@ -1368,7 +1367,7 @@ def create_app(root):
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
-                                                    "idle_music", "idle_volume", "idle_lyrics", "dance_along", "cheers", "applause")})
+                                                    "idle_music", "idle_volume", "idle_lyrics", "dance_along", "dancers", "cheers", "applause")})
 
     @app.post("/api/queue")
     def api_add():

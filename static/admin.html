@@ -140,7 +140,8 @@
         <label class="check"><input type="checkbox" data-key="dance_along" data-top="1"><span data-t="danceAlong"></span></label>
         <p class="sub" id="danceWhy" hidden></p>
         <div class="buttons"><button type="button" class="btn quiet" id="idleNext" data-t="idleNext"></button>
-          <button type="button" class="btn quiet" id="danceNow" data-t="danceNow"></button></div>
+          <button type="button" class="btn quiet" id="danceNow" data-t="danceNow"></button>
+          <button type="button" class="btn quiet" id="crewOpen" data-t="crewOpen"></button></div>
       </fieldset>
       <fieldset class="music" id="nightBox" hidden><legend data-t="goodNight"></legend>
         <p class="sub" id="nightNote"></p>
@@ -304,6 +305,16 @@
     <button type="button" class="btn" id="addFurther" hidden></button>
     <div class="buttons"><button class="btn main" id="addGo"></button><button type="button" class="btn" id="addCancel" data-t="cancel"></button></div>
   </form>
+</dialog>
+<dialog class="dlg crew" id="crewDialog" aria-labelledby="crewTitle">
+  <h2 id="crewTitle" data-t="crewOpen"></h2>
+  <h3 id="crewPlaceTitle" data-t="crewPlace"></h3>
+  <div class="places" id="crewPlaces" role="radiogroup" aria-labelledby="crewPlaceTitle"></div>
+  <h3 id="crewFor"></h3>
+  <div class="cast" id="crewCast" role="radiogroup" aria-labelledby="crewFor"></div>
+  <p class="adderror" id="crewError" role="alert"></p>
+  <p class="sub" data-t="crewNote"></p>
+  <div class="buttons"><button type="button" class="btn" id="crewClear" data-t="crewClear"></button><button type="button" class="btn main" id="crewClose" data-t="close"></button></div>
 </dialog>
 <dialog class="dlg" id="keysDialog" aria-labelledby="keysTitle">
   <h2 id="keysTitle" data-t="keysTitle"></h2>

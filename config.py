@@ -53,13 +53,17 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"],
                     # music between singers: off for a venue updating from before it existed, on in a new settings.json
                     "idle_music": False, "idle_volume": 0.5, "idle_lyrics": True,
-                    "dance_along": False,  # about every third of those tracks is a dance song with a dancer on the TV: off and on likewise
+                    "dance_along": False,  # about every third of those tracks is a dance song with dancers on the TV: off and on likewise
+                    "dancers": ["", "", ""],  # who dances on the left, in the middle and on the right; "": somebody new for every song
                     "interlude_seconds": 10,  # the card between two songs: the join code, who's next; 0 = none
                     "cheers": True,  # phones can cheer the singer: sparks on the TV, the count on the applause card
                     "applause": True,  # an audience claps on the TV's speakers when a singer has finished
                     # the pages' languages; the first two are on the TV and the table cards. A new settings.json: ["en"]
                     "ui_languages": ["en", "de"]}
 UI_LANGUAGES = ("en", "de", "es", "fr")  # every one has all its words in static/words.js
+DANCERS = ("queenie", "marvin", "dolly", "rocky", "danny", "gent", "brew", "hans", "liesl", "gretl", "monkey", "santa", "furry", "parrot",
+           "mirror", "lava", "flower", "xray", "neon", "balloon", "tiger", "lizard", "tvkid", "pumpkin", "pig", "cyclops", "robot", "badbot",
+           "pineapple", "yeti", "possum", "dino", "brain", "cat", "shark", "bunny", "streettv")  # static/dancers.js and static/characters/cast.js
 THEME_NAMES = ("celtic", "neon80s", "disco", "rock", "ballad", "pop", "cover", "halloween")
 DEFAULT_DISPLAY = {"layout": "auto", "highlight": "auto", "size": "L", "position": "middle", "next_line": True,
                    "dots": True, "band": False, "theme": "auto", "screen_delay_ms": 0, "motion": "full", "variety": "off"}
@@ -120,6 +124,10 @@ def colour(v):
 def shelves(v):
     ok = isinstance(v, list) and all(isinstance(x, str) and x in SHELVES for x in v) and len(set(v)) == len(v)
     return v if ok else None
+
+
+def dancers(v):
+    return v if isinstance(v, list) and len(v) == 3 and all(x == "" or isinstance(x, str) and x in DANCERS for x in v) else None
 
 
 def nights(v):
@@ -201,6 +209,7 @@ EDITABLE = {
     "idle_volume": number(0.1, 1),
     "idle_lyrics": flag,
     "dance_along": flag,
+    "dancers": dancers,
     "cheers": flag,
     "applause": flag,
 }

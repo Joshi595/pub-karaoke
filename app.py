@@ -131,6 +131,11 @@ def load_songs(library):
 CAN_SWITCH_OFF = os.name == "nt"
 
 
+def graphics_card():
+    """As setup.bat decides it. Tests replace it."""
+    return bool(shutil.which("nvidia-smi"))
+
+
 def switch_off(cancel=False):
     """Shut this PC down in 60 s, or call that off. False where it can't (only Windows, for now). Tests replace it."""
     if not CAN_SWITCH_OFF:
@@ -610,6 +615,16 @@ def create_app(root):
                 return {"wish": job, "catalog": None, "retime": slug, "deep": True}
         return None
 
+    def old_words_job():
+        """Without a graphics card songs are timed by the small model, which guesses more lines. After closing the big one
+        times each such song once, the worst first (holding `lock`)."""
+        if graphics_card() or not deep_time():
+            return None
+        share = lambda sync: number(0, 1)(sync.get("aligned")) if isinstance(sync, dict) and not sync.get("tried") and sync.get("model") != "medium" else None
+        found = [(share(s.get("sync")), slug) for slug, s in songs.items() if f"RETIME {slug}" not in failed]
+        worst = min((x for x in found if x[0] is not None and x[0] < 0.8), default=None)
+        return worst and {"wish": f"RETIME {worst[1]}", "catalog": None, "retime": worst[1], "deep": True}
+
     def run_job(text, model=None):
         """Hand one song to the song maker, started once so its AI models stay loaded. Returns (folder, why not)."""
         p = proc[0]
@@ -685,16 +700,20 @@ def create_app(root):
             return job
         if not (settings["auto_download"] or night) or night.get("off_at"):
             return None
+        old = old_words_job() if old_turn[0] else None
+        old_turn[0] = not old  # one song timed again, then a new one: neither waits for all of the other
+        if old:
+            return old
         # idle: this pub's favourites, made before anyone asks
         skip = set(status) | {cid for cid, w in prefetched.items() if w in given_up}
         row = catalog.prefetch(popular(), skip=skip, **filters())
         if not row:
-            return None
+            return old_words_job()
         wish = f"{row['artist']} - {row['title']}"
         prefetched[row["id"]] = wish
         return {"wish": wish, "catalog": row["id"], "prefetch": True}
 
-    prefetched = {}  # catalog id -> wish text, for idle-time songs
+    prefetched, old_turn = {}, [True]  # prefetched: catalog id -> wish text, for idle-time songs
 
     # Songs in another key, made when a singer or staff ask: the one on stage first, then the line. Only for tonight.
     keys_folder = root / "work" / "keys"
@@ -762,6 +781,7 @@ def create_app(root):
         with lock:
             ending = night and not night.get("off_at") and (time.time() >= night["until"] or storage()["blocked"])
             job = None if ending else next_job()
+            model = "medium" if deep_time() else None  # nobody waits for a song: the big timing model, also without a graphics card
             if night and not night.get("off_at") and not job:  # the song in progress was finished first
                 night_over()
             if job:
@@ -773,7 +793,7 @@ def create_app(root):
             return
         print(f"Making: {job['wish']}", flush=True)
         try:
-            slug, why = run_job(job["wish"], "medium" if job.get("deep") else None)
+            slug, why = run_job(job["wish"], model)
         except OSError as err:  # the maker process died between songs
             slug, why = None, f"error {err}"
         wish = job["wish"]
@@ -798,7 +818,7 @@ def create_app(root):
                 return print(f"Re-timed: {job['retime']}" if slug else f"Couldn't re-time {job['retime']}: {why}", flush=True)
             if slug in songs:
                 worker_status.update(last_error="", last_finished=time.time())
-                if not job.get("retime") and not night:  # night songs use every thread: not a guest's evening wait
+                if not model:  # after closing a song takes another time than on a guest's evening
                     record_time(elapsed, stages)
                 if night:
                     night["made"] += 1

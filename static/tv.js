@@ -809,7 +809,8 @@ async function performSong(entry, alive) {
   renderBar();
   show("upnext"); fitName($("upWho"));
   let loadError = "", offline = false;
-  // no song_id: a guest's wish that isn't made yet, played as a YouTube karaoke video instead
+  // no song_id: a guest's wish that isn't made yet, played as a YouTube karaoke video instead. by_video: made, but its words
+  // are poorly timed; the video goes first, and the made song is there if it won't play.
   // A song that answers 404 or won't decode is broken; one that couldn't be fetched at all is the link to the PC.
   const loading = entry.song_id ? loadSong(entry.song_id).catch(e => {
     console.error(e); loadError = String(e);
@@ -818,7 +819,7 @@ async function performSong(entry, alive) {
   }) : null;
   // a video is loaded while the singer is called too: it starts at once, and one that won't play is passed over unseen
   let startVideo;
-  const video = loading ? null : playVideo(entry.yt || [], alive, new Promise(go => { startVideo = go; })).catch(String);
+  const video = loading && !entry.by_video ? null : playVideo(entry.yt || [], alive, new Promise(go => { startVideo = go; })).catch(String);
   const total = state ? state.upnext_seconds : 15;
   for (let s = total; s > 0; s--) {
     $("upCount").textContent = s; $("upCount").style.setProperty("--f", (s - 1) / total);  // the ring empties over this second
@@ -827,14 +828,20 @@ async function performSong(entry, alive) {
     while (alive() && state && state.paused) await sleep(300);
     if (!alive()) return;
   }
-  const bufs = loading && await loading;
+  let played = false;
+  if (video) {
+    startVideo();
+    const error = await video;
+    if (!alive()) return;
+    played = !error;
+    if (!loading) loadError = error;
+  }
+  const bufs = !played && loading && await loading;
   if (!alive()) return;
-  if (video) { startVideo(); loadError = await video; }
-  if (!alive()) return;
-  if (offline) {  // the same singer goes again once the link is back: the server still has them on stage
+  if (offline && !played) {  // the same singer goes again once the link is back: the server still has them on stage
     current = null; show("lobby"); return;
   }
-  if (loadError) {  // a broken song folder or video must not block the night: say so, drop it and move on
+  if (loadError && !played) {  // a broken song folder or video must not block the night: say so, drop it and move on
     await finish(entry, alive, loadError);
     if (!alive()) return;
     $("oopsWho").textContent = current.name;

@@ -13,6 +13,7 @@ from config import QueueError, flag, number, sung_list, tonight, write_json
 NEW_NIGHT_AFTER = 12 * 3600
 UNDO_SECONDS = 60  # staff can take back a remove or a skip for this long
 FAILED_SECONDS = 600  # a song that couldn't play keeps its place this long: for "Put back", or for the singer's next pick
+WEAK = 0.7  # of a song's lines timed by ear. Under it 30% of the lines after a pause were over 0.5 s off, at 0.9 and more 12% (2026-12-27)
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 
 
@@ -40,6 +41,7 @@ class Party:
         # can_make: this laptop has the song maker, so wished songs are waited for. Without it, a wish plays as a
         # karaoke video max_wait seconds after it was picked.
         self.max_wait, self.can_make = max_wait, can_make
+        self.video_backup = False  # staff's setting: a video for a weak song and for one that isn't made yet, without waiting
         self.event_date = self.day()
         self.event_open = True
         self.gone = []  # staff's last removes and skips, for undo: in memory only
@@ -360,7 +362,15 @@ class Party:
         return order
 
     def ready(self, e):
-        return e["song_id"] in self.songs or bool(e.get("wish") and e.get("video") and e.get("yt"))
+        return e["song_id"] in self.songs or bool(e.get("wish") and e.get("yt") and (e.get("video") or self.video_backup))
+
+    def weak(self, slug):
+        """A made song whose words run out of time: too many lines are guessed, or staff said so."""
+        sync = self.songs.get(slug, {}).get("sync")
+        if not isinstance(sync, dict):
+            return False
+        aligned = number(0, 1)(sync.get("aligned"))
+        return sync.get("off") is True or (aligned is not None and aligned < WEAK)
 
     def next_pick(self, order):
         """Peek at who is called next: in this order, the first whose song is ready (or a video whose wait is over)."""
@@ -411,6 +421,7 @@ class Party:
         self.queue.remove(e)
         if e["song_id"] not in self.songs:
             e["song_id"] = ""
+        e["by_video"] = self.video_backup and bool(e.get("yt")) and self.weak(e["song_id"])  # the TV tries the video first
         e["called"] = self.now()  # for the wait the next singers see
         self.now_playing = e
         song = self.songs.get(e["song_id"], {})
@@ -469,7 +480,7 @@ class Party:
             return None
         str_check = lambda v: v if isinstance(v, str) else None
         checks = {"called": number(0, 10**11), "cheers": number(0, 9999, int), "restarts": number(0, 10**9, int),
-                  "wish": str_check, "title": str_check, "catalog": str_check, "address": str_check, "away": flag, "video": flag,
+                  "wish": str_check, "title": str_check, "catalog": str_check, "address": str_check, "away": flag, "video": flag, "by_video": flag,
                   "yt": lambda v: v if isinstance(v, list) and all(isinstance(s, str) for s in v) else None}
         out = dict(e)
         for key, check in checks.items():

@@ -200,6 +200,30 @@ def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, st
     finally: p.close()
 
 
+def test_when_the_video_of_a_made_song_fails_the_made_song_is_sung(browser, stage):
+    web, local, _ = stage
+    party, songs = web.config["party"], web.config["party"].songs
+    party.video_backup, songs["test-track"]["sync"] = True, {"aligned": 0.3}
+    p = browser.new_page(reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    fake = """window.YT = { PlayerState: { ENDED: 0 }, Player: class { constructor(at, { videoId, events }) { const frame = document.createElement("iframe"); at.replaceWith(frame);
+        this.destroy = () => frame.remove(); setTimeout(() => events[videoId === "good" ? "onReady" : "onError"]({ target: this, data: 150 }), 100);
+        this.end = () => events.onStateChange({ target: this, data: 0 }); }
+        playVideo() { setTimeout(this.end, 1500); } setVolume() {} getCurrentTime() { return 1; } getDuration() { return 3; } } }; onYouTubeIframeAPIReady();"""
+    p.route("https://www.youtube.com/iframe_api", lambda route: route.fulfill(content_type="text/javascript", body=fake))
+    try:
+        p.goto(local + "/tv")
+        p.evaluate("window.seen = []; setInterval(() => { const s = `${current?.name} ${scene}`; if (seen.at(-1) !== s) seen.push(s); }, 50); 0")
+        for name, yt in (("Anna", ["good"]), ("Ben", ["blocked"])):
+            with web.config["lock"]: party.add(name, name, "test-track")["yt"] = yt
+        wait_js(p, "document.getElementById('clapWho').textContent === 'Ben'", 30000)
+        seen = p.evaluate("seen")
+        assert "Anna video" in seen and "Anna singing" not in seen                  # the video only
+        assert "Ben singing" in seen and "Ben oops" not in seen and not errors      # refused: Ben sings the made song
+        assert party.summary()["songs"] == 2
+    finally: p.close()
+
+
 def test_guest_recovery_on_a_new_browser(browser, stage):
     web, _, public = stage
     first = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")

@@ -375,6 +375,7 @@ def test_save_load_and_new_night(tmp_path):
 import json
 import secrets
 import math
+import time
 from app import create_app
 
 
@@ -1670,6 +1671,14 @@ def music_venue(tmp_path, n=4, explicit=(), **settings):
     return create_app(tmp_path)
 
 
+def until(done, seconds=5):
+    """Wait for what a thread of the app does."""
+    end = time.monotonic() + seconds
+    while not done():
+        assert time.monotonic() < end, "it never happened"
+        time.sleep(0.02)
+
+
 def play_fillers(c, count):
     """The TV playing `count` tracks between singers, each to its end."""
     out, ended = [], None
@@ -1922,6 +1931,50 @@ def test_the_gap_between_two_singers_has_music_of_a_song_nobody_sings_tonight(tm
     assert c.post("/api/admin/settings", json={"gap_music": "yes"}, headers=PIN).status_code == 400
     assert c.post("/api/admin/settings", json={"gap_music": True}, headers=PIN).json["ok"]
     web.config["shutdown"]()
+
+
+def test_a_song_with_poorly_timed_words_is_sung_from_a_video(tmp_path, monkeypatch):
+    import app
+    asked = []
+    monkeypatch.setattr(app, "karaoke_videos", lambda text, known=False: asked.append((text, known)) or ["v1"])
+    web = music_venue(tmp_path, n=4, video_backup=True)
+    c, party = web.test_client(), web.config["party"]
+    for i, aligned in enumerate((0.4, 0.9, None, 0.95)):          # a2: made before this was measured. a3: staff said its words are off
+        f = tmp_path / "library" / f"a{i}-t{i}" / "song.json"
+        f.write_text(json.dumps({**json.loads(f.read_text()), "sync": {"aligned": aligned, "off": i == 3}}))
+    c.get("/api/search?q=t")                                       # a search looks at the library again
+    for i in range(4):
+        assert c.post("/api/queue", json={"name": f"N{i}", "device": f"d{i}", "song_id": f"a{i}-t{i}"}).json["status"] == "ready"
+    until(lambda: sum(bool(e.get("yt")) for e in party.queue) == 2)
+    assert sorted(asked) == [("A0 - T0", True), ("A3 - T3", True)]  # well-known channels only, and only where it helps
+    def sing():
+        np = c.post("/api/next", json={}).json["entry"]
+        party.now_playing["called"] -= 60                          # the call-up is over
+        phase = c.get("/api/state").json["now_playing"]["phase"]
+        c.post("/api/done", json={"id": np["id"]})
+        return np["song_id"], np["by_video"], np["yt"], phase
+    assert [sing() for _ in range(2)] == [("a0-t0", True, ["v1"], "video"), ("a1-t1", False, [], "singing")]
+    assert c.post("/api/admin/settings", json={"video_backup": False}, headers=PIN).json["ok"]
+    assert [sing()[:2] for _ in range(2)] == [("a2-t2", False), ("a3-t3", False)]    # switched off: the made song
+    web.config["shutdown"]()
+
+
+def test_a_song_that_isnt_made_yet_is_sung_from_a_video_without_the_song_maker(pub, client, monkeypatch):
+    import app
+    videos = {"The Cranberries - Zombie": ["v1"]}
+    monkeypatch.setattr(app, "karaoke_videos", lambda text: videos.get(text, []))
+    monkeypatch.setattr(app, "has_synced_lyrics", lambda artist, title: True)
+    party = client.application.config["party"]
+    party.can_make = True
+    assert client.post("/api/admin/settings", json={"video_backup": True}, headers=PIN).json["ok"]
+    for name, cid in (("Ben", "k2"), ("Cara", "k3")):
+        client.post("/api/queue", json={"name": name, "device": name, "catalog_id": cid})
+    until(lambda: party.queue[0].get("yt") and "yt" in party.queue[1])
+    assert [e["status"] for e in client.get("/api/state").json["queue"]] == ["video", "waiting"]
+    assert app.next_to_make(party)["wish"] == "Nobody - No Lyrics"    # there is no video of Cara's song: that one is made
+    assert client.post("/api/next", json={}).json["entry"]["name"] == "Ben"
+    client.post("/api/admin/settings", json={"video_backup": False}, headers=PIN)
+    assert client.get("/api/state").json["rules"]["video_backup"] is False
 
 
 def test_music_between_singers_is_off_after_an_update_and_on_for_new_installs(client, tmp_path):

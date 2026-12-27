@@ -440,7 +440,8 @@ class Party:
         self.queue.remove(e)
         if e["song_id"] not in self.songs:
             e["song_id"] = ""
-        e["by_video"] = self.video_backup and bool(e.get("yt")) and self.weak(e["song_id"])  # the TV tries the video first
+        # the TV tries the video first, unless the singer asked for another key: a video only has its own
+        e["by_video"] = self.video_backup and bool(e.get("yt")) and not e.get("key") and self.weak(e["song_id"])
         e["called"] = self.now()  # for the wait the next singers see
         self.now_playing = e
         song = self.songs.get(e["song_id"], {})

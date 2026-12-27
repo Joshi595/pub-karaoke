@@ -60,7 +60,7 @@ small { font-size: var(--text-caption); }
 @media (max-width: 1023px) { .keyhint { display: none; } }  /* a keyboard is at the laptop */
 .lang { display: flex; border: 1px solid var(--edge); border-radius: var(--radius-pill); overflow: hidden; }
 .lang button { background: none; border: 0; padding: var(--space-xs) var(--space-sm); min-height: var(--control-min); color: var(--muted); font-weight: 700; }
-.lang button[aria-pressed="true"], .nudge [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.lang button[aria-pressed="true"], .nudge .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 
 .lock { max-width: 480px; margin: 18vh auto 0; padding: 0 var(--space-md); }
 .lock p { color: var(--muted); }
@@ -112,6 +112,7 @@ a.btn { display: grid; place-content: center; text-decoration: none; }
 .nudge { display: grid; grid-template-columns: 1fr auto; gap: var(--space-xs) var(--space-sm); align-items: center; margin-top: var(--space-md); }
 .nudge > span { font-weight: 700; }
 .nudge .buttons, .nudge small { grid-column: 1 / -1; }
+.nudge .buttons { display: grid; grid-template-columns: 1fr 1fr; }  /* two by two: "Words are off" fits on its button */
 
 h2 .count { font: 700 var(--text-body) var(--body-font); color: var(--muted); }
 ol.queue { list-style: none; counter-reset: q; margin: 0; padding: 0; }

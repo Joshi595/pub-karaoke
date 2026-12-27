@@ -616,8 +616,8 @@ def create_app(root):
         return None
 
     def old_words_job():
-        """Without a graphics card songs are timed by the small model, which guesses more lines. After closing the big one
-        times each such song once, the worst first (holding `lock`)."""
+        """Without a graphics card songs are timed by the small model, which guesses more lines. After closing the big one,
+        too slow for the evening, times each such song once, the worst first (holding `lock`)."""
         if graphics_card() or not deep_time():
             return None
         share = lambda sync: number(0, 1)(sync.get("aligned")) if isinstance(sync, dict) and not sync.get("tried") and sync.get("model") != "medium" else None
@@ -700,8 +700,7 @@ def create_app(root):
             return job
         if not (settings["auto_download"] or night) or night.get("off_at"):
             return None
-        old = old_words_job() if old_turn[0] else None
-        old_turn[0] = not old  # one song timed again, then a new one: neither waits for all of the other
+        old = old_words_job() if spent["old"] <= spent["new"] else None  # at most half of the time, however slow this PC is
         if old:
             return old
         # idle: this pub's favourites, made before anyone asks
@@ -713,7 +712,8 @@ def create_app(root):
         prefetched[row["id"]] = wish
         return {"wish": wish, "catalog": row["id"], "prefetch": True}
 
-    prefetched, old_turn = {}, [True]  # prefetched: catalog id -> wish text, for idle-time songs
+    prefetched = {}  # catalog id -> wish text, for idle-time songs
+    spent = {"old": 0, "new": 0}  # seconds: old songs timed again, and new ones made while idle
 
     # Songs in another key, made when a singer or staff ask: the one on stage first, then the line. Only for tonight.
     keys_folder = root / "work" / "keys"
@@ -785,7 +785,6 @@ def create_app(root):
         with lock:
             ending = night and not night.get("off_at") and (time.time() >= night["until"] or storage()["blocked"])
             job = None if ending else next_job()
-            model = "medium" if deep_time() else None  # nobody waits for a song: the big timing model, also without a graphics card
             if night and not night.get("off_at") and not job:  # the song in progress was finished first
                 night_over()
             if job:
@@ -797,7 +796,7 @@ def create_app(root):
             return
         print(f"Making: {job['wish']}", flush=True)
         try:
-            slug, why = run_job(job["wish"], model)
+            slug, why = run_job(job["wish"], "medium" if job.get("deep") else None)
         except OSError as err:  # the maker process died between songs
             slug, why = None, f"error {err}"
         wish = job["wish"]
@@ -814,15 +813,20 @@ def create_app(root):
             end_stage()
             stages = making.get("stages", {})
             making.clear()
+            if job.get("deep") or job.get("prefetch"):
+                spent["old" if job.get("deep") else "new"] += elapsed
             if interrupted:
                 return print(f"Stopped {wish!r}: {interrupted}", flush=True)
             if job.get("retime"):
                 if job.get("deep"):
                     failed[wish] = GIVE_UP  # once a night, whatever came of it
+                    song = songs.get(job["retime"])
+                    if why.endswith("timeout") and song:  # too much for this PC: not an hour every night
+                        update_song(job["retime"], sync={**song["sync"], "tried": 2 if wish.startswith("REMAKE") else 1})
                 return print(f"Re-timed: {job['retime']}" if slug else f"Couldn't re-time {job['retime']}: {why}", flush=True)
             if slug in songs:
                 worker_status.update(last_error="", last_finished=time.time())
-                if not model:  # after closing a song takes another time than on a guest's evening
+                if not night:  # night songs use every thread: not a guest's evening wait
                     record_time(elapsed, stages)
                 if night:
                     night["made"] += 1
@@ -2010,7 +2014,9 @@ def create_app(root):
 
     def update_playing_song(**fields):
         """Staff changes to the playing song are kept in its song.json for next time. A YouTube wish has no song.json."""
-        slug = party.now_playing and party.now_playing["song_id"]
+        return update_song(party.now_playing and party.now_playing["song_id"], **fields)
+
+    def update_song(slug, **fields):
         if slug not in songs:
             return True
         songs[slug].update(fields)

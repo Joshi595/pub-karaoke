@@ -4,6 +4,7 @@ import json
 import re
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from catalog import fold, in_order
 from make_songs import UA
@@ -12,6 +13,31 @@ SURE, NEAR = 80, 60  # how alike two names are, 0 to 100: played without anyone 
 MOST_SONGS, MOST_VIDEOS = 6, 4  # a list to choose from on a phone
 VOICE = re.compile(r"(?<!no )(?<!without )(?<!ohne )(?<!sin )(?<!sans )\b(with|mit|con|avec|backing|background|guide|lead|original)\W+"
                    r"((lead|backing|guide|original) )?(vocals?|voice|gesang|stimme|voz|voces|voix|ch(œ|oe)urs)\b", re.I)
+
+KNOWN = re.compile(r"zoom karaoke|party tyme|easy karaoke|vocal star|sing king|karafun|stingray|sunfly|mr ?entertainer|singinggreenlight", re.I)
+PLAYS = re.compile(r'previewPlayabilityStatus\\*":\{\\*"status\\*":\\*"(\w+)')
+
+
+def plays(video):
+    """Whether YouTube's player shows a video on another page, such as the TV's: its owner may forbid that, or a whole country. Read
+    from the page the player itself loads: that agreed with the player on 88 of 88 videos (2026-12-27), YouTube's oEmbed answer on only 59.
+    True when it can't be told: the TV tries it, and the next one after it."""
+    try:  # YouTube wants to know where the player stands: the TV page's address
+        req = urllib.request.Request(f"https://www.youtube.com/embed/{urllib.parse.quote(video)}", headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0", "Referer": "http://127.0.0.1:5000/"})
+        with urllib.request.urlopen(req, timeout=5) as r:  # a fixed https:// address  # nosec B310
+            status = PLAYS.search(r.read().decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return True
+    return not status or status[1] == "OK"
+
+
+def playing(videos):
+    """Those the TV can play, asked about all at once."""
+    if not videos:
+        return []
+    with ThreadPoolExecutor(len(videos)) as pool:
+        return [v for v, ok in zip(videos, pool.map(plays, [v["id"] for v in videos])) if ok]
 
 
 def alike(text, title):
@@ -38,7 +64,7 @@ def video_name(title):
 
 
 def _youtube(text):
-    """Karaoke videos YouTube answers with, those that say a voice is on them last. None: it couldn't be asked (no internet, YouTube changed), which is not
+    """Karaoke videos YouTube answers with, the well-known karaoke channels first, those that say a voice is on them last. None: it couldn't be asked (no internet, YouTube changed), which is not
     the same as none found."""
     try:
         import yt_dlp
@@ -48,14 +74,18 @@ def _youtube(text):
         print(f"YouTube search failed for {text!r}: {e}", flush=True)
         return None
     found = [v for v in found if v and "karaoke" in (v.get("title") or "").lower() and (v.get("duration") or 0) < 600]
-    return sorted(found, key=lambda v: bool(VOICE.search(v["title"])))
+    return sorted(found, key=lambda v: (bool(VOICE.search(v["title"])), not KNOWN.search(v.get("channel") or "")))
 
 
-def karaoke_videos(text):
+def karaoke_videos(text, known=False):
     """YouTube ids of karaoke versions of a song nobody has looked at: the TV's fallback while (or if) the maker can't
-    make it. Only videos named like the song: YouTube fills its answer up with others. None: couldn't be asked."""
+    make it. Only videos named like the song: YouTube fills its answer up with others. known: only from the well-known
+    karaoke channels, and without a voice. None: couldn't be asked."""
     found = _youtube(text)
-    return found if found is None else [v["id"] for v in found if alike(text, v["title"]) >= SURE][:5]
+    if found is None:
+        return None
+    good = lambda v: alike(text, v["title"]) >= SURE and (not known or KNOWN.search(v.get("channel") or "") and not VOICE.search(v["title"]))
+    return [v["id"] for v in playing([v for v in found if good(v)])][:5]
 
 
 def find_songs(text):
@@ -91,10 +121,9 @@ def offers(text, songs=True):
     None: nothing found, but not everybody could be asked."""
     made, found = find_songs(text) if songs else [], _youtube(text)
     videos = {}
-    for v in found or []:
+    for v in playing([v for v in found or [] if alike(text, v["title"]) >= NEAR]):
         name = video_name(v["title"])
-        if alike(text, v["title"]) >= NEAR:
-            videos.setdefault(in_order(fold(name)) or name, {"title": name, "by": v.get("channel") or "", "yt": []})["yt"].append(v["id"])
+        videos.setdefault(in_order(fold(name)) or name, {"title": name, "by": v.get("channel") or "", "yt": []})["yt"].append(v["id"])
     if not made and not videos:
         return None if made is None or found is None else {}
     return {"songs": made or [], "videos": list(videos.values())[:MOST_VIDEOS]}

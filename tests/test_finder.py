@@ -11,9 +11,10 @@ import pytest
 import finder
 
 
-def youtube(monkeypatch, *titles, duration=200):
-    """A YouTube that answers with these titles: "title | channel", ids v0, v1…"""
-    entries = [{"id": f"v{i}", "title": t.rpartition(" @ ")[0] or t, "channel": t.rpartition(" @ ")[2], "duration": duration} for i, t in enumerate(titles)]
+def youtube(monkeypatch, *titles, duration=200, blocked=()):
+    """A YouTube that answers with these titles: "title @ channel", ids v0, v1…; blocked: ids its player refuses on other pages"""
+    monkeypatch.setattr(finder, "plays", lambda video: video not in blocked)
+    entries = [{"id": f"v{i}", "title": t.rpartition(" @ ")[0] or t, "channel": t.partition(" @ ")[2], "duration": duration} for i, t in enumerate(titles)]
     class Found:
         def __init__(self, *a, **kw): pass
         def __enter__(self): return self
@@ -82,6 +83,31 @@ def test_a_video_with_a_voice_on_it_comes_last(monkeypatch):
             "Queen - Don't Stop Me Now karaoke (no lead vocal)", "Queen - Don't Stop Me Now (Karaoke Version)")
     assert finder.karaoke_videos("Queen - Don't Stop Me Now") == ["v3", "v4", "v5", "v0", "v1"]   # five at most
     assert finder.offers("queen dont stop me now", songs=False)["videos"][0]["yt"][0] in ("v3", "v4", "v5")
+
+
+def test_a_video_the_tv_cannot_play_is_never_offered_and_karaoke_channels_come_first(monkeypatch):
+    titles = ("ABBA - Waterloo (Karaoke Version) @ Sing King", "ABBA - Waterloo karaoke @ Somebody", "ABBA - Waterloo (Karaoke with backing vocals) @ Easy Karaoke",
+              "ABBA - Waterloo (Karaoke Version) @ Zoom Karaoke Official")
+    youtube(monkeypatch, *titles, blocked=("v0",))
+    assert finder.karaoke_videos("ABBA - Waterloo") == ["v3", "v1", "v2"]          # v2 has a voice on it: last
+    assert "v0" not in str(finder.offers("abba waterloo", songs=False))
+    assert finder.karaoke_videos("ABBA - Waterloo", known=True) == ["v3"]         # in place of a made song: karaoke channels only
+    youtube(monkeypatch, *titles, blocked=("v0", "v1", "v2", "v3"))
+    assert finder.karaoke_videos("ABBA - Waterloo") == [] and finder.offers("abba waterloo", songs=False) == {}
+
+
+def test_whether_a_video_plays_is_read_from_youtubes_own_player_page(monkeypatch):
+    def page(text):
+        def urlopen(request, timeout=None):
+            assert request.full_url == "https://www.youtube.com/embed/abc" and request.get_header("Referer")  # without one it refuses every video
+            if text is None: raise OSError("timed out")
+            return io.BytesIO(text.encode())
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    status = r'..."embedded_player_response":"{\"previewPlayabilityStatus\":{\"status\":\"%s\",\"reason\"...'
+    page(status % "UNPLAYABLE"); assert finder.plays("abc") is False
+    page(status % "OK"); assert finder.plays("abc") is True
+    page("a page YouTube has changed"); assert finder.plays("abc") is True          # it can't be told: the TV finds out, as before
+    page(None); assert finder.plays("abc") is True
 
 
 def test_songs_are_found_with_their_artist_once_each_the_best_known_first(monkeypatch):

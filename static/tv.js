@@ -816,6 +816,9 @@ async function performSong(entry, alive) {
     offline = ["TypeError", "AbortError", "TimeoutError"].includes(e.name) || e.message === "Song loading timed out";
     return null;
   }) : null;
+  // a video is loaded while the singer is called too: it starts at once, and one that won't play is passed over unseen
+  let startVideo;
+  const video = loading ? null : playVideo(entry.yt || [], alive, new Promise(go => { startVideo = go; })).catch(String);
   const total = state ? state.upnext_seconds : 15;
   for (let s = total; s > 0; s--) {
     $("upCount").textContent = s; $("upCount").style.setProperty("--f", (s - 1) / total);  // the ring empties over this second
@@ -826,7 +829,7 @@ async function performSong(entry, alive) {
   }
   const bufs = loading && await loading;
   if (!alive()) return;
-  if (!loading) loadError = await playVideo(entry.yt || [], alive);
+  if (video) { startVideo(); loadError = await video; }
   if (!alive()) return;
   if (offline) {  // the same singer goes again once the link is back: the server still has them on stage
     current = null; show("lobby"); return;
@@ -894,21 +897,30 @@ function stopVideo(why) {
   $("ytHolder").replaceChildren();
   if (videoEnded) { videoEnded(why); videoEnded = null; }
 }
-// Plays the first video that works (some don't allow playing outside YouTube). Resolves "" when one ends, else the error.
-async function playVideo(ids, alive) {
-  let error = "no karaoke video found on YouTube";
+// Loads the first video that works (some don't allow playing outside YouTube) and plays it once `start` resolves: the call-up
+// is over. Resolves "" when it ends, else the error.
+async function playVideo(ids, alive, start) {
+  let error = "no karaoke video found on YouTube", started = false, begin = () => {};
+  start.then(() => { started = true; if (alive() && player) { show("video"); begin(); } });
   for (const id of ids) {
     if (!alive()) return "";
     try { await loadYt(); } catch (e) { return String(e); }
     if (!alive()) return "";
-    show("video");
+    if (started) show("video");
     $("ytHolder").replaceChildren(document.createElement("div"));
     videoPaused = false;
     videoReady = false;
     error = await new Promise(done => {
       videoEnded = done;
-      let advanced = Date.now(), lastTime = -1;
+      let advanced = Date.now(), lastTime = -1, loaded = false;
+      begin = () => {  // the call-up is over and the video is there, whichever comes last
+        if (!started || !loaded || !alive()) return;
+        advanced = Date.now(); videoReady = true; videoPaused = !!state?.paused;
+        player.setVolume(Math.round((state?.volume ?? 1) * 100));
+        if (!videoPaused) player.playVideo();
+      };
       videoWatch = setInterval(() => {
+        if (!started && loaded) { advanced = Date.now(); return; }  // it waits for the singer
         const now = videoReady ? player.getCurrentTime() : -1;
         if ((videoReady && state?.paused) || now > lastTime + 0.01) { advanced = Date.now(); lastTime = now; }
         const length = videoReady ? player.getDuration() : 0;
@@ -917,10 +929,7 @@ async function playVideo(ids, alive) {
       }, 1000);
       player = new YT.Player($("ytHolder").firstChild, { videoId: id, playerVars: { controls: 0, rel: 0, playsinline: 1, origin: location.origin }, events: {
         onReady: e => {
-          if (!alive() || e.target !== player) return;
-          videoReady = true; videoPaused = !!state?.paused;
-          player.setVolume(Math.round((state?.volume ?? 1) * 100));
-          if (!videoPaused) player.playVideo();
+          if (alive() && e.target === player) { loaded = true; begin(); }
         },
         onStateChange: e => { if (e.target === player && e.data === YT.PlayerState.ENDED) stopVideo(""); },
         onError: e => { if (e.target === player) stopVideo(`YouTube error ${e.data} on video ${id}`); },

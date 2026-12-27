@@ -220,7 +220,7 @@ def ensure_settings(root):
             return f
     if not f.exists():
         pin = f"{secrets.randbelow(10 ** 6):06d}"
-        write_json(f, {**DEFAULT_SETTINGS, "pin": pin, "idle_music": True, "dance_along": True, "ui_languages": ["en"]}, indent=1)
+        write_json(f, {**DEFAULT_SETTINGS, "pin": pin, "idle_music": True, "gap_music": True, "dance_along": True, "ui_languages": ["en"]}, indent=1)
         print("Created settings.json. Read the private staff PIN in that file on this PC.", flush=True)
     return f
 
@@ -1029,6 +1029,28 @@ def create_app(root):
             return {slug: catalog.rows[i]["id"] for slug in catalog.ready if (i := catalog.by_slug.get(slug)) is not None
                     and catalog._allowed(i, **filters())}
 
+    def spare_songs(ids):
+        """Made songs the room may hear without taking a singer's away: {folder: its words}, those nobody waits for or sings now,
+        and of these the ones not sung tonight either (holding `lock`)."""
+        # by its words too: a song from YouTube is only known by what the guest typed, "Toto - Africa"
+        words = lambda artist, title="": in_order(fold(f"{artist} {title}"))
+        named = {s: words(songs[s].get("artist", ""), songs[s].get("title", "")) for s in ids if s in songs}
+        theirs = party.queue + [e for e in (party.now_playing,) if e]
+        line = {e["song_id"] for e in theirs} | {e.get("catalog") for e in theirs}
+        wished = {words(e["wish"]) for e in theirs if e.get("wish")}
+        sung = {words(s["artist"], s["title"]) for s in party.sung}
+        free = [s for s in named if s not in line and ids[s] not in line and named[s] not in wished]
+        return named, free, [s for s in free if named[s] not in sung]
+
+    def not_lately(free):
+        """One at random that hasn't played between singers yet, else the one played longest ago (holding `lock`)."""
+        fresh = [s for s in free if s not in idle_played]
+        pick = secrets.choice(fresh) if fresh else next((s for s in idle_played if s in free), None)
+        if pick:
+            idle_played.pop(pick, None)
+            idle_played[pick] = True
+        return pick
+
     def filler(change):
         """The track between singers: the one playing, or (change, or none yet) the next one: any ready song at random that
         hasn't played here yet, else the one played longest ago. Never a song in the line, nor one sung tonight unless
@@ -1043,24 +1065,12 @@ def create_app(root):
                 idle["song"] = None
             elif change or not idle["song"] or idle["song"]["id"] not in songs:  # deleted since: never handed back
                 now = time.time()
-                # by its words too: a song from YouTube is only known by what the guest typed, "Toto - Africa"
-                words = lambda artist, title="": in_order(fold(f"{artist} {title}"))
-                named = {s: words(songs[s].get("artist", ""), songs[s].get("title", "")) for s in ids if s in songs}
-                line = {e["song_id"] for e in party.queue} | {e.get("catalog") for e in party.queue}
-                wished = {words(e["wish"]) for e in party.queue if e.get("wish")}
-                sung = {words(s["artist"], s["title"]) for s in party.sung}
-                free = [s for s in named if s not in line and ids[s] not in line and named[s] not in wished]
-                unsung = [s for s in free if named[s] not in sung]
+                named, free, unsung = spare_songs(ids)
                 due = idle["dance"] or (settings["dance_along"] and idle["since"] >= 2)
                 dances = [s for s in unsung if s in dance_songs] if due else []
                 if idle["dance"]:  # the one staff picked, also when it's in the line; and better one sung tonight than none
                     dances = [idle["pick"]] if idle["pick"] in named else dances or [s for s in free if s in dance_songs]
-                free = dances or unsung or free
-                fresh = [s for s in free if s not in idle_played]
-                pick = secrets.choice(fresh) if fresh else next((s for s in idle_played if s in free), None)  # else the one played longest ago
-                if pick:
-                    idle_played.pop(pick, None)
-                    idle_played[pick] = True
+                pick = not_lately(dances or unsung or free)
                 idle.update(since=0 if dances else idle["since"] + 1, pick=None, first=idle["first"] and bool(dances))
                 idle["song"] = pick and {"id": pick, "title": songs[pick].get("title", ""), "artist": songs[pick].get("artist", ""),
                                          "started": now, "catalog_id": ids[pick],  # phones pick it by that id
@@ -1383,7 +1393,7 @@ def create_app(root):
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
-                                                    "idle_music", "idle_volume", "idle_lyrics", "dance_along", "dancers", "cheers", "applause")})
+                                                    "idle_music", "idle_volume", "idle_lyrics", "gap_music", "dance_along", "dancers", "cheers", "applause")})
 
     @app.post("/api/queue")
     def api_add():
@@ -1560,6 +1570,15 @@ def create_app(root):
         with lock:
             current = idle["song"]
         return jsonify(song=filler(change=bool(current) and ended == current["id"]))
+
+    @app.post("/api/gap")
+    @tv_only
+    def api_gap():
+        """Music while the next singer is called: the made song whose music the TV plays, without the voice. None: no music."""
+        ids = filler_songs()
+        with lock:
+            _, free, unsung = spare_songs(ids)
+            return jsonify(id=not_lately(unsung or free) if settings["gap_music"] else None)
 
     @app.post("/api/done")
     @tv_only

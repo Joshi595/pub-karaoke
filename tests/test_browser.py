@@ -1125,6 +1125,41 @@ def test_music_fills_the_room_between_singers_and_stops_for_the_singer(browser, 
     finally: p.close()
 
 
+def test_music_plays_from_the_applause_until_the_next_singer_starts(browser, stage, tmp_path):
+    web, local, _ = stage
+    library = tmp_path / "library"
+    shutil.copytree(library / "test-track", library / "test-tune")  # the one song nobody sings
+    (library / "test-tune" / "song.json").write_text(json.dumps({"artist": "Test", "title": "Tune", "duration": 1.5, "theme": "cover"}))
+    web.config["settings"].update(gap_music=True, interlude_seconds=1, upnext_seconds=4, applause=False)
+    c = web.test_client(); c.get("/api/search?q=tune")  # a search looks for new songs
+    p = browser.new_page(reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p.goto(local + "/tv"); wait_js(p, "state !== null && ctx.state === 'running'")
+        # what the room hears, ten times a second: the scene, whether music plays, and which
+        p.evaluate("window.heard = []; setInterval(() => heard.push([scene, !!gap && !gap.el.paused && level > 0.02, gap?.el.src.split('/').at(-2) || '']), 100); 0")
+        for name in ("Anna", "Ben"): c.post("/api/queue", json={"name": name, "device": name, "song_id": "test-track"})
+        wait_js(p, "scene === 'singing' && current.name === 'Ben'", 30000)
+        heard = p.evaluate("heard")
+        first = next(i for i, h in enumerate(heard) if h[0] == "applause")
+        between = [h for h in heard[first:] if h[0] != "singing"]
+        assert {"applause", "interlude", "upnext"} <= {h[0] for h in between}
+        assert sum(h[1] for h in between) > 0.6 * len(between)                     # silent only while it loads and in the last second
+        assert {h[2] for h in between} - {""} == {"test-tune"}                      # never the song of the line
+        assert p.evaluate("gap") is None                                           # the singer has the stage
+        wait_js(p, "scene === 'applause' && gap !== null", 15000)
+        wait_js(p, "scene === 'lobby' && gap === null", 15000)                     # nobody left: that is the lobby's own music
+        c.post("/api/queue", json={"name": "Cara", "device": "Cara", "song_id": "test-track"})
+        wait_js(p, "scene === 'upnext' && gap !== null")
+        c.post("/api/admin/pause", json={"paused": True}, headers={"X-Pin": "999999"})
+        wait_js(p, "state.paused"); p.wait_for_timeout(1500)
+        assert p.evaluate("scene === 'upnext' && !gap.el.paused")                  # the singer isn't there yet: music goes on
+        web.config["settings"]["gap_music"] = False
+        wait_js(p, "gap === null", 5000)
+        assert not errors
+    finally: p.close()
+
+
 def drums(seconds=60, gap=0.5, wobble=0.0, faster=0.0):
     """A song with a beat every `gap` seconds over a steady tone: something to dance to, and to hear stop."""
     rate, at, hits = 8000, 0.25, []

@@ -1907,13 +1907,31 @@ def test_the_dance_along_is_off_after_an_update_and_on_for_new_installs(client, 
     web.config["shutdown"]()
 
 
+def test_the_gap_between_two_singers_has_music_of_a_song_nobody_sings_tonight(tmp_path):
+    web = music_venue(tmp_path, n=6, idle_music=False, gap_music=True)
+    c, party = web.test_client(), web.config["party"]
+    gap = lambda **k: c.post("/api/gap", json={}, **k)
+    for name, i in (("Anna", 0), ("Ben", 1), ("Cara", 2)):
+        c.post("/api/queue", json={"name": name, "device": name, "song_id": f"a{i}-t{i}"})
+    c.post("/api/next", json={}); c.post("/api/done", json={"id": party.now_playing["id"]})   # Anna sang a0
+    c.post("/api/next", json={})                                                              # Ben is called up with a1
+    assert {gap().json["id"] for _ in range(6)} == {"a3-t3", "a4-t4", "a5-t5"}
+    assert gap(environ_base={"REMOTE_ADDR": "192.168.178.77"}).status_code == 403             # a phone
+    web.config["settings"]["gap_music"] = False
+    assert gap().json["id"] is None and c.get("/api/state").json["rules"]["gap_music"] is False
+    assert c.post("/api/admin/settings", json={"gap_music": "yes"}, headers=PIN).status_code == 400
+    assert c.post("/api/admin/settings", json={"gap_music": True}, headers=PIN).json["ok"]
+    web.config["shutdown"]()
+
+
 def test_music_between_singers_is_off_after_an_update_and_on_for_new_installs(client, tmp_path):
     assert client.get("/api/state").json["idle"]["music"] is False   # settings.json from before: no music it didn't ask for
     assert client.post("/api/filler", json={}).json["song"] is None
     new = tmp_path / "new"
     new.mkdir()
     web = create_app(new)
-    assert web.config["settings"]["idle_music"] is True
+    assert web.config["settings"]["idle_music"] is web.config["settings"]["gap_music"] is True
+    assert client.get("/api/state").json["rules"]["gap_music"] is False
     assert json.loads((new / "settings.json").read_text(encoding="utf-8"))["idle_music"] is True
     web.config["shutdown"]()
     r = client.post("/api/admin/settings", json={"idle_music": True, "idle_volume": 0.3, "idle_lyrics": False}, headers=PIN)

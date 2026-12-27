@@ -453,6 +453,44 @@ async function idleMusic() {
   finally { fillerAsking = false; }
 }
 
+// ---------------------------------------------------------------- music while the next singer is called
+// From the applause until the song starts: the music of a made song without its voice (the server picks it: /api/gap), from
+// a quarter of the way in, quieter than the lobby's, so that a name called on the microphone is heard over it. It goes on
+// while the call-up is paused: the singer isn't there yet. Streamed, not decoded whole: it is gone before the song ends.
+const GAP_LEVEL = 0.6;  // of the staff's volume for the music between singers
+let gap = null, gapAsking = false, gapAskAt = 0, gapOver = false;  // gapOver: the last second of the call-up
+const calledSoon = () => scene === "lobby" && !filler && !!state.next_up && !state.paused && !state.synctest && state.message?.kind !== "break";
+const wantGap = () => CAN_PLAY && unlocked && !gapOver && !!state?.rules?.gap_music && (["applause", "interlude", "upnext", "oops"].includes(scene) || calledSoon());
+
+function fadeOutGap(seconds = 0.9) {
+  const g = gap;
+  if (!g) return;
+  gap = null;
+  const t = ctx.currentTime, v = g.gain.gain;
+  v.cancelScheduledValues(t); v.setValueAtTime(v.value, t); v.linearRampToValueAtTime(0, t + seconds);
+  setTimeout(() => { g.el.pause(); g.el.removeAttribute("src"); g.gain.disconnect(); }, seconds * 1000 + 50);
+}
+async function gapMusic() {
+  if (gap && !wantGap()) fadeOutGap();
+  if (gap && ctx.currentTime > gap.at + 2) gap.gain.gain.setTargetAtTime(GAP_LEVEL * state.idle.volume, ctx.currentTime, 0.1);
+  if (!wantGap() || gap || gapAsking || performance.now() < gapAskAt) return;
+  gapAsking = true;
+  try {
+    const { id } = await post("/api/gap");
+    if (!id) { gapAskAt = performance.now() + 5000; return; }
+    const el = new Audio(`/library/${encodeURIComponent(id)}/instrumental.m4a`), gain = ctx.createGain();
+    el.loop = true; gain.gain.value = 0;
+    await timed(new Promise((ok, fail) => { el.onloadedmetadata = ok; el.onerror = () => fail(new Error(`${id}: no music`)); }), 10000, "Music timed out");
+    el.currentTime = el.duration / 4;
+    ctx.createMediaElementSource(el).connect(gain); gain.connect(pre);
+    await el.play();
+    gap = { el, gain, at: ctx.currentTime };
+    if (!wantGap()) return fadeOutGap(0);  // the song started while this loaded
+    gain.gain.linearRampToValueAtTime(GAP_LEVEL * state.idle.volume, gap.at + 2);
+  } catch (e) { gapAskAt = performance.now() + 5000; }  // a damaged file: another one, not this one again
+  finally { gapAsking = false; }
+}
+
 // Where the track between singers is, as the room hears it (see lyricTime)
 const fillerTime = () => ctx.currentTime - filler.at + (state.display?.screen_delay_ms || 0) / 1000 - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
 // The words of the track between singers, the line being sung and the next, timed like a singer's lyrics.
@@ -532,7 +570,7 @@ function dance() {
 // ---------------------------------------------------------------- scenes
 
 let state = null, scene = "lobby", current = null, song = null, run = 0, busy = false, unlocked = false, polling = false;
-function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden = s.id !== name); scene = document.documentElement.dataset.scene = name; if (name === "lobby") fitLobby(); }
+function show(name) { document.querySelectorAll(".scene").forEach(s => s.hidden = s.id !== name); scene = document.documentElement.dataset.scene = name; if (name !== "upnext") gapOver = false; gapMusic(); if (name === "lobby") fitLobby(); }
 const clockText = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // Words with more than one blank, in the venue's languages, a line each (speak() takes one).
@@ -700,7 +738,7 @@ async function poll() {
   if (unlocked && state.synctest && scene === "lobby" && !busy) startSyncTest();
   if (!state.synctest && scene === "synctest") stopSyncTest();
   if (scene === "lobby" && !busy && unlocked && !state.idle?.first && (state.queue.length || state.now_playing)) next();  // first: a dance song before the next singer
-  idleMusic();
+  idleMusic(); gapMusic();
   } catch (e) {  // a song goes on from what it has: a note; the lobby would show a dead code: say so on the whole screen
     if (++poll.fails >= 2 && ["lobby", "interlude", "applause"].includes(scene)) $("reconnecting").hidden = false;
     poll.lostAt ||= stateAt || performance.now();  // since the last answer: a counting clock, so the screen is not frozen
@@ -781,6 +819,7 @@ async function performSong(entry, alive) {
   const total = state ? state.upnext_seconds : 15;
   for (let s = total; s > 0; s--) {
     $("upCount").textContent = s; $("upCount").style.setProperty("--f", (s - 1) / total);  // the ring empties over this second
+    if (s === 1) { gapOver = true; gapMusic(); }  // the song starts out of a silence
     await sleep(1000);
     while (alive() && state && state.paused) await sleep(300);
     if (!alive()) return;

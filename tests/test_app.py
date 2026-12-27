@@ -1578,7 +1578,7 @@ def test_staff_put_a_song_first_and_set_the_volume(client):
     assert client.post("/api/admin/volume", json={"level": 0.4}, headers=PIN).status_code == 200
     assert client.get("/api/state").json["volume"] == 0.4
     assert client.post("/api/admin/volume", json={"level": 7}, headers=PIN).status_code == 200  # held to the range
-    assert client.get("/api/state").json["volume"] == 1.0
+    assert client.get("/api/state").json["volume"] == 2.0
     for bad in ("loud", None, [1]):
         assert client.post("/api/admin/volume", json={"level": bad}, headers=PIN).json["error"] == "bad_level"
 
@@ -1931,6 +1931,17 @@ def test_the_gap_between_two_singers_has_music_of_a_song_nobody_sings_tonight(tm
     assert c.post("/api/admin/settings", json={"gap_music": "yes"}, headers=PIN).status_code == 400
     assert c.post("/api/admin/settings", json={"gap_music": True}, headers=PIN).json["ok"]
     web.config["shutdown"]()
+
+
+def test_the_volume_goes_to_200_percent_and_is_kept(tmp_path):
+    web = music_venue(tmp_path, n=1)
+    c = web.test_client()
+    loud = lambda path, v: c.post(f"/api/admin/{path}", json={"level": v}, headers=PIN).status_code and c.get("/api/state").json
+    assert loud("volume", 1.6)["volume"] == 1.6 and loud("volume", 9)["volume"] == 2 and loud("help_vocals", 9)["help_vocals"] == 1
+    web.config["shutdown"]()
+    again = create_app(tmp_path)                                    # the app restarted
+    assert again.config["party"].volume == 2
+    again.config["shutdown"]()
 
 
 def test_a_song_with_poorly_timed_words_is_sung_from_a_video(tmp_path, monkeypatch):

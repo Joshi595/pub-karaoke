@@ -200,6 +200,25 @@ def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, st
     finally: p.close()
 
 
+def test_twice_as_loud_never_crackles(browser, stage):
+    _, local, _ = stage
+    p = browser.new_page(reduced_motion="reduce")
+    try:
+        p.goto(local + "/tv")
+        # a loud song: a tone with a full-scale hit every half second, through the TV's limiter at 100% and 200%
+        out = p.evaluate("""async () => { const play = async volume => {
+          const c = new OfflineAudioContext(1, 48000 * 3, 48000), b = c.createBuffer(1, 48000 * 3, 48000), d = b.getChannelData(0);
+          for (let i = 0; i < d.length; i++) { const hit = Math.exp(-(i % 24000) / 2400); d[i] = Math.sin(i * 0.0576) * 0.25 + Math.sin(i * 0.0105) * 0.75 * hit; }
+          const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = volume;
+          s.connect(g).connect(limiter(c)).connect(c.destination); s.start();
+          const r = (await c.startRendering()).getChannelData(0).subarray(4800);
+          return [r.reduce((m, x) => Math.max(m, Math.abs(x)), 0), Math.sqrt(r.reduce((m, x) => m + x * x, 0) / r.length)]; };
+          return [await play(1), await play(2)]; }""")
+        (_, usual), (peak, loud) = out
+        assert peak <= 1 and loud > 1.4 * usual, out
+    finally: p.close()
+
+
 def test_when_the_video_of_a_made_song_fails_the_made_song_is_sung(browser, stage):
     web, local, _ = stage
     party, songs = web.config["party"], web.config["party"].songs

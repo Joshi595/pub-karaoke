@@ -1885,16 +1885,16 @@ def create_app(root):
             gone = party.remove(b.get("id"), staff=True)
         return jsonify(ok=True, removed=[e["id"] for e in gone])  # for Undo
 
-    def level():
+    def level(top=1.0):
         try:
-            return min(1.0, max(0.0, float(body().get("level"))))
+            return min(top, max(0.0, float(body().get("level"))))
         except (TypeError, ValueError):
             raise QueueError("bad_level") from None
 
     @app.post("/api/admin/volume")
     @admin
     def admin_volume():
-        party.volume = level()
+        party.volume = level(2.0)  # above 1 the TV makes it louder than the song was made, with a limiter
         party.save()
         return jsonify(ok=True)
 

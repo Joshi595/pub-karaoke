@@ -199,6 +199,7 @@ function render() {
   if (!dragging.vol) $("vol").value = Math.round(state.volume * 100);
   $("helpOut").textContent = `${$("help").value}%`;
   $("volOut").textContent = `${$("vol").value}%`;
+  $("volNote").hidden = !(state.volume > 1 && np?.phase === "video");
   setText($("soundSum"), t().soundSum($("help").value, $("vol").value));  // folded, the values still show
   const timed = !!(np && np.song_id && np.phase !== "video");  // a YouTube video has no lyrics of ours to move
   $("earlier").disabled = $("later").disabled = !timed;

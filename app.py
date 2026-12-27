@@ -590,12 +590,29 @@ def create_app(root):
                 v["status"] = "making"
         return v
 
-    def run_job(text):
+    def deep_time():
+        """After closing the song maker may take as long as it needs: Good night, or requests closed and nobody left
+        in the line (holding `lock`)."""
+        return bool(night and not night.get("off_at")) or not (party.event_open or party.now_playing or party.queue)
+
+    def words_job(blocked=False):
+        """A song staff marked "Words are off": its words are timed again by the big model, then another recording is
+        tried. The song maker takes the mark off if that helped, else it notes what it tried (holding `lock`)."""
+        for slug, s in list(songs.items()) if deep_time() else ():
+            sync = s.get("sync")
+            if not isinstance(sync, dict) or sync.get("off") is not True or sync.get("tried") == 2:
+                continue
+            job = f"{'REMAKE' if sync.get('tried') or sync.get('model') == 'medium' else 'RETIME'} {slug}"
+            if job not in failed and not (blocked and job.startswith("REMAKE")):
+                return {"wish": job, "catalog": None, "retime": slug, "deep": True}
+        return None
+
+    def run_job(text, model=None):
         """Hand one song to the song maker, started once so its AI models stay loaded. Returns (folder, why not)."""
         p = proc[0]
         threads = (os.cpu_count() or 2) if night and not night.get("off_at") else None  # None: the maker's default, half
-        if p is not None and p.poll() is None and getattr(p, "threads", None) != threads:
-            stop_process(p)  # between songs: a fresh maker with every thread for the night, or half again after it
+        if p is not None and p.poll() is None and getattr(p, "runs", None) != (threads, model):
+            stop_process(p)  # between songs: a fresh maker with every thread or the big model, and back again after it
             p = proc[0] = None
         if p is None or p.poll() is not None:
             (root / "work").mkdir(exist_ok=True)
@@ -606,10 +623,11 @@ def create_app(root):
             # overlap 4: ~2.5 min per song on an RTX 3060 instead of ~3.5 at the overnight default of 8, slightly more vocal bleed
             try:
                 p = proc[0] = subprocess.Popen([str(maker_py), "-X", "utf8", "-u", "make_songs.py", "--serve", "--overlap=4",
-                                                *([f"--threads={threads}"] if threads else [])], cwd=root,
+                                                *([f"--threads={threads}"] if threads else []),
+                                                *([f"--model={model}"] if model else [])], cwd=root,
                                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True,
                                                encoding="utf-8", errors="replace", **process_options())
-                p.threads = threads
+                p.runs = threads, model
             finally:
                 log.close()
         expired = threading.Event()
@@ -643,14 +661,14 @@ def create_app(root):
 
     def next_job():
         """Guests' songs first (in singing order), then songs staff asked for, then songs staff want re-timed, then
-        this pub's favourites."""
+        after closing the ones whose words are off, then this pub's favourites."""
         given_up = gave_up()
         e = next_to_make(party, given_up)
         if storage()["blocked"]:  # measured a moment ago, by make_next
             if retimes:  # timing existing files is still useful; do not download another recording
                 slug = retimes.pop(0)
                 return {"wish": f"RETIME {slug}", "catalog": None, "retime": slug}
-            return None
+            return words_job(blocked=True)
         if e:
             return {"wish": e["wish"], "catalog": e.get("catalog")}
         orders[:] = [o for o in orders if o["wish"] not in given_up]
@@ -659,6 +677,9 @@ def create_app(root):
         if retimes:
             slug = retimes.pop(0)
             return {"wish": f"RETIME {slug}", "catalog": None, "retime": slug}
+        job = words_job()
+        if job:
+            return job
         if not (settings["auto_download"] or night) or night.get("off_at"):
             return None
         # idle: this pub's favourites, made before anyone asks
@@ -677,7 +698,7 @@ def create_app(root):
         now instead of up to 3 minutes later. Call it without holding `lock`: ending a process can take seconds."""
         with lock:
             p = proc[0]
-            if not ((making.get("prefetch") or making.get("order")) and p and p.poll() is None):
+            if not ((making.get("prefetch") or making.get("order") or making.get("deep")) and p and p.poll() is None):
                 return
             making["interrupted"] = "a guest's song goes first"
             proc[0] = None  # the guest's song goes to a fresh maker, never to this one while it is being ended
@@ -717,7 +738,7 @@ def create_app(root):
             return
         print(f"Making: {job['wish']}", flush=True)
         try:
-            slug, why = run_job(job["wish"])
+            slug, why = run_job(job["wish"], "medium" if job.get("deep") else None)
         except OSError as err:  # the maker process died between songs
             slug, why = None, f"error {err}"
         wish = job["wish"]
@@ -736,6 +757,8 @@ def create_app(root):
             if interrupted:
                 return print(f"Stopped {wish!r}: {interrupted}", flush=True)
             if job.get("retime"):
+                if job.get("deep"):
+                    failed[wish] = GIVE_UP  # once a night, whatever came of it
                 return print(f"Re-timed: {job['retime']}" if slug else f"Couldn't re-time {job['retime']}: {why}", flush=True)
             if slug in songs:
                 worker_status.update(last_error="", last_finished=time.time())
@@ -1391,6 +1414,7 @@ def create_app(root):
                            shelves=settings["shelves"], upnext_seconds=settings["upnext_seconds"],
                            interlude_seconds=settings["interlude_seconds"], ui_languages=settings["ui_languages"],
                            songs_per_singer=settings["songs_per_singer"], nudge=party.nudge, synctest=party.synctest,
+                           words_off=bool(party.now_playing and party.words_off(party.now_playing["song_id"])),
                            display={**DEFAULT_DISPLAY, **settings.get("display", {})}, maker={**making, "pct": progress()} if making else {},
                            making_minutes=math.ceil(make_estimate() / 60),
                            idle={"music": idle_music(), "free": stage_free(), "dance": idle["dance"], "first": idle["first"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
@@ -1531,7 +1555,7 @@ def create_app(root):
 
     def typed_song(text):
         text = visible(re.sub("[–—]", "-", str(text or "")))[:120]  # "ABBA – Waterloo" -> "ABBA - Waterloo"
-        return "" if text.startswith("RETIME ") else text  # that's a command to the song maker, for staff only
+        return "" if text.startswith(("RETIME ", "REMAKE ")) else text  # commands to the song maker, for staff only
 
     def wish_song(b, device, address, staff=False):
         """A song that isn't in the song list ("Artist - Title"): made if it can be, else a karaoke video. yt: the video
@@ -1929,6 +1953,17 @@ def create_app(root):
         sync = songs.get(party.now_playing["song_id"], {}).get("sync")
         saved = update_playing_song(sync={**(sync if isinstance(sync, dict) else {}), "nudge": party.nudge})
         return jsonify(ok=True, nudge=party.nudge, saved=saved)
+
+    @app.post("/api/admin/words_off")
+    @admin
+    def admin_words_off():
+        """Staff say the words of the playing song run out of time, or take that back. See words_job and Party.weak."""
+        off = body().get("off")
+        song = songs.get(party.now_playing["song_id"]) if party.now_playing else None
+        if not song or not isinstance(off, bool):
+            raise QueueError("bad_request")
+        sync = {k: v for k, v in (song["sync"] if isinstance(song.get("sync"), dict) else {}).items() if k not in ("off", "tried")}
+        return jsonify(ok=True, saved=update_playing_song(sync={**sync, "off": True} if off else sync))
 
     def song_name(slug):
         s = songs.get(slug, {})

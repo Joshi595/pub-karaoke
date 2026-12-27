@@ -204,6 +204,9 @@ function render() {
   const timed = !!(np && np.song_id && np.phase !== "video");  // a YouTube video has no lyrics of ours to move
   $("earlier").disabled = $("later").disabled = !timed;
   $("asMade").disabled = !timed || !state.nudge;
+  $("wordsOff").disabled = !timed && !state.words_off;  // a mark can also be taken back while the video stands in
+  $("wordsOff").setAttribute("aria-pressed", state.words_off);
+  $("wordsOffNote").hidden = !state.words_off;
   $("nudgeOut").textContent = !timed ? "" : state.nudge ? t().nudged(state.nudge) : t().inTime;
   const d = state.display;
   $("versionStatus").textContent = `Pub Karaoke ${state.app_version}`;
@@ -281,7 +284,7 @@ function renderMaking() {
   $("makingTonight").hidden = !m.wish;
   if (!m.wish) return;
   setText($("makingWhat"), guest ? t().makingFor(guest.name, guest.song.title || m.wish, guest.make_min || state.making_minutes)
-                                 : t().makingAhead(m.wish.startsWith("RETIME ") ? m.wish.slice(7) : m.wish, m.pct || 0));
+                                 : t().makingAhead(m.wish.replace(/^RE(TIME|MAKE) /, ""), m.pct || 0));
   $("makingBar").value = m.pct || 0;
 }
 
@@ -768,7 +771,7 @@ function renderCare() {
   $("raiseLimit").textContent = raise ? t().raiseTo(raise) : "";
   $("raiseLimit").onclick = () => saveSetting("library_max_gb", raise, true).then(loadCare);
   const m = care.making;
-  const what = m.wish ? (m.wish.startsWith("RETIME ") ? m.wish.slice(7) : m.wish) : "";
+  const what = m.wish ? m.wish.replace(/^RE(TIME|MAKE) /, "") : "";
   $("makingNow").textContent = m.wish ? t().makingNow(what, t().stages[m.stage] || m.stage, m.pct || 0) : maker ? t().idleMaker : "";
   $("makeProgress").hidden = !m.wish; $("makeProgress").value = m.pct || 0;
   $("nextUp").textContent = care.next.length ? t().nextUp(care.next.slice(0, 3)) : "";
@@ -1001,6 +1004,7 @@ function holdRepeat(button, step) {
 holdRepeat($("earlier"), () => admin("nudge", { delta: 0.1 }));
 holdRepeat($("later"), () => admin("nudge", { delta: -0.1 }));
 $("asMade").onclick = () => admin("nudge", { reset: true });
+$("wordsOff").onclick = () => admin("words_off", { off: !state.words_off });
 $("syncTest").onclick = () => admin("synctest", { on: !state.synctest });
 $("eventToggle").onclick = () => admin("event", { action: state.event?.open === false ? "open" : "close" });
 $("stageMusic").onclick = () => state.idle?.music ? admin("filler", { action: "next" }) : saveSetting("idle_music", true, true);

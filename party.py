@@ -367,10 +367,13 @@ class Party:
     def weak(self, slug):
         """A made song whose words run out of time: too many lines are guessed, or staff said so."""
         sync = self.songs.get(slug, {}).get("sync")
-        if not isinstance(sync, dict):
-            return False
-        aligned = number(0, 1)(sync.get("aligned"))
-        return sync.get("off") is True or (aligned is not None and aligned < WEAK)
+        aligned = number(0, 1)(sync.get("aligned")) if isinstance(sync, dict) else None
+        return self.words_off(slug) or (aligned is not None and aligned < WEAK)
+
+    def words_off(self, slug):
+        """Staff marked this made song "Words are off"."""
+        sync = self.songs.get(slug, {}).get("sync")
+        return isinstance(sync, dict) and sync.get("off") is True
 
     def next_pick(self, order):
         """Peek at who is called next: in this order, the first whose song is ready (or a video whose wait is over)."""

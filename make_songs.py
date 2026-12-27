@@ -534,7 +534,8 @@ def retime(slugs, library, model):
                 backup.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")
             lines = build_lines(sorted((l.get("lrc", l["start"]), l["text"]) for l in old), song["duration"])
             t0 = time.time()
-            before, old_lang = song.get("sync", {}).get("aligned", 0), song.get("lang")
+            sync, old_lang = song.get("sync") or {}, song.get("lang")
+            before, careful = sync.get("aligned") or 0, getattr(model, "size", None) == "medium"
             try:  # another upload on the lyrics site may fit this recording better (single edit vs album version)
                 cands = [lines] + other_lyrics(fetch_lrclib(song["artist"], song["title"]), song["duration"])
             except ConnectionError:
@@ -545,13 +546,18 @@ def retime(slugs, library, model):
                 other = time_lyrics(model, d / "vocals.m4a", cands, old_lang, song["duration"])
                 if other[1] > score:
                     (lyrics, score), lang = other, old_lang
+            if careful:  # the best this recording gets: staff's "Words are off" then asks for another one
+                sync = {**sync, "tried": 1}
+                if score >= before + 0.05:  # really better: staff's mark is dealt with
+                    sync = {k: v for k, v in sync.items() if k not in ("off", "tried")}
             if score < before:  # never swap good timing for worse
+                write_atomic(d / "song.json", json.dumps({**song, "sync": sync}, ensure_ascii=False, indent=1))
                 print(f"kept the earlier timing ({before:.0%} > {score:.0%})  {slug}", flush=True)
                 done += 1
                 continue
             song["lang"] = lang
             write_atomic(d / "lyrics.json", json.dumps(lyrics, ensure_ascii=False))
-            song["sync"] = {**song.get("sync", {}), "v": 2, "aligned": score}
+            song["sync"] = {**sync, "v": 2, "aligned": score, "model": getattr(model, "size", None)}
             write_atomic(d / "song.json", json.dumps(song, ensure_ascii=False, indent=1))
             print(f"{score:4.0%} timed by ear  {slug}  ({time.time() - t0:.0f}s)", flush=True)
             done += 1
@@ -562,8 +568,8 @@ def retime(slugs, library, model):
 
 def remake(slugs, library, work, model, overlap):
     """Make songs again from other recordings and keep whichever times better: the first one found can be
-    another version than the lyrics (single edit, live take, another language). Returns how many got better."""
-    better = 0
+    another version than the lyrics (single edit, live take, another language). Returns how many worked."""
+    done = 0
     for slug in slugs:
         d, trial = library / slug, work / "remake"
         try:
@@ -578,6 +584,9 @@ def remake(slugs, library, work, model, overlap):
             score = (new.get("sync") or {}).get("aligned", 0)
             if score <= before:
                 print(f"kept the old recording ({before:.0%}, other: {score:.0%} {result})  {slug}", flush=True)
+                if not result.startswith("skip: error"):  # a real answer, not the internet being away: don't ask every night
+                    write_atomic(d / "song.json", json.dumps({**old, "sync": {**(old.get("sync") or {}), "tried": 2}}, ensure_ascii=False, indent=1))
+                    done += 1
                 continue
             # staff's look and help-vocal level stay; the old nudge was for the old recording
             song = {**old, **{k: new[k] for k in ("duration", "lang", "sync", "video") if k in new}}
@@ -588,10 +597,10 @@ def remake(slugs, library, work, model, overlap):
             os.replace(d, gone)
             os.replace(made.parent, d)
             print(f"{before:.0%} -> {score:.0%} with another recording  {slug}", flush=True)
-            better += 1
+            done += 1
         except Exception as e:
             print(f"{failure(e)}  {slug}", flush=True)
-    return better
+    return done
 
 
 def make_song(req, library, work, model, overlap=8, progress=lambda stage, pct: None, skip=lambda yt: False, tries=2, good_enough=0.3):
@@ -693,7 +702,7 @@ def _make_song(req, library, work, model, overlap, progress, skip, tries, good_e
     song = {"artist": artist, "title": title, "duration": float(yt["duration"]), "year": meta["year"],
             "genre": meta["genre"], "lang": lang,
             "theme": pick_theme(req["hint"], meta["genre"], meta["year"], lang, mb["tags"], mb["country"]),
-            "help_vocals": 0.25, "sync": {"v": 2, "aligned": score}, "video": yt["id"]}
+            "help_vocals": 0.25, "sync": {"v": 2, "aligned": score, "model": getattr(model, "size", None)}, "video": yt["id"]}
     (out / "lyrics.json").write_text(json.dumps(lyrics, ensure_ascii=False), encoding="utf-8")
     (out / "song.json").write_text(json.dumps(song, ensure_ascii=False, indent=1), encoding="utf-8")
     if not space_available(sum(f.stat().st_size for f in out.iterdir() if f.is_file())):
@@ -800,9 +809,10 @@ def serve(library, work, model, overlap):
     Prints STAGE <name> <percent> while working, then SLUG <folder> or FAIL <reason>. Stops when stdin closes."""
     import sys
     for line in sys.stdin:
-        if line.startswith("RETIME "):  # staff asked for a song's words to be timed again
+        if line.startswith(("RETIME ", "REMAKE ")):  # staff want a song's words timed again, or another recording of it
             slug = line[7:].strip()  # a folder made by slugify, inside library/: never a path
-            ok = re.fullmatch(r"[a-z0-9-]+", slug) and (library / slug).is_dir() and retime([slug], library, model)
+            ok = re.fullmatch(r"[a-z0-9-]+", slug) and (library / slug).is_dir() and (
+                retime([slug], library, model) if line.startswith("RETIME ") else remake([slug], library, work, model, overlap))
             print(f"SLUG {slug}" if ok else "FAIL error: could not re-time", flush=True)
             continue
         found = parse_song_list("# Wishes\n" + line.strip())
@@ -856,7 +866,10 @@ def run_main(argv=None):
         import stable_whisper
         import torch
         torch.set_num_threads(args.threads or max(1, (os.cpu_count() or 2) // 2))
-        return stable_whisper.load_model(args.model or ("medium" if torch.cuda.is_available() else "base"), device="cpu")
+        size = args.model or ("medium" if torch.cuda.is_available() else "base")
+        model = stable_whisper.load_model(size, device="cpu")
+        model.size = size  # noted in each song.json, so a song timed by the small model can be timed again by the big one
+        return model
 
     library, work = ROOT / "library", ROOT / "work"
     if args.prepare_models:

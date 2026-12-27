@@ -146,14 +146,32 @@ def test_remake_keeps_whichever_recording_times_better(tmp_path, monkeypatch):
         (out / "song.json").write_text(json.dumps({"duration": 230.0, "lang": "en", "theme": "pop", "video": "y", "sync": {"v": 2, "aligned": 0.3}}))
         return "ok"
     monkeypatch.setattr(make_songs, "make_song", fake_make)
-    assert remake(["a-worse", "b-better"], lib, work, None, 4) == 1
+    assert remake(["a-worse", "b-better"], lib, work, None, 4) == 2
     assert tried[0] == (True, False, 3, 0.8)                        # the same recording isn't tried again
     kept = json.loads((lib / "a-worse" / "song.json").read_text())
-    assert kept["sync"]["aligned"] == 0.4 and kept["duration"] == 200.0
+    assert kept["sync"] == {"v": 2, "aligned": 0.4, "nudge": 0.3, "tried": 2} and kept["duration"] == 200.0  # not asked again every night
     swapped = json.loads((lib / "b-better" / "song.json").read_text())
     assert swapped["sync"] == {"v": 2, "aligned": 0.3} and swapped["duration"] == 230.0 and swapped["video"] == "y"
     assert swapped["theme"] == "rock"                                # staff's look stays; the old nudge was for the old recording
     assert (work / "replaced" / "b-better" / "song.json").exists()
+
+
+def test_words_staff_marked_as_off_are_timed_again_and_never_made_worse(tmp_path, monkeypatch):
+    import make_songs
+    from types import SimpleNamespace
+    d = tmp_path / "a-b"
+    d.mkdir()
+    (d / "lyrics.json").write_text(json.dumps([{"start": 1, "end": 2, "text": "old words"}]))
+    monkeypatch.setattr(make_songs, "fetch_lrclib", lambda *a: [])
+    def again(score, size, **sync):
+        (d / "song.json").write_text(json.dumps({"artist": "A", "title": "B", "duration": 60.0, "lang": "en", "sync": {"aligned": 0.6, **sync}}))
+        monkeypatch.setattr(make_songs, "time_lyrics", lambda *a: ([{"start": 1, "end": 2, "text": f"new {score}"}], score))
+        assert make_songs.retime(["a-b"], tmp_path, SimpleNamespace(size=size)) == 1
+        return json.loads((d / "song.json").read_text())["sync"], json.loads((d / "lyrics.json").read_text())[0]["text"]
+    assert again(0.9, "medium", off=True, nudge=0.2) == ({"v": 2, "aligned": 0.9, "model": "medium", "nudge": 0.2}, "new 0.9")
+    assert again(0.61, "medium", off=True) == ({"v": 2, "aligned": 0.61, "model": "medium", "off": True, "tried": 1}, "new 0.61")  # no real help
+    assert again(0.3, "medium", off=True) == ({"aligned": 0.6, "off": True, "tried": 1}, "new 0.61")  # worse: the words stay as they were
+    assert again(0.3, "base", off=True) == ({"aligned": 0.6, "off": True}, "new 0.61")               # the big model hasn't had its turn
 
 
 def test_usable_video():
@@ -266,10 +284,11 @@ def test_serve_retimes_only_song_folders(monkeypatch, capsys, tmp_path):
     import io
     (tmp_path / "a-b").mkdir()
     monkeypatch.setattr("make_songs.retime", lambda slugs, library, model: 1)
-    monkeypatch.setattr("sys.stdin", io.StringIO("RETIME ../a-b\nRETIME C:/x\nRETIME a-b\n"))
+    monkeypatch.setattr("make_songs.remake", lambda slugs, library, work, model, overlap: 1)
+    monkeypatch.setattr("sys.stdin", io.StringIO("RETIME ../a-b\nRETIME C:/x\nRETIME a-b\nREMAKE ../a-b\nREMAKE a-b\n"))
     serve(tmp_path, tmp_path, None, 4)
     fail = "FAIL error: could not re-time"
-    assert capsys.readouterr().out.splitlines() == [fail, fail, "SLUG a-b"]
+    assert capsys.readouterr().out.splitlines() == [fail, fail, "SLUG a-b", fail, "SLUG a-b"]
 
 
 def test_prefetch_without_the_song_list_says_where_to_get_it(monkeypatch, capsys, tmp_path):

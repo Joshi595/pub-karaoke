@@ -2264,6 +2264,48 @@ def test_good_night_makes_songs_with_every_thread_then_switches_the_pc_off(tmp_p
     web.config["shutdown"]()
 
 
+def test_words_that_are_off_are_timed_again_after_closing(tmp_path, monkeypatch):
+    web, launched, _ = night_venue(tmp_path, monkeypatch, rows=0)
+    (tmp_path / "make_songs.py").write_text(r"""
+import json, pathlib, sys
+for line in sys.stdin:
+    open("received.txt", "a").write(line)
+    job, slug = line.split()
+    f = pathlib.Path("library") / slug / "song.json"
+    song = json.loads(f.read_text())
+    song["sync"] = {**song["sync"], "tried": 1} if job == "RETIME" else {"aligned": 0.9}  # only another recording helps
+    f.write_text(json.dumps(song))
+    print("SLUG " + slug, flush=True)
+""")
+    folder = tmp_path / "library" / "a-b"
+    folder.mkdir()
+    (folder / "song.json").write_text(json.dumps({"artist": "A", "title": "B", "sync": {"aligned": 0.8, "nudge": 0.2}}))
+    complete_fixture(folder)
+    c = web.test_client()
+    c.get("/api/search?q=B")
+    mark = lambda off, **kw: c.post("/api/admin/words_off", json={"off": off}, headers=PIN, **kw)
+    sync = lambda: json.loads((folder / "song.json").read_text(encoding="utf-8"))["sync"]
+    received = lambda: (tmp_path / "received.txt").read_text().splitlines() if (tmp_path / "received.txt").exists() else []
+    assert c.post("/api/admin/words_off", json={"off": True}).status_code == 403
+    assert mark(True).status_code == 400                                       # nothing playing
+    c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a-b"})
+    entry = c.post("/api/next", json={}).json["entry"]
+    assert mark("yes").status_code == 400 and c.get("/api/state").json["words_off"] is False
+    assert mark(True).json["saved"] and sync() == {"aligned": 0.8, "nudge": 0.2, "off": True} and c.get("/api/state").json["words_off"] is True
+    assert mark(False).json["saved"] and sync() == {"aligned": 0.8, "nudge": 0.2}  # a second tap takes it back
+    mark(True)
+    c.post("/api/done", json={"id": entry["id"]})
+    c.post("/api/admin/retry", json={"id": "x"}, headers=PIN)
+    time.sleep(0.5)
+    assert not received()                                                      # the evening goes on: the PC isn't slowed down
+    c.post("/api/admin/event", json={"action": "close"}, headers=PIN)
+    until(lambda: "off" not in sync(), 15)
+    assert received() == ["RETIME a-b", "REMAKE a-b"] and "--model=medium" in launched[0]
+    time.sleep(0.3)
+    assert len(received()) == 2
+    web.config["shutdown"]()
+
+
 def test_good_night_is_for_the_venue_after_the_last_singer(client, monkeypatch):
     import app
     switched = []

@@ -2369,6 +2369,41 @@ for line in sys.stdin:
     web.config["shutdown"]()
 
 
+def test_without_a_graphics_card_old_songs_are_timed_again_after_closing(tmp_path, monkeypatch):
+    import app
+    card = [True]
+    monkeypatch.setattr(app, "graphics_card", lambda: card[0])
+    web, launched, _ = night_venue(tmp_path, monkeypatch, rows=2)
+    (tmp_path / "make_songs.py").write_text(FAKE_MAKER.replace('    if t.startswith("Good"):', """    if t.startswith("RETIME "):
+        f = pathlib.Path("library") / t[7:] / "song.json"
+        f.write_text(json.dumps({**json.loads(f.read_text()), "sync": {"aligned": 0.6, "tried": 1}}))
+        print("SLUG " + t[7:], flush=True)
+    elif t.startswith("Good"):"""))
+    for slug, sync in (("a-worst", {"aligned": 0.3}), ("b-weak", {"aligned": 0.7}), ("c-good", {"aligned": 0.9}), ("d-had-its-turn", {"aligned": 0.2, "tried": 1}),
+                       ("e-big-model", {"aligned": 0.4, "model": "medium"}), ("f-unknown", None)):
+        folder = tmp_path / "library" / slug
+        folder.mkdir()
+        (folder / "song.json").write_text(json.dumps({"artist": slug[0], "title": slug[2:], "sync": sync}))
+        complete_fixture(folder)
+    c = web.test_client()
+    c.get("/api/search?q=x")
+    received = lambda: (tmp_path / "received.txt").read_text().splitlines() if (tmp_path / "received.txt").exists() else []
+    close = lambda: c.post("/api/admin/event", json={"action": "close"}, headers=PIN)
+    close(); time.sleep(0.4)
+    assert received() == []                                                    # songs aren't made while idle here (auto_download)
+    web.config["settings"]["auto_download"] = True
+    close()
+    until(lambda: len(received()) == 2, 15); time.sleep(0.4)
+    assert received() == ["Good - Song 1", "Good - Song 2"]                    # a graphics card: the big model timed them already
+    card[0] = False
+    close()
+    until(lambda: len(received()) == 4, 15); time.sleep(0.4)
+    assert received()[2:] == ["RETIME a-worst", "RETIME b-weak"]               # once each, the worst first
+    assert all("--model=medium" in args for args in launched)                  # nobody waits: new songs get the big model too
+    assert not (tmp_path / "work" / "make-times.json").exists()
+    web.config["shutdown"]()
+
+
 def test_good_night_is_for_the_venue_after_the_last_singer(client, monkeypatch):
     import app
     switched = []

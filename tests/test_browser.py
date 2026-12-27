@@ -1324,10 +1324,10 @@ def test_the_room_dances_freezes_in_silence_and_a_singer_ends_it(dance_floor):
     assert not p.evaluate("filler.steps.parts.some(x => x.move === 'freeze')")   # never by itself
     p.evaluate("""() => { window.held = []; const ear = new Uint8Array(analyser.fftSize);
       setInterval(() => { const x = filler?.steps?.parts.find(x => x.move === "freeze"), at = x && DANCE.beatAt(filler.steps.times, fillerTime()); if (x && at > x.from + 1 && at < x.to - .5) { analyser.getByteTimeDomainData(ear); held.push(Math.max(...ear.map(v => Math.abs(v - 128)))); } }, 20); }""")
+    p.evaluate("stage.r.render = () => {}")   # without a graphics chip drawing leaves no time to listen
     web.test_client().post("/api/admin/filler", json={"action": "freeze"}, headers={"X-Pin": "999999"})  # staff press Freeze!
     wait_js(p, "$('dance').classList.contains('frozen')")
     assert p.locator("#dance .freeze").is_visible() and not p.locator("#danceMove").is_visible() and p.locator("#danceQr").is_visible()
-    p.evaluate("stage.r.render = () => {}")   # without a graphics chip drawing leaves no time to listen
     wait_js(p, "!$('dance').classList.contains('frozen')")
     count, loudest = p.evaluate("[held.length, Math.max(...held)]")
     assert count > 3 and loudest <= 1   # silent through it, with polls coming in that set the volume
@@ -1353,6 +1353,7 @@ def test_the_dance_fits_the_screen_in_every_language(dance_floor):
     web, p, dance = dance_floor
     web.config["settings"]["look"] = "halloween"  # the widest letters
     dance(); wait_js(p, "!!filler?.steps")
+    p.evaluate("filler.sources.forEach(s => { s.loop = true; })")  # on a slow computer the song would be over first, and nothing left to measure
     check = """langs => { venueLangs = langs; speak(); const out = [], box = s => document.querySelector(s).getBoundingClientRect(), X = innerWidth * .05 - 1, Y = innerHeight * .05 - 1;
       const inside = (n, r) => { if (r.width && (r.left < X || r.top < Y || r.right > innerWidth - X || r.bottom > innerHeight - Y)) out.push(`${langs} ${n} is off the screen`); };
       const apart = (n, a, b) => { if (a.width && b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(`${langs} ${n}: one over the other`); };
@@ -1365,6 +1366,7 @@ def test_the_dance_fits_the_screen_in_every_language(dance_floor):
         inside(move, box("#dance .move")); inside("next " + move, box("#danceNext")); apart(move, wide("#dance .move"), box("#lobby .lineup")); apart("next " + move, box("#danceNext"), box("#danceCard")); }
       inside("the song", box("#dance .top")); apart("the song and the code", box("#dance .top"), box("#danceCard")); apart("the song and the message", box("#dance .top"), box("#lobby .lineup"));
       $("dance").classList.add("frozen"); apart("freeze and the code", wide("#dance .freeze"), box("#danceCard")); const f = wide("#dance .freeze"); if (f.left < X || box("#dance .freeze").top < Y) out.push(`${langs} freeze is off the screen`);
+      if (!box("#dance").width) out.push("the dance is over");
       return out; }"""
     for size in ((1366, 768), (1920, 1080), (1024, 768)):
         p.set_viewport_size({"width": size[0], "height": size[1]})
@@ -1442,7 +1444,9 @@ def test_every_character_comes_once_before_one_comes_again(dance_floor):
     web, p, dance = dance_floor
     p.set_viewport_size({"width": 480, "height": 270})
     dance(); wait_js(p, "!!filler?.steps"); p.evaluate("window.steps = filler.steps; window.invite = stage.cast; stage.cast = async () => {}")  # or the TV's next dance takes some of them
-    web.config["settings"]["idle_music"] = False; wait_js(p, "filler === null")
+    web.config["settings"]["idle_music"] = False
+    web.test_client().post("/api/admin/filler", json={"action": "stop"}, headers={"X-Pin": "999999"})  # or the dance goes on to the end of the song
+    wait_js(p, "filler === null")
     came, problems, summer = p.evaluate("""async () => { const out = [], came = [], all = (await import("/static/characters/cast.js")).CHARACTERS, X = [0, -1.12, 1.12], now = Date.prototype.getMonth, render = stage.r.render;
       stage.r.render = () => {};  // drawing without a graphics card takes too long: the shaders are only checked
       const check = who => { stage.r.info.programs.forEach(x => x.getUniforms()); for (const b of [0, 40, 41]) stage.draw(steps.parts, b, b / 2, steps, "pub");

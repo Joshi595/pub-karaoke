@@ -177,6 +177,29 @@ def test_skipping_while_youtube_loads_never_starts_the_skipped_video(browser, st
     finally: p.close()
 
 
+def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, stage):
+    web, local, _ = stage
+    web.config["settings"].update(upnext_seconds=4)
+    entry = web.config["party"].add("Video singer", "phone", "", wish="Artist - Song", yt=["blocked", "good"], video=True)
+    p = browser.new_page(reduced_motion="reduce"); errors = []
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    fake = """window.log = []; const say = what => log.push([what, scene]);
+      window.YT = { PlayerState: { ENDED: 0 }, Player: class { constructor(at, { videoId, events }) { this.id = videoId; this.t = 0; say("load " + videoId);
+        const frame = document.createElement("iframe"); at.replaceWith(frame); this.destroy = () => { this.gone = true; frame.remove(); };
+        setTimeout(() => { events.onReady({ target: this }); if (videoId === "blocked") events.onError({ target: this, data: 150 }); }, 300); this.end = () => events.onStateChange({ target: this, data: 0 }); }
+        playVideo() { say("play " + this.id); this.on = setInterval(() => this.t += 0.1, 100); setTimeout(this.end, 2500); } pauseVideo() { say("pause"); }
+        setVolume() {} getCurrentTime() { return this.t; } getDuration() { return 3; } } }; onYouTubeIframeAPIReady();"""
+    p.route("https://www.youtube.com/iframe_api", lambda route: route.fulfill(content_type="text/javascript", body=fake))
+    try:
+        p.goto(local + "/tv"); wait_js(p, "window.log?.length >= 2 && scene === 'upnext'")
+        web.test_client().post("/api/admin/pause", json={"paused": True}, headers={"X-Pin": "999999"})   # held, and on again: still no start
+        wait_js(p, "state.paused"); web.test_client().post("/api/admin/pause", json={"paused": False}, headers={"X-Pin": "999999"})
+        wait_js(p, "scene === 'applause'", 20000)
+        assert p.evaluate("log") == [["load blocked", "upnext"], ["load good", "upnext"], ["play good", "video"]]   # the refused one is never seen
+        assert web.config["party"].now_playing is None and web.config["party"].summary()["songs"] == 1 and entry and not errors
+    finally: p.close()
+
+
 def test_guest_recovery_on_a_new_browser(browser, stage):
     web, _, public = stage
     first = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")

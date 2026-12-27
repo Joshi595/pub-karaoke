@@ -718,16 +718,21 @@ def create_app(root):
     # Songs in another key, made when a singer or staff ask: the one on stage first, then the line. Only for tonight.
     keys_folder = root / "work" / "keys"
     keys_ready, keys_wake, can_key = set(), threading.Event(), [False]  # (song, half steps) that can be played
+    old_keys = [True]  # files of another night: keys_loop deletes them, never a route holding `lock`
 
     def clear_keys():
         keys_ready.clear()
-        shutil.rmtree(keys_folder, ignore_errors=True)
+        old_keys[0] = True
+        keys_wake.set()
 
     def keyed():
         """The entries that want another key, in the order they are needed (holding `lock`)."""
         return [e for e in (party.now_playing, *party.upcoming()) if e and e.get("key") and e["song_id"] in songs]
 
     def make_key():
+        if old_keys[0]:
+            old_keys[0] = False
+            shutil.rmtree(keys_folder, ignore_errors=True)
         with lock:
             job = next(((e["song_id"], e["key"]) for e in keyed() if (e["song_id"], e["key"]) not in keys_ready), None)
         if not job:
@@ -742,7 +747,6 @@ def create_app(root):
                     party.set_key(e, 0)
 
     def keys_loop():
-        clear_keys()
         can_key[0] = can_shift_key()
         while can_key[0] and not stopping.is_set():
             make_key()

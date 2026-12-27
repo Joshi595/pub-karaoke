@@ -70,17 +70,21 @@ tell the owner a new release is needed, and stop.
 
 Done when `Test-Path static\dancers.js, static\dancers\moves.bin, dance-songs.txt` says `True` three times.
 
-## 4. Switch the dance on
+## 4. Switch the new things on
 
-It is off after an update. With the app closed:
+They are off after an update. With the app closed:
 
 ```powershell
-.venv\Scripts\python -c "import json, pathlib; p = pathlib.Path('settings.json'); s = json.loads(p.read_text(encoding='utf-8-sig')); s.update(dance_along=True, idle_music=True); p.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding='utf-8'); print({k: s.get(k) for k in ('dance_along', 'idle_music')}, 'motion:', (s.get('display') or {}).get('motion', 'full'))"
+.venv\Scripts\python -c "import json, pathlib; p = pathlib.Path('settings.json'); s = json.loads(p.read_text(encoding='utf-8-sig')); s.update(dance_along=True, idle_music=True, gap_music=True); p.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding='utf-8'); print({k: s.get(k) for k in ('dance_along', 'idle_music', 'gap_music')}, 'motion:', (s.get('display') or {}).get('motion', 'full'))"
 ```
+
+`gap_music` is the quiet music between two singers. One more switch is the owner's choice: `video_backup` plays a YouTube video for a song
+whose words are poorly timed or that isn't made yet. YouTube may show ads, and its terms allow private use only. Ask the owner; on a yes,
+set `video_backup=True` the same way.
 
 The dancers need `motion: full`. With `calm` or `still` somebody chose that on purpose: ask the owner.
 
-Done when both print `True`.
+Done when all three print `True` and the owner has answered about `video_backup`.
 
 ## 5. Make the missing songs
 
@@ -126,7 +130,12 @@ Then ask the owner to press *Start dancing* on the staff page (tab *Tonight*, bo
   processor and graphics chip (`Get-CimInstance Win32_VideoController | Select-Object Name`) for a bug report, and offer to switch
   the check box in *Dance-along* off.
 
-Done when the owner has seen a dance on the TV.
+Then the sync test, once per TV: *Setup*, *TV screen*, *Start sync test*. The owner stands in the room and moves *Screen delay* until
+the flash and the click fall together. Repeat it when the TV or the speakers change.
+
+After closing time this PC now times the words of songs with many guessed lines again. The first time it downloads about 1.5 GB.
+
+Done when the owner has seen a dance on the TV and has done the sync test.
 
 ## Report
 

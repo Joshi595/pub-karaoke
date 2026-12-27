@@ -23,6 +23,17 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
   with its own moves. You can edit it. A song plays once it is made, and *Updating* in the README says how. New installs
   have it on; after this update, switch it on in that box.
 
+**Sound and words**
+- Music between two singers: from the applause until the next song starts, a made song plays quietly without its voice, so the
+  room is never silent. New installs have it on; after this update, switch it on under *Tonight's event*.
+- A song can be played lower or higher, by up to five half steps: guests on their ticket, staff also while it plays.
+- *Volume* on the staff page goes to 200%, and loud moments don't crackle.
+- *Words are off* on the staff page marks a song whose words run out of time. After closing, the PC times them again or looks for
+  a better recording. Without a graphics card, songs with many guessed lines are timed again after closing too.
+- YouTube videos that can't play on the TV are no longer offered, and a video starts at once when the countdown ends.
+- New switch, off: a YouTube video plays instead of a song whose words are poorly timed or that isn't made yet. Read the
+  README's *Legal* section first: YouTube's terms don't allow showing videos in public, and ads can appear.
+
 **Also new**
 - The TV can keep one backdrop: *Always this one backdrop*, under *Tonight's look*, stops it from changing with every song and every
   minute. *Keep it for good* makes tonight's look the everyday one, so it is still there after 6 am.

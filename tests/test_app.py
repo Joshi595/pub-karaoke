@@ -1981,7 +1981,8 @@ def test_a_singer_and_staff_have_a_song_played_lower_or_higher(tmp_path, monkeyp
     assert staff(1).json["error"] == "not_ready"                               # a video has the key it has
     c.post("/api/done", json={"id": now()["id"]})
     c.post("/api/admin/event", json={"action": "start"}, headers=PIN)
-    assert c.get("/library/a0-t0/-2/vocals.m4a").status_code == 404 and not (tmp_path / "work" / "keys").exists()  # a new night
+    assert c.get("/library/a0-t0/-2/vocals.m4a").status_code == 404            # a new night
+    until(lambda: not (tmp_path / "work" / "keys").exists())
     web.config["shutdown"]()
 
 

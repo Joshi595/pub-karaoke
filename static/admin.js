@@ -204,6 +204,10 @@ function render() {
   const timed = !!(np && np.song_id && np.phase !== "video");  // a YouTube video has no lyrics of ours to move
   $("earlier").disabled = $("later").disabled = !timed;
   $("asMade").disabled = !timed || !state.nudge;
+  const key = np?.key || 0;
+  $("keyBox").hidden = !state.can_key;
+  $("keyLower").disabled = !timed || key <= -5; $("keyHigher").disabled = !timed || key >= 5;
+  $("keyOut").textContent = !timed ? "" : np.tuned === null ? t().keyChanging(t().keyNow(key)) : t().keyNow(key);
   $("wordsOff").disabled = !timed && !state.words_off;  // a mark can also be taken back while the video stands in
   $("wordsOff").setAttribute("aria-pressed", state.words_off);
   $("wordsOffNote").hidden = !state.words_off;
@@ -1004,6 +1008,8 @@ function holdRepeat(button, step) {
 holdRepeat($("earlier"), () => admin("nudge", { delta: 0.1 }));
 holdRepeat($("later"), () => admin("nudge", { delta: -0.1 }));
 $("asMade").onclick = () => admin("nudge", { reset: true });
+$("keyLower").onclick = () => admin("key", { key: (state.now_playing?.key || 0) - 1 });
+$("keyHigher").onclick = () => admin("key", { key: (state.now_playing?.key || 0) + 1 });
 $("wordsOff").onclick = () => admin("words_off", { off: !state.words_off });
 $("syncTest").onclick = () => admin("synctest", { on: !state.synctest });
 $("eventToggle").onclick = () => admin("event", { action: state.event?.open === false ? "open" : "close" });

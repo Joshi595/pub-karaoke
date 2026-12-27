@@ -200,6 +200,51 @@ def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, st
     finally: p.close()
 
 
+def test_a_song_goes_lower_in_the_middle_and_keeps_its_place(browser, stage):
+    from operations import can_shift_key
+    if not can_shift_key():
+        pytest.skip("this ffmpeg can't change the key")
+    web, local, public = stage
+    tone = b"".join(int(8000 * math.sin(2 * math.pi * 440 * i / 8000)).to_bytes(2, "little", signed=True) for i in range(8000 * 40))
+    for name in ("instrumental.m4a", "vocals.m4a"):
+        with wave.open(str(web.config["party"].path.parent / "library" / "test-track" / name), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(tone)
+    guest = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    phone, staff, tv = guest.new_page(), browser.new_page(viewport={"width": 1366, "height": 768}, reduced_motion="reduce"), browser.new_page(reduced_motion="reduce")
+    errors = []
+    for p in (phone, staff, tv): p.on("pageerror", lambda e: errors.append(str(e)))
+    # what the room hears: the tone's pitch in the buffer that plays, and how far the song and its words are from the clock they started with
+    heard = """(() => { const b = sources[0].buffer, d = b.getChannelData(0), r = b.sampleRate; let n = 0;
+      for (let i = r; i < 2 * r; i++) if (d[i] < 0 && d[i + 1] >= 0) n++; return [n, b.duration, startedAt, songTime()]; })()"""
+    try:
+        phone.goto(public + "/?lang=en"); wait_js(phone, "guestToken && state?.can_key")
+        assert guest.request.post(public + "/api/queue", headers={"X-Guest-Token": phone.evaluate("guestToken")},
+                                  data={"name": "Mia", "song_id": "test-track"}).ok
+        lower = phone.get_by_role("button", name="Lower", exact=True)
+        lower.click(); wait_js(phone, "state.queue[0]?.key === -1 && document.querySelector('.ticket .key output').textContent === '\u22121'")
+        lower.click(); wait_js(phone, "document.querySelector('.ticket .key output').textContent === '\u22122'")
+        until = time.monotonic() + 20
+        while web.test_client().get("/library/test-track/-2/vocals.m4a").status_code != 200:
+            assert time.monotonic() < until
+            time.sleep(0.1)
+        staff.goto(public + "/admin?lang=en"); staff.locator("#pin").fill("999999"); staff.locator("#pinForm button").click()
+        tv.goto(local + "/tv"); wait_js(tv, "scene === 'singing' && songTime() > 0.5")
+        pitch, length, began, _ = tv.evaluate(heard)
+        assert abs(pitch - 392) < 5 and abs(length - 40) < 0.2 and tv.evaluate("current.key") == -2  # two half steps lower from the first note (the filter works in blocks: 0.1 s at 8 kHz, nothing at 44.1)
+        staff.locator("#soundBox summary").click()
+        wait_js(staff, "document.getElementById('keyOut').textContent === '\u22122'")
+        staff.locator("#keyHigher").click(); wait_js(tv, "current.key === -1")
+        pitch, _, moved, at = tv.evaluate(heard)
+        assert abs(pitch - 415) < 5 and abs(moved - began) < 0.002 and at > 0.5  # the same moment of the song: the words stay in time
+        staff.locator("#keyHigher").click()
+        wait_js(tv, "current.key === 0"); wait_js(staff, "document.getElementById('keyOut').textContent === 'as recorded'")
+        assert abs(tv.evaluate(heard)[0] - 440) < 5 and abs(tv.evaluate(heard)[2] - began) < 0.002
+        staff.locator("#wordsOff").click()
+        wait_js(staff, "document.getElementById('wordsOff').getAttribute('aria-pressed') === 'true' && !document.getElementById('wordsOffNote').hidden")
+        assert not errors
+    finally: guest.close(); staff.close(); tv.close()
+
+
 def test_twice_as_loud_never_crackles(browser, stage):
     _, local, _ = stage
     p = browser.new_page(reduced_motion="reduce")

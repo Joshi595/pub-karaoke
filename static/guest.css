@@ -167,6 +167,10 @@ dialog.upnow .ok { justify-self: center; min-height: var(--control); padding: 0 
   border: 0; background: var(--on-accent); color: var(--accent); font-weight: 700; }
 .ticket .here { display: block; width: 100%; min-height: var(--control); margin-top: var(--space-sm); border: 0; border-radius: var(--radius-pill);
   background: var(--on-accent); color: var(--accent); font-weight: 700; }
+.ticket .key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); margin-top: var(--space-xs); }
+.ticket .key button { min-height: 44px; padding: 0 var(--space-md); border: 2px solid currentColor; border-radius: var(--radius-pill); background: none; color: inherit; font-weight: 700; }
+.ticket .key button:disabled { opacity: .45; }
+.ticket .key output { font-size: .9rem; }
 .ticket .later { color: inherit; padding: 0; font-weight: 700; text-align: left; }
 
 .toast {

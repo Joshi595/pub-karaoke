@@ -9,12 +9,37 @@ import uuid
 import zipfile
 from contextlib import contextmanager
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 
 METADATA = ("settings.json", "state.json", "history.json", "catalog-status.json", "guests.json",
             "wishes.txt", "needs-attention.txt", "starter-songs.txt", "dance-songs.txt")
 SONG_FILES = ("song.json", "lyrics.json", "instrumental.m4a", "vocals.m4a")
+
+
+@lru_cache
+def can_shift_key():
+    """Does this PC's ffmpeg have the filter that changes the key and leaves the tempo alone? (Asked once.)"""
+    try:
+        return b" rubberband " in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, timeout=30, **process_options()).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def shift_key(song, out, key):
+    """Both stems of a made song, `key` half steps higher or lower and exactly as long, so the words still fit."""
+    args, make = ["ffmpeg", "-nostdin", "-y", "-loglevel", "error"], []
+    for n, name in enumerate(("instrumental.m4a", "vocals.m4a")):
+        args += ["-i", str(song / name)]
+        make += ["-map", f"{n}:a", "-af", f"rubberband=pitch={2 ** (key / 12):.6f}", "-c:a", "aac", "-b:a", "192k", str(out / name)]
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        subprocess.run(args + make, check=True, timeout=300, capture_output=True, **process_options())
+        return True
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"Couldn't change the key of {song.name}: {type(e).__name__} {getattr(e, 'stderr', b'') or b''}"[:500], flush=True)
+        return False
 
 
 def completed_song(folder):

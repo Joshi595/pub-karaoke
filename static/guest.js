@@ -294,7 +294,7 @@ function renderState() {
   const isNext = e => state.next_up?.id === e.id;
   const away = state.away.filter(e => e.mine);  // set aside by staff: not called until a tap on "I'm here"
   const key = JSON.stringify([lang, t().next, np?.mine && [np.id, np.name, np.title, np.artist], state.next_up?.id, away,
-    state.queue.map((e, i) => e.mine && [e.id, e.name, i, e.status, e.pct, e.make_min, e.wait, e.song])]);
+    state.queue.map((e, i) => e.mine && [e.id, e.name, i, e.status, e.pct, e.make_min, e.wait, e.song, e.key]), state.can_key]);
   if (key !== renderState.tickets && !$("ticketList").querySelector("[data-armed]")) {
     renderState.tickets = key;
     const tickets = [];
@@ -439,6 +439,22 @@ function ticket(e, count, when, on, next = false, compact = false, away = false)
     go.type = "button";
     go.onclick = () => { $("q").value = ""; openShelf("ready"); $("songs").scrollIntoView({ block: "start" }); };
     card.append(go);
+  }
+  if (!on && !away && !compact && e.status === "ready" && state.can_key) {  // too high or too low to sing: half a step a tap
+    const row = el("div", "key");
+    row.setAttribute("role", "group"); row.setAttribute("aria-label", t().key);
+    const step = (text, by) => {
+      const b = el("button", null, text), to = (e.key || 0) + by;
+      b.type = "button"; b.disabled = Math.abs(to) > 5;
+      b.onclick = async () => {
+        row.querySelectorAll("button").forEach(x => { x.disabled = true; });
+        try { await api("POST", `/api/queue/${encodeURIComponent(e.id)}/key?device=${encodeURIComponent(device)}`, { key: to }); poll(); }
+        catch (code) { b.disabled = false; toast(errorText(code), true); }
+      };
+      return b;
+    };
+    row.append(step(t().keyLower, -1), el("output", null, t().keyNow(e.key || 0)), step(t().keyHigher, 1));
+    card.append(row);
   }
   if (!on && e.status === "video") card.append(el("p", "ready", t().videoTicket));
   return card;

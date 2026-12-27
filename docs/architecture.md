@@ -24,13 +24,13 @@ flowchart LR
 
 | File | What it holds |
 |---|---|
-| `app.py` | `create_app(root)`: every route, the PIN and staff tokens, the TV's heartbeat, the song maker's queue, music between singers and which of it is a dance (`dance-songs.txt`), Good night, the internet link and the backups. |
+| `app.py` | `create_app(root)`: every route, the PIN and staff tokens, the TV's heartbeat, the song maker's queue, music between singers and which of it is a dance (`dance-songs.txt`), Good night, songs in another key (`work/keys/`, for one night), the internet link and the backups. |
 | `party.py` | `Party`: tonight's line. `queue` is in order of asking, as staff have left it; `upcoming()` is the order of singing (nobody twice in a row while someone else waits, those who are away left out). Undo, notes for phones, the night's record. Saved to `state.json` after every change. |
 | `config.py` | `DEFAULT_SETTINGS`, `EDITABLE` (every setting staff may change, each with the check its value must pass), `merge_settings`, and `write_json`, which never leaves half a file. |
 | `catalog.py` | The song list guests search: the starter list or KaraFun's CSV. |
-| `finder.py` | Songs that aren't in the list: what YouTube and LRCLIB have for what was typed, by name, for the guest to pick (`/api/find`). A phone can only pick a video that was offered for its words. A fallback video nobody looked at must be named like the song. |
+| `finder.py` | Songs that aren't in the list: what YouTube and LRCLIB have for what was typed, by name, for the guest to pick (`/api/find`). A phone can only pick a video that was offered for its words. A fallback video nobody looked at must be named like the song. Whether the TV can play a video is read from YouTube's embed page (`plays()`); the oEmbed address says yes to many that the player then refuses. |
 | `make_songs.py` | The song maker, run as its own process: lyrics, recording, vocals out, word timing, cover. |
-| `operations.py` | Backups, restore, process helpers shared by the app and the setup scripts. |
+| `operations.py` | Backups, restore, changing a song's key with ffmpeg, process helpers shared by the app and the setup scripts. |
 | `tv_link.py` | The SSH link a TV laptop uses to reach the PC-only listener. |
 | `run_karaoke.py` | Starts both listeners with waitress, and the restore command. |
 
@@ -44,7 +44,7 @@ languages) and `look.js` (the venue's look, tonight's voice, `timeout()`), then 
 |---|---|---|
 | Guests `/` | `guest.*` | Polls `/api/state` every few seconds; a phone is known by a server-issued guest ticket. |
 | Staff `/admin` | `admin.*` | The laptop desk: Tonight, Songs and Setup tabs. Every action sends the staff token. |
-| TV `/tv` | `tv.*`, `backdrop.js`, `themes.js`, `dance.js`, `dancers.js`, `characters/` | Runs the queue: asks `/api/next`, plays the two stems through Web Audio, reports `/api/done`. Backdrops are WebGL shaders (`backdrop.js` is the engine, `themes.js` the scenes). `dance.js` and `dancers.js` are the dance-along: see [The dancers](#the-dancers). |
+| TV `/tv` | `tv.*`, `backdrop.js`, `themes.js`, `dance.js`, `dancers.js`, `characters/` | Runs the queue: asks `/api/next`, plays the two stems through Web Audio (`pre`, then the room's volume, then a limiter), reports `/api/done`. Backdrops are WebGL shaders (`backdrop.js` is the engine, `themes.js` the scenes). `dance.js` and `dancers.js` are the dance-along: see [The dancers](#the-dancers). |
 | Board `/board` | `tv.*` | The TV page that never unlocks: line-up, who sings, the join code. No sound, never runs the queue. |
 | Singer's screen `/stage` | `stage.*` | Follows the TV's playhead from `/api/state` and the song's words from `/api/lyrics`. |
 | Preview `/preview` | `tv.*` | The TV's demo song in a look, for staff on a phone. |
@@ -100,6 +100,13 @@ wrapper takes it), so a staff route must never touch the network or walk the dis
 wait behind it. Slow work runs in its own thread and takes the lock only to write its result: measuring the disk,
 reloading the library (`refresh_library`), looking up karaoke videos, backups, and the maker loop, which hands one
 song at a time to `make_songs.py` and reads its progress lines.
+
+## How well a song is timed
+
+`sync` in a song's `song.json`: `aligned` is the share of lines timed by ear, `model` the timing model, `nudge` staff's *Earlier* and
+*Later*, `off` staff's *Words are off*, and `tried` what was done about it (1: timed again by the big model, 2: another recording too).
+`words_job()` and `old_words_job()` in `app.py` send the work to the song maker as `RETIME <folder>` or `REMAKE <folder>`, only in
+`deep_time()`: Good night, or requests closed and the line empty. `Party.weak()` decides when a video stands in for a song (`video_backup`).
 
 ## Rules that are easy to break
 

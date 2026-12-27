@@ -169,6 +169,8 @@ To force a look for a song, add it after the title: `Nena - 99 Luftballons | neo
 | `hide_explicit`, `languages` | Hide explicit songs; only show songs in these languages (empty = all). |
 | `auto_download`, `library_max_gb` | Make likely songs while idle, up to this much disk (20 GB, about 2,000 songs). |
 | `idle_music`, `idle_volume`, `idle_lyrics` | Music between singers: made songs play while nobody is on stage, with their words on the TV. Chosen at random, never one that is in the line, nor one sung that night unless nothing else is left. *Next track* on the staff page skips one. On for new installs; after an update, switch it on under *Tonight's event*. |
+| `gap_music` | Music between two singers: from the applause until the next song starts, a random made song plays quietly without its voice, never one that is in the line or was sung that night. It is as loud as 60% of the music between singers. On for new installs; after an update, switch it on under *Tonight's event*. |
+| `video_backup` | A YouTube karaoke video instead of a song whose words are poorly timed or that isn't made yet (off). See [Songs](#songs) and [Legal](#legal) first. |
 | `dance_along` | Dance-along: about every third track between singers is a song from `dance-songs.txt`, with dancers on the TV. Needs music between singers, and the TV's movement on full. A slow computer shows simpler pictures by itself; without WebGL the songs play as normal music. *Start dancing* on the staff page starts it at any time, also with this or the music between singers off, and goes on until a singer is called or staff stop it; while singers wait it is one song. On for new installs; after an update, switch it on in the box *Dance-along*. |
 | `dancers` | Who dances on the left, in the middle and on the right. `["", "", ""]`: somebody new for every song. *Choose the dancers* on the staff page sets it, with pictures. |
 | `applause` | An audience claps on the TV's speakers when a singer has finished (on). Switched on the staff page under *On the TV for the room*. |
@@ -209,6 +211,10 @@ Phones must reach the laptop. There are two ways.
 
 A song that isn't in the list is looked up on YouTube (karaoke videos) and LRCLIB (timed lyrics, so it can be made). The guest sees title and artist of what there is and picks the right one. A video plays on their turn without being made.
 
+Guests are only offered videos the TV can really play: many karaoke channels, KaraFun and Sing King among them, don't allow their videos outside YouTube.
+
+**YouTube as a backup** (`video_backup`, off). Switched on under *Rules* on the staff page, a video also plays for a song that isn't made yet, so the guest doesn't wait and the PC stays quiet, and for a made song whose words are poorly timed (fewer than 70% of the lines timed by ear, or marked by staff). If the video fails or the internet is gone, the made song plays. YouTube may show ads, and its terms allow private use only.
+
 **While the laptop is idle**, it makes songs your venue is likely to want:
 - songs picked here before
 - more songs by the artists picked here
@@ -223,7 +229,16 @@ It stops at the disk limit. Staff can switch this off on the staff page under *R
 **Lyrics in time with the singing.** For every song, the maker listens to the separated vocals, finds where each line is sung, and times each word in it.
 - Of several uploads of a song's lyrics, it keeps the one whose lines are heard where they're written.
 - A recording that doesn't match the lyrics (a live version, another language) is swapped for another one.
-- Each song's `song.json` records how many lines were timed by ear (`"sync": {"aligned": 0.9}`).
+- Each song's `song.json` records how many lines were timed by ear (`"sync": {"aligned": 0.9}`), and by which model.
+- *Earlier* and *Later* on the staff page move the words of the song on stage, and it is remembered.
+- *Words are off*, beside them, marks a song. Once requests are closed and nobody waits, or during *Good night*, the PC times its words again with the bigger model; if that doesn't help, it tries another recording. Worse timing never replaces better.
+- Without a graphics card, songs are timed by the small model while guests wait, which guesses more lines. After closing the bigger one is used, also once for each older song under 80%. It is a download of about 1.5 GB the first time.
+
+If the words are off by the same amount in **every** song, it is the TV or the speakers, not the songs: run *Setup*, *TV screen*, *Start sync test*, and move *Screen delay* until the flash and the click fall together.
+
+**Higher or lower.** A guest whose song is made can have it played up to five half steps lower or higher, on their ticket; staff can do it for the song on stage, also while it plays. The tempo and the words stay as they are. It takes the PC some seconds, and it is for that one turn. (Needs an ffmpeg with the `rubberband` filter, as `setup.bat` installs it; without it the buttons don't show.)
+
+**Louder.** *Volume* on the staff page goes to 200%. Loud moments are held back so they don't crackle. A YouTube video plays at 100% at most.
 - The staff page lists songs whose timing may be off, with *Re-time* and *Delete* buttons.
 
 The song maker from the command line (on macOS/Linux, use `.venv-maker/bin/python`):
@@ -293,7 +308,7 @@ Pub Karaoke is built to run on a venue's network with strangers' phones on it. T
 Pub Karaoke is software: it ships no songs, recordings or lyrics. What you do with it is your responsibility, so check before using it in a business:
 
 - **Playing music in public** usually needs a licence from your country's music rights society. Examples: GEMA in Germany (which has a karaoke tariff), PRS for Music / PPL in the UK, ASCAP and BMI in the US.
-- **YouTube:** the song maker downloads recordings from YouTube, whose terms allow personal use only.
+- **YouTube:** the song maker downloads recordings from YouTube, whose terms allow personal use only. The same goes for playing its videos: the terms don't allow showing them in public.
 - **Lyrics:** lyrics from LRCLIB are copyrighted by their authors.
 - **The KaraFun song list** is used only as an index of song titles for guests to search. You download it from KaraFun yourself.
 

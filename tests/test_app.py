@@ -2029,6 +2029,10 @@ def test_a_song_with_poorly_timed_words_is_sung_from_a_video(tmp_path, monkeypat
         c.post("/api/done", json={"id": np["id"]})
         return np["song_id"], np["by_video"], np["yt"], phase
     assert [sing() for _ in range(2)] == [("a0-t0", True, ["v1"], "video"), ("a1-t1", False, [], "singing")]
+    lower = party.add("Low", "d9", "a0-t0")                        # whoever asked for another key gets it: a video can't change its own
+    lower.update(yt=["v1"], key=-2)
+    party.play_now(lower["id"])
+    assert sing()[:2] == ("a0-t0", False)
     assert c.post("/api/admin/settings", json={"video_backup": False}, headers=PIN).json["ok"]
     assert [sing()[:2] for _ in range(2)] == [("a2-t2", False), ("a3-t3", False)]    # switched off: the made song
     web.config["shutdown"]()

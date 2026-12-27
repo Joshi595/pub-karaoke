@@ -77,7 +77,8 @@
       </div>
       <div class="slider">
         <label for="vol" data-t="volume"></label><output id="volOut" for="vol"></output>
-        <input id="vol" type="range" min="0" max="100" step="5">
+        <input id="vol" type="range" min="0" max="200" step="5" aria-describedby="volNote">
+        <small id="volNote" data-t="volVideo" hidden></small>
       </div>
       <div class="nudge" role="group" aria-labelledby="nudgeLabel">
         <span id="nudgeLabel" data-t="lyricsTiming"></span><output id="nudgeOut"></output>

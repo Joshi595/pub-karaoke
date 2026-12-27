@@ -21,7 +21,7 @@ const DEFAULT_PALETTE = ["rgb(31,107,74)", "rgb(201,160,69)", "rgb(140,59,42)"];
 // ---------------------------------------------------------------- audio
 
 const ctx = new (window.AudioContext || window.webkitAudioContext)();
-// stems -> pre -> master (the room's volume) -> speakers. The beat meter listens to `pre`, so turning the volume down
+// stems -> pre -> master (the room's volume, up to 200%) -> limiter -> speakers. The beat meter listens to `pre`, so turning the volume down
 // does not flatten the backdrops.
 const master = ctx.createGain(), vocGain = ctx.createGain(), pre = ctx.createGain(), analyser = ctx.createAnalyser();
 analyser.fftSize = 1024;
@@ -29,7 +29,9 @@ analyser.smoothingTimeConstant = 0.4;  // the spectrum for bands(): quick enough
 vocGain.connect(pre);
 pre.connect(master);
 pre.connect(analyser);
-master.connect(ctx.destination);
+// Songs already peak at full scale: made louder, their loudest moments would crackle. The limiter holds those down instead.
+const limiter = c => new DynamicsCompressorNode(c, { threshold: -4, knee: 0, ratio: 20, attack: 0.001, release: 0.1 });
+master.connect(limiter(ctx)).connect(ctx.destination);
 let sources = [], startedAt = 0;
 
 async function loadSong(slug) {
@@ -719,7 +721,7 @@ async function poll() {
     if (!state.paused && ctx.state === "suspended") ctx.resume();
   }
   if (videoReady) {
-    player.setVolume(Math.round(state.volume * 100));
+    player.setVolume(videoVolume());
     if (state.paused !== videoPaused) { videoPaused = state.paused; videoPaused ? player.pauseVideo() : player.playVideo(); }
   }
   const np = state.now_playing;
@@ -896,6 +898,7 @@ const loadYt = () => ytApi ||= timed(new Promise((ok, fail) => {
   s.onerror = () => { ytApi = null; s.remove(); fail(new Error("YouTube not reachable")); };
   document.head.append(s);
 }), 20000, "YouTube API timed out").catch(e => { ytApi = null; throw e; });
+const videoVolume = () => Math.min(100, Math.round((state?.volume ?? 1) * 100));  // YouTube's player goes no higher
 function stopVideo(why) {
   clearInterval(videoWatch); videoWatch = null;
   videoReady = false;
@@ -923,7 +926,7 @@ async function playVideo(ids, alive, start) {
       begin = () => {  // the call-up is over and the video is there, whichever comes last
         if (!started || !loaded || !alive()) return;
         advanced = Date.now(); videoReady = true; videoPaused = !!state?.paused;
-        player.setVolume(Math.round((state?.volume ?? 1) * 100));
+        player.setVolume(videoVolume());
         if (!videoPaused) player.playVideo();
       };
       videoWatch = setInterval(() => {

@@ -509,7 +509,7 @@ class Party:
             return p
         # A damaged value (a hand edit, a disk error) falls back alone; a damaged queue entry is dropped and everyone
         # else keeps their place.
-        checks = {"paused": flag, "event_open": flag, "volume": number(0, 1), "help_vocals": number(0, 1), "nudge": number(-5, 5),
+        checks = {"paused": flag, "event_open": flag, "volume": number(0, 2), "help_vocals": number(0, 1), "nudge": number(-5, 5),
                   "event_date": lambda v: v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else None,
                   "blocked": lambda v: v if isinstance(v, list) and all(isinstance(x, str) for x in v) else None,
                   "break_until": number(0, 1e11), "sung": sung_list}

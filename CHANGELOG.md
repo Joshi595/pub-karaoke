@@ -27,7 +27,8 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - Music between two singers: from the applause until the next song starts, a made song plays quietly without its voice, so the
   room is never silent. New installs have it on; after this update, switch it on under *Tonight's event*.
 - A song can be played lower or higher, by up to five half steps: guests on their ticket, staff also while it plays.
-- *Volume* on the staff page goes to 200%, and loud moments don't crackle.
+- *Volume* on the staff page goes to 200%, and loud moments don't crackle. At the same setting everything is a little louder than
+  before (about 2 dB), so turn it down a touch if it was just right.
 - *Words are off* on the staff page marks a song whose words run out of time. After closing, the PC times them again or looks for
   a better recording. Without a graphics card, songs with many guessed lines are timed again after closing too.
 - YouTube videos that can't play on the TV are no longer offered, and a video starts at once when the countdown ends.

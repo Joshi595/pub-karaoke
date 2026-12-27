@@ -14,6 +14,7 @@ NEW_NIGHT_AFTER = 12 * 3600
 UNDO_SECONDS = 60  # staff can take back a remove or a skip for this long
 FAILED_SECONDS = 600  # a song that couldn't play keeps its place this long: for "Put back", or for the singer's next pick
 WEAK = 0.7  # of a song's lines timed by ear. Under it 30% of the lines after a pause were over 0.5 s off, at 0.9 and more 12% (2026-12-27)
+KEYS = 5  # half steps a song can go up or down; further away a voice-free recording sounds wrong
 MAX_QUEUE = 60  # the whole queue: anonymous phones can't flood it with made-up names
 
 
@@ -166,11 +167,26 @@ class Party:
         self.save()
         return [e]
 
-    def later(self, entry_id, device):
-        """A guest lets the next singer go first: one who can sing there, so not whoever sings just before."""
+    def set_key(self, e, key):
+        """`key` half steps higher or lower than the recording, for this singer's turn. Made songs only: a video has its own."""
+        if e["song_id"] not in self.songs:
+            raise QueueError("not_ready")
+        key = number(-KEYS, KEYS, int)(key)
+        if key is None:
+            raise QueueError("bad_request")
+        e["key"] = key
+        self.save()
+
+    def own(self, entry_id, device):
+        """An entry in the line, for the guest who added it."""
         e = self._find(entry_id)
         if e["device"] != device:
             raise QueueError("forbidden")
+        return e
+
+    def later(self, entry_id, device):
+        """A guest lets the next singer go first: one who can sing there, so not whoever sings just before."""
+        e = self.own(entry_id, device)
         order = self.upcoming()
         at = order.index(e) if e in order else len(order)
         before = order[at - 1] if at else self.now_playing or self.last
@@ -483,7 +499,7 @@ class Party:
             return None
         str_check = lambda v: v if isinstance(v, str) else None
         checks = {"called": number(0, 10**11), "cheers": number(0, 9999, int), "restarts": number(0, 10**9, int),
-                  "wish": str_check, "title": str_check, "catalog": str_check, "address": str_check, "away": flag, "video": flag, "by_video": flag,
+                  "wish": str_check, "title": str_check, "catalog": str_check, "address": str_check, "away": flag, "video": flag, "by_video": flag, "key": number(-KEYS, KEYS, int),
                   "yt": lambda v: v if isinstance(v, list) and all(isinstance(s, str) for s in v) else None}
         out = dict(e)
         for key, check in checks.items():

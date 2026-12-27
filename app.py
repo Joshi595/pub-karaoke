@@ -55,7 +55,8 @@ from config import (  # noqa: F401
     write_text,
 )
 from make_songs import KARAFUN_LIST, has_synced_lyrics, library_gb, slugify
-from operations import SONG_FILES, backup, backup_library, completed_song, from_backups, process_options, stop_process, token_digest
+from operations import (SONG_FILES, backup, backup_library, can_shift_key, completed_song, from_backups, process_options, shift_key,
+                        stop_process, token_digest)
 from party import FAILED_SECONDS, MAX_QUEUE, NEW_NIGHT_AFTER, UNDO_SECONDS, Party, clean_name, visible  # noqa: F401
 
 # A browser drawing without the graphics chip names a software renderer; "none": no WebGL at all (a still picture).
@@ -556,7 +557,7 @@ def create_app(root):
 
     def view(e, device=None):
         song, st = info(e), entry_status(e)
-        out = {"id": e["id"], "name": e["name"], "song_id": e["song_id"], "status": st,
+        out = {"id": e["id"], "name": e["name"], "song_id": e["song_id"], "status": st, "key": e.get("key", 0),
                "mine": bool(device) and e["device"] == device,
                "song": {"artist": song.get("artist", ""), "title": song.get("title", "")}}
         if st == "making":
@@ -577,6 +578,8 @@ def create_app(root):
         return {**view(np, device), "title": song.get("title", ""), "artist": song.get("artist", ""),
                 "theme": one_of(*THEME_NAMES)(song.get("theme")), "duration": number(0, 7200)(song.get("duration")),
                 "help_vocals": party.help_vocals,
+                # the key the TV plays; None while it is still being made: the TV stays in the one it has
+                "tuned": np.get("key", 0) if not np.get("key") or (np["song_id"], np["key"]) in keys_ready else None,
                 "yt": np.get("yt", []), "by_video": np.get("by_video", False), "restarts": np.get("restarts", 0),
                 "phase": phase, "elapsed": elapsed, "callup_left": left,  # the singer's phone counts down with the TV
                 "cheers": np.get("cheers", 0)}
@@ -693,6 +696,38 @@ def create_app(root):
 
     prefetched = {}  # catalog id -> wish text, for idle-time songs
 
+    # Songs in another key, made when a singer or staff ask: the one on stage first, then the line. Only for tonight.
+    keys_folder = root / "work" / "keys"
+    keys_ready, keys_wake, can_key = set(), threading.Event(), [False]  # (song, half steps) that can be played
+
+    def clear_keys():
+        keys_ready.clear()
+        shutil.rmtree(keys_folder, ignore_errors=True)
+
+    def keyed():
+        """The entries that want another key, in the order they are needed (holding `lock`)."""
+        return [e for e in (party.now_playing, *party.upcoming()) if e and e.get("key") and e["song_id"] in songs]
+
+    def make_key():
+        with lock:
+            job = next(((e["song_id"], e["key"]) for e in keyed() if (e["song_id"], e["key"]) not in keys_ready), None)
+        if not job:
+            keys_wake.wait(30)
+            return keys_wake.clear()
+        done = shift_key(library / job[0], keys_folder / job[0] / str(job[1]), job[1])
+        with lock:
+            if done:
+                return keys_ready.add(job)
+            for e in keyed():  # it can't be done: the song plays as it was recorded, and the page says so
+                if (e["song_id"], e["key"]) == job:
+                    party.set_key(e, 0)
+
+    def keys_loop():
+        clear_keys()
+        can_key[0] = can_shift_key()
+        while can_key[0] and not stopping.is_set():
+            make_key()
+
     def hurry():
         """A guest is waiting for a song: stop an idle-time song half-way (it's made again later) so theirs starts
         now instead of up to 3 minutes later. Call it without holding `lock`: ending a process can take seconds."""
@@ -749,6 +784,7 @@ def create_app(root):
             stopping.wait(1)
             refresh_library(force=True)
         with lock:
+            keys_ready.difference_update({k for k in keys_ready if k[0] == slug})  # a new recording
             interrupted = making.get("interrupted")
             elapsed = round(time.time() - making.get("started", time.time()), 1)
             end_stage()
@@ -972,6 +1008,7 @@ def create_app(root):
                 party.rollover()
                 if old != party.event_date:
                     idle.update(dance=False, first=False)
+                    clear_keys()
                     failed.clear(); prefetched.clear(); message.clear()  # last night's "Last call" isn't tonight's
         if public_request() and request.method == "POST" and request.path in ("/api/queue", "/api/wish"):
             owner = guest_device(required=True)
@@ -1256,6 +1293,12 @@ def create_app(root):
             abort(404)
         return send_from_directory(root / "library" / slug, name)
 
+    @app.get("/library/<slug>/<int(signed=True):key>/<name>")
+    def library_key(slug, key, name):
+        if (slug, key) not in keys_ready or name not in LIBRARY_FILES:
+            abort(404)
+        return send_from_directory(keys_folder / slug / str(key), name)
+
     def follow_view():
         """Where the TV is in the song on stage, for screens that follow it: fresh (under 3 s) and for this song only."""
         ph, np = player["playhead"], party.now_playing
@@ -1419,7 +1462,7 @@ def create_app(root):
                            making_minutes=math.ceil(make_estimate() / 60),
                            idle={"music": idle_music(), "free": stage_free(), "dance": idle["dance"], "first": idle["first"], "volume": settings["idle_volume"], "lyrics": settings["idle_lyrics"],
                                  "song": idle["song"] if idle_allowed() else None},
-                           night=night_view or None, can_make=party.can_make, cheers=settings["cheers"],
+                           night=night_view or None, can_make=party.can_make, can_key=can_key[0], cheers=settings["cheers"],
                            show_code=max(0, math.ceil(show_code_until[0] - time.monotonic())),  # seconds left, a whole number
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
@@ -1532,6 +1575,25 @@ def create_app(root):
         device = guest_device(required=True) or request.args.get("device")
         with lock:
             party.later(entry_id, device)
+        return jsonify(ok=True)
+
+    @app.post("/api/queue/<entry_id>/key")
+    def api_key(entry_id):
+        """A guest has their own song played higher or lower."""
+        device = guest_device(required=True) or request.args.get("device")
+        with lock:
+            party.set_key(party.own(entry_id, device), body().get("key"))
+        keys_wake.set()
+        return jsonify(ok=True)
+
+    @app.post("/api/admin/key")
+    @admin
+    def admin_key():
+        """Staff change the key of the song on stage, also while it plays."""
+        if not party.now_playing:
+            raise QueueError("bad_request")
+        party.set_key(party.now_playing, body().get("key"))
+        keys_wake.set()
         return jsonify(ok=True)
 
     @app.post("/api/queue/<entry_id>/here")
@@ -1700,7 +1762,7 @@ def create_app(root):
             party.new_event()
             idle.update(dance=False, first=False)
             message.clear()
-            failed.clear(); prefetched.clear()
+            failed.clear(); prefetched.clear(); clear_keys()
         elif action in ("close", "open"):
             party.event_open = action == "open"
             idle.update(dance=False, first=False)
@@ -2194,7 +2256,7 @@ def create_app(root):
             stopping.wait(300)
 
     def shutdown():
-        stopping.set(); wake.set()
+        stopping.set(); wake.set(); keys_wake.set()
         stop_process(proc[0]); stop_process(tunnel_proc[0])
         for thread in background_threads:
             if thread is not threading.current_thread():
@@ -2202,8 +2264,8 @@ def create_app(root):
 
     app.config.update(settings=settings, party=party, shutdown=shutdown, lock=lock, tv_link=lambda: None, storage=storage,
                       start_maintenance=lambda: threading.Thread(target=maintain, daemon=True).start())
-    if maker_py.exists():
-        t = threading.Thread(target=maker_loop, daemon=True)
+    for loop in [keys_loop] + [maker_loop] * maker_py.exists():
+        t = threading.Thread(target=loop, daemon=True)
         background_threads.append(t); t.start()
     return app
 

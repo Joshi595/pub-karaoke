@@ -34,26 +34,48 @@ const limiter = c => new DynamicsCompressorNode(c, { threshold: -4, knee: 0, rat
 master.connect(limiter(ctx)).connect(ctx.destination);
 let sources = [], startedAt = 0;
 
-async function loadSong(slug) {
+// key: half steps higher or lower than the recording (the server has those files ready; if they are gone, the recording plays)
+async function loadStems(slug, key) {
+  const base = `/library/${encodeURIComponent(slug)}/${key ? `${key}/` : ""}`;
+  const audio = async name => { const r = await fetch(base + name, { signal: timeout(30000) }); if (!r.ok) throw new Error(`${slug}/${name} ${r.status}`); return ctx.decodeAudioData(await r.arrayBuffer()); };
+  const [inst, voc] = await Promise.all([audio("instrumental.m4a"), audio("vocals.m4a")]);
+  return { inst, voc };
+}
+async function loadSong(slug, key = 0) {
   const base = `/library/${encodeURIComponent(slug)}/`;
   const get = async name => { const r = await fetch(base + name, { signal: timeout(30000) }); if (!r.ok) throw new Error(`${slug}/${name} ${r.status}`); return r; };
-  const audio = async name => ctx.decodeAudioData(await (await get(name)).arrayBuffer());
-  const [inst, voc, lyrics, song] = await timed(Promise.all([
-    audio("instrumental.m4a"), audio("vocals.m4a"), get("lyrics.json").then(r => r.json()),
+  const [stems, lyrics, song] = await timed(Promise.all([
+    loadStems(slug, key).catch(e => { if (!key) throw e; return loadStems(slug, 0); }), get("lyrics.json").then(r => r.json()),
     get("song.json").then(r => r.json()).catch(() => null),  // optional timing details for music between singers
   ]), 35000, "Song loading timed out");  // the message marks it as a connection problem: see `offline`
-  return { inst, voc, lyrics, song };
+  return { ...stems, lyrics, song };
 }
 
 function startSong(bufs, offset = 0) {
   stopAudio(); silenceFiller();
-  const when = ctx.currentTime + 0.2;
+  cue(bufs, ctx.currentTime + 0.2, offset);
+}
+function cue(bufs, when, offset) {
   const inst = ctx.createBufferSource(), voc = ctx.createBufferSource();
   inst.buffer = bufs.inst; voc.buffer = bufs.voc;
   inst.connect(pre); voc.connect(vocGain);
   inst.start(when, offset); voc.start(when, offset);  // same `when`: the stems stay sample-locked
   sources = [inst, voc];
   startedAt = when - offset;
+}
+// Staff changed the key while the singer sings: the same moment of the song, higher or lower, without a gap.
+async function retune(key) {
+  if (key == null || key === current.key || retune.busy) return;  // null: the server is still making it
+  retune.busy = true;
+  const my = run, playing = song;
+  try {
+    const stems = await loadStems(current.song_id, key);
+    if (my !== run || scene !== "singing" || song !== playing) return;
+    const when = Math.max(ctx.currentTime + 0.1, startedAt);
+    sources.forEach(s => s.stop(when));
+    cue(Object.assign(song, stems), when, when - startedAt);
+  } catch (e) { console.error(e); }  // the song goes on as it is
+  finally { retune.busy = false; if (my === run) current.key = key; }
 }
 // A real audience claps for a finished song, at the room's volume, unless staff switched it off. The file can't be loaded: the card stays silent.
 const clapping = fetch("/static/vendor/applause.mp3").then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).catch(() => null);
@@ -737,6 +759,7 @@ async function poll() {
   const skipped = current && asked > current.since && ["upnext", "singing", "video", "recovering"].includes(scene) && (!state.now_playing || state.now_playing.id !== current.id);
   if (skipped) return abort();
   if (current && np && np.id === current.id && np.restarts !== current.restarts) { current.restarts = np.restarts; restartSong(); }
+  if (scene === "singing" && song && np?.id === current?.id) retune(np.tuned);
   if (unlocked && state.synctest && scene === "lobby" && !busy) startSyncTest();
   if (!state.synctest && scene === "synctest") stopSyncTest();
   if (scene === "lobby" && !busy && unlocked && !state.idle?.first && (state.queue.length || state.now_playing)) next();  // first: a dance song before the next singer
@@ -814,7 +837,8 @@ async function performSong(entry, alive) {
   // no song_id: a guest's wish that isn't made yet, played as a YouTube karaoke video instead. by_video: made, but its words
   // are poorly timed; the video goes first, and the made song is there if it won't play.
   // A song that answers 404 or won't decode is broken; one that couldn't be fetched at all is the link to the PC.
-  const loading = entry.song_id ? loadSong(entry.song_id).catch(e => {
+  current.key = entry.tuned || 0;
+  const loading = entry.song_id ? loadSong(entry.song_id, current.key).catch(e => {
     console.error(e); loadError = String(e);
     offline = ["TypeError", "AbortError", "TimeoutError"].includes(e.name) || e.message === "Song loading timed out";
     return null;

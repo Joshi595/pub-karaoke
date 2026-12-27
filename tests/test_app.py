@@ -375,6 +375,7 @@ def test_save_load_and_new_night(tmp_path):
 import json
 import secrets
 import math
+import subprocess
 import time
 from app import create_app
 
@@ -1942,6 +1943,68 @@ def test_the_volume_goes_to_200_percent_and_is_kept(tmp_path):
     again = create_app(tmp_path)                                    # the app restarted
     assert again.config["party"].volume == 2
     again.config["shutdown"]()
+
+
+def test_a_singer_and_staff_have_a_song_played_lower_or_higher(tmp_path, monkeypatch):
+    import app
+    made, works = [], [True]
+    def shift(song, out, key):
+        made.append((song.name, key))
+        if works[0]:
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "vocals.m4a").write_bytes(f"key {key}".encode())
+        return works[0]
+    monkeypatch.setattr(app, "shift_key", shift)
+    monkeypatch.setattr(app, "can_shift_key", lambda: True)
+    web = music_venue(tmp_path, n=2, upnext_seconds=0)
+    c = web.test_client()
+    until(lambda: c.get("/api/state").json["can_key"])
+    anna = c.post("/api/queue", json={"name": "Anna", "device": "d1", "song_id": "a0-t0"}).json["id"]
+    key = lambda v, device="d1": c.post(f"/api/queue/{anna}/key?device={device}", json={"key": v})
+    assert key(-2, "d2").json["error"] == "forbidden"                          # nobody else's song
+    assert {key(v).json["error"] for v in (6, -6, "2", True, None)} == {"bad_request"}
+    assert key(-2).json["ok"] and c.get("/api/state").json["queue"][0]["key"] == -2
+    until(lambda: made == [("a0-t0", -2)])                                     # made while they wait
+    until(lambda: c.get("/library/a0-t0/-2/vocals.m4a").status_code == 200)
+    assert c.get("/library/a0-t0/-2/vocals.m4a").data == b"key -2" and c.get("/library/a0-t0/3/vocals.m4a").status_code == 404
+    assert c.post("/api/next", json={}).json["entry"]["tuned"] == -2           # the TV plays it from the first note
+    staff = lambda v: c.post("/api/admin/key", json={"key": v}, headers=PIN)
+    now = lambda: c.get("/api/state").json["now_playing"]
+    assert c.post("/api/admin/key", json={"key": 1}).status_code == 403 and staff(9).status_code == 400
+    assert staff(0).json["ok"] and now()["tuned"] == 0                         # as recorded: nothing to make
+    works[0] = False
+    assert staff(4).json["ok"]
+    until(lambda: now()["key"] == 0)                                           # it can't be made: as recorded, and the page says so
+    assert made[-1] == ("a0-t0", 4) and now()["tuned"] == 0
+    with web.config["lock"]:
+        web.config["party"].now_playing["song_id"] = ""
+    assert staff(1).json["error"] == "not_ready"                               # a video has the key it has
+    c.post("/api/done", json={"id": now()["id"]})
+    c.post("/api/admin/event", json={"action": "start"}, headers=PIN)
+    assert c.get("/library/a0-t0/-2/vocals.m4a").status_code == 404 and not (tmp_path / "work" / "keys").exists()  # a new night
+    web.config["shutdown"]()
+
+
+def test_another_key_moves_the_pitch_and_nothing_else(tmp_path):
+    import math, wave
+    from operations import can_shift_key, shift_key
+    if not can_shift_key():
+        pytest.skip("this ffmpeg can't change the key")
+    song = tmp_path / "a-b"
+    song.mkdir()
+    for name in ("instrumental.m4a", "vocals.m4a"):
+        with wave.open(str(song / name), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+            w.writeframes(b"".join(int(9000 * math.sin(2 * math.pi * 440 * i / 16000)).to_bytes(2, "little", signed=True) for i in range(48000)))
+    assert shift_key(song, tmp_path / "keys" / "-3", -3)
+    for name in ("instrumental.m4a", "vocals.m4a"):
+        raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(tmp_path / "keys" / "-3" / name), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+                             capture_output=True, check=True).stdout
+        x = [int.from_bytes(raw[i:i + 2], "little", signed=True) for i in range(0, len(raw), 2)]
+        assert abs(len(x) / 16000 - 3) < 0.07                                  # as long as before (an AAC frame or two at most)
+        rises = sum(a < 0 <= b for a, b in zip(x[16000:32000], x[16001:32001]))
+        assert abs(rises - 440 * 2 ** (-3 / 12)) < 4
+    assert not shift_key(tmp_path / "gone", tmp_path / "keys" / "1", 1)
 
 
 def test_a_song_with_poorly_timed_words_is_sung_from_a_video(tmp_path, monkeypatch):

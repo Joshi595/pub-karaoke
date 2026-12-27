@@ -2400,8 +2400,22 @@ def test_without_a_graphics_card_old_songs_are_timed_again_after_closing(tmp_pat
     close()
     until(lambda: len(received()) == 4, 15); time.sleep(0.4)
     assert received()[2:] == ["RETIME a-worst", "RETIME b-weak"]               # once each, the worst first
-    assert all("--model=medium" in args for args in launched)                  # nobody waits: new songs get the big model too
-    assert not (tmp_path / "work" / "make-times.json").exists()
+    assert ["--model=medium" in args for args in launched] == [False, True]     # new songs as fast as ever
+    web.config["shutdown"]()
+
+
+def test_a_song_the_pc_cannot_time_in_an_hour_is_not_tried_every_night(tmp_path, monkeypatch):
+    web, _, _ = night_venue(tmp_path, monkeypatch, rows=0)
+    (tmp_path / "make_songs.py").write_text("import time\ntime.sleep(60)\n")
+    folder = tmp_path / "library" / "a-b"
+    folder.mkdir()
+    (folder / "song.json").write_text(json.dumps({"artist": "A", "title": "B", "sync": {"aligned": 0.8, "off": True, "tried": 1}}))
+    complete_fixture(folder)
+    web.config["settings"]["maker_timeout_seconds"] = 1
+    c = web.test_client()
+    c.get("/api/search?q=B")
+    c.post("/api/admin/event", json={"action": "close"}, headers=PIN)
+    until(lambda: json.loads((folder / "song.json").read_text())["sync"] == {"aligned": 0.8, "off": True, "tried": 2}, 15)
     web.config["shutdown"]()
 
 

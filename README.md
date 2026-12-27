@@ -232,7 +232,7 @@ It stops at the disk limit. Staff can switch this off on the staff page under *R
 - Each song's `song.json` records how many lines were timed by ear (`"sync": {"aligned": 0.9}`), and by which model.
 - *Earlier* and *Later* on the staff page move the words of the song on stage, and it is remembered.
 - *Words are off*, beside them, marks a song. Once requests are closed and nobody waits, or during *Good night*, the PC times its words again with the bigger model; if that doesn't help, it tries another recording. Worse timing never replaces better.
-- Without a graphics card, songs are timed by the small model while guests wait, which guesses more lines. After closing the bigger one is used, also once for each older song under 80%. It is a download of about 1.5 GB the first time.
+- Without a graphics card, songs are timed by the small model while guests wait, which guesses more lines. After closing, the bigger one times each song under 80% again, once, the worst first and in at most half of the time; it is much slower. It is a download of about 1.5 GB the first time.
 
 If the words are off by the same amount in **every** song, it is the TV or the speakers, not the songs: run *Setup*, *TV screen*, *Start sync test*, and move *Screen delay* until the flash and the click fall together.
 

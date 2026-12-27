@@ -200,7 +200,7 @@ function render() {
   $("helpOut").textContent = `${$("help").value}%`;
   $("volOut").textContent = `${$("vol").value}%`;
   setText($("soundSum"), t().soundSum($("help").value, $("vol").value));  // folded, the values still show
-  const timed = !!(np && np.song_id);  // a YouTube video has no lyrics of ours to move
+  const timed = !!(np && np.song_id && np.phase !== "video");  // a YouTube video has no lyrics of ours to move
   $("earlier").disabled = $("later").disabled = !timed;
   $("asMade").disabled = !timed || !state.nudge;
   $("nudgeOut").textContent = !timed ? "" : state.nudge ? t().nudged(state.nudge) : t().inTime;

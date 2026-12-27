@@ -271,7 +271,7 @@ def create_app(root):
     library.mkdir(exist_ok=True)
     songs = load_songs(library)
     party = Party.load(root / "state.json", songs, settings["songs_per_singer"])
-    party.max_wait = settings["max_wait_seconds"]
+    party.max_wait, party.video_backup = settings["max_wait_seconds"], settings["video_backup"]
     lock = threading.RLock()
     static = root / "static"
     app = Flask(__name__, static_folder=str(static), static_url_path="/static")
@@ -550,7 +550,7 @@ def create_app(root):
     def entry_status(e):
         if e["song_id"] in songs:
             return "ready"
-        if e.get("video") or (not party.can_make and e.get("yt")):  # no song maker: a wish plays as a karaoke video
+        if e.get("video") or party.ready(e) or (not party.can_make and e.get("yt")):  # no song maker: a wish plays as a karaoke video
             return "video"
         return "making" if making.get("wish") == e.get("wish") else "waiting"
 
@@ -571,13 +571,13 @@ def create_app(root):
         elapsed = ph["t"] if ph else None
         phase = ("paused" if party.paused
                  else "callup" if elapsed is None and party.now() - np.get("called", 0) < settings["upnext_seconds"]
-                 else "video" if not np["song_id"] and np.get("yt") else "singing")
+                 else "video" if np.get("yt") and (not np["song_id"] or np.get("by_video") and elapsed is None) else "singing")
         left = max(0, round(settings["upnext_seconds"] - (party.now() - np.get("called", 0)))) if phase == "callup" else 0
         song = info(np)
         return {**view(np, device), "title": song.get("title", ""), "artist": song.get("artist", ""),
                 "theme": one_of(*THEME_NAMES)(song.get("theme")), "duration": number(0, 7200)(song.get("duration")),
                 "help_vocals": party.help_vocals,
-                "yt": np.get("yt", []), "restarts": np.get("restarts", 0),
+                "yt": np.get("yt", []), "by_video": np.get("by_video", False), "restarts": np.get("restarts", 0),
                 "phase": phase, "elapsed": elapsed, "callup_left": left,  # the singer's phone counts down with the TV
                 "cheers": np.get("cheers", 0)}
 
@@ -776,17 +776,24 @@ def create_app(root):
             history[cid] = [history.get(cid, [0, 0])[0] + 1, int(time.time())]
             write_json(history_file, history)
 
-    def find_videos(text):
-        """The YouTube karaoke fallback for a song being made, looked up after the guest has their answer."""
+    def find_videos(text, slug=None):
+        """The YouTube karaoke fallback for a song being made (or, slug: for a made one), looked up after the guest has
+        their answer. The caller has taken one of `video_slots`."""
         try:
-            yt = lookup_videos(text)
+            yt = lookup_videos(text, known=bool(slug))
             with lock:
                 for e in party.queue:
-                    if e.get("wish") == text and not e.get("yt"):
+                    if not e.get("yt") and (e["song_id"] == slug if slug else e.get("wish") == text):
                         e["yt"] = yt
                 party.save()
         finally:
             video_slots.release()
+
+    def back_up(entry):
+        """A made song whose words are poorly timed: its video is looked up, if staff want that (video_backup)."""
+        slug = entry["song_id"]
+        if party.video_backup and party.weak(slug) and video_slots.acquire(blocking=False):  # both busy: the made song plays
+            threading.Thread(target=find_videos, args=(song_name(slug), slug), daemon=True).start()
 
     # The internet link: many venue Wi-Fis keep phones from reaching the laptop, so phones come in over the internet
     # instead, through a free Cloudflare tunnel (cloudflared, installed by setup or put in tools/). Its address is new
@@ -899,12 +906,12 @@ def create_app(root):
         finally:
             lookup_slots.release()
 
-    def lookup_videos(text, refuse=False):
-        """refuse: the pick can only play as a video, so the guest hears now that none was found ("no_video"), that
+    def lookup_videos(text, refuse=False, known=False):
+        """known: only from well-known karaoke channels, to stand in for a song that is made. refuse: the pick can only play as a video, so the guest hears now that none was found ("no_video"), that
         YouTube can't be reached ("offline") or that both lookups are busy ("busy", try again), instead of a song that
         never plays."""
         try:
-            yt = cached_lookup(("video", text), lambda: karaoke_videos(text))
+            yt = cached_lookup(("known" if known else "video", text), lambda: karaoke_videos(text, known=True) if known else karaoke_videos(text))
         except QueueError:
             if refuse:
                 raise
@@ -1393,7 +1400,7 @@ def create_app(root):
                            power={"here": not via_internet(), "off": CAN_SWITCH_OFF,  # tv: the TV page, for a page open on the PC itself
                                   "tv": f"http://localhost:{settings['port']}/tv" if on_pc else None},
                            rules={k: settings[k] for k in ("max_wait_seconds", "hide_explicit", "languages", "auto_download", "library_max_gb",
-                                                    "idle_music", "idle_volume", "idle_lyrics", "gap_music", "dance_along", "dancers", "cheers", "applause")})
+                                                    "idle_music", "idle_volume", "idle_lyrics", "gap_music", "video_backup", "dance_along", "dancers", "cheers", "applause")})
 
     @app.post("/api/queue")
     def api_add():
@@ -1409,7 +1416,9 @@ def create_app(root):
             with lock:
                 if not isinstance(b.get("song_id"), str) or not allowed_song(slug=b["song_id"]):
                     raise QueueError("unknown_song")
-                return jsonify(view(party.add(name, device, b.get("song_id"), address=address, staff=staff), device))
+                entry = party.add(name, device, b.get("song_id"), address=address, staff=staff)
+                back_up(entry)
+                return jsonify(view(entry, device))
         clean_name(name)
         refresh_library()
         full = party.can_make and storage()["blocked"]  # before the lock: the first measurement walks the disk
@@ -1419,6 +1428,7 @@ def create_app(root):
                 raise QueueError("unknown_song")
             if row["status"] == "ready":
                 entry = party.add(name, device, row["slug"], catalog=row["id"], address=address, staff=staff)
+                back_up(entry)
                 remember_pick(row["id"])
                 return jsonify(view(entry, device))
             text = f"{row['artist']} - {row['title']}"
@@ -1453,10 +1463,19 @@ def create_app(root):
             entry = party.add(name, device, "", wish=text, catalog=row["id"], address=address, staff=staff)
             remember_pick(row["id"])
             out = view(entry, device)
-        hurry()  # outside the lock: the TV and the other phones don't wait for a process to end
-        wake.set()
-        if video_slots.acquire(blocking=False):
-            threading.Thread(target=find_videos, args=(text,), daemon=True).start()
+        def make():  # outside the lock: the TV and the other phones don't wait for a process to end
+            if not party.ready(entry):  # ready: a video of it was found, and staff want that rather than wait (video_backup)
+                hurry()
+                wake.set()
+
+        def look():
+            find_videos(text)
+            make()
+        looking = video_slots.acquire(blocking=False)
+        if not (looking and party.video_backup):  # else the song maker starts only if there is no video: the PC stays quiet
+            make()
+        if looking:
+            threading.Thread(target=look, daemon=True).start()
         return jsonify(out)
 
     @app.post("/api/name")
@@ -1546,7 +1565,7 @@ def create_app(root):
                             print("warning: could not save wishes.txt", flush=True)
                 except OSError:
                     print("warning: could not read wishes.txt", flush=True)
-        if not hopeless:
+        if not party.ready(entry):
             hurry()
         wake.set()
         return jsonify(out)
@@ -2057,6 +2076,7 @@ def create_app(root):
     def admin_settings():
         settings.update(merge_settings(settings, body()))
         party.songs_per_singer, party.max_wait = settings["songs_per_singer"], settings["max_wait_seconds"]
+        party.video_backup = settings["video_backup"]
         wake.set()  # auto-download may have been switched on
         return jsonify(ok=True, saved=save_settings())
 

@@ -678,6 +678,8 @@ const WORDS = {
       bad_setting: "That setting wasn't saved.",
       hideExplicit: "Hide songs marked explicit",
       autoDownload: "Make likely songs while the PC is idle",
+      videoBackup: "YouTube video for songs with poorly timed words, and for songs not made yet",
+      videoBackupNote: "Needs the internet all night. YouTube may show ads, and its terms allow private use only.",
       diskLimit: "Stop making new songs when they use",
       languages: "Song languages guests can find (none ticked = all)",
       langNames: { English: "English", German: "German", French: "French", Spanish: "Spanish", Italian: "Italian", Dutch: "Dutch", Portuguese: "Portuguese" },
@@ -1017,6 +1019,8 @@ const WORDS = {
       bad_setting: "Diese Einstellung wurde nicht gespeichert.",
       hideExplicit: "Songs mit anstößigem Text ausblenden",
       autoDownload: "Wahrscheinliche Songs vorbereiten, wenn der PC nichts zu tun hat",
+      videoBackup: "YouTube-Video für Songs, deren Text schlecht passt, und für noch nicht erstellte Songs",
+      videoBackupNote: "Braucht den ganzen Abend Internet. YouTube kann Werbung zeigen, und die Bedingungen erlauben nur private Nutzung.",
       diskLimit: "Keine neuen Songs mehr, wenn sie belegen",
       languages: "Sprachen, die Gäste finden (nichts angehakt = alle)",
       langNames: {
@@ -1364,6 +1368,8 @@ const WORDS = {
       bad_setting: "Ese ajuste no se ha guardado.",
       hideExplicit: "Ocultar canciones marcadas como explícitas",
       autoDownload: "Preparar canciones probables mientras el PC no hace nada",
+      videoBackup: "Vídeo de YouTube para canciones con la letra mal sincronizada y para las que aún no están preparadas",
+      videoBackupNote: "Necesita internet toda la noche. YouTube puede mostrar anuncios, y sus condiciones solo permiten el uso privado.",
       diskLimit: "Dejar de preparar canciones nuevas cuando ocupen",
       languages: "Idiomas de canciones que pueden encontrar los clientes (nada marcado = todos)",
       langNames: {
@@ -1719,6 +1725,8 @@ const WORDS = {
       bad_setting: "Ce réglage n'a pas été enregistré.",
       hideExplicit: "Masquer les chansons marquées explicites",
       autoDownload: "Préparer les chansons probables quand le PC ne fait rien",
+      videoBackup: "Vidéo YouTube pour les chansons aux paroles mal calées et celles qui ne sont pas encore prêtes",
+      videoBackupNote: "Il faut Internet toute la soirée. YouTube peut afficher des publicités, et ses conditions n'autorisent que l'usage privé.",
       diskLimit: "Arrêter de préparer de nouvelles chansons quand elles occupent",
       languages: "Langues des chansons que les clients peuvent trouver (rien de coché = toutes)",
       langNames: {

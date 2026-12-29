@@ -49,6 +49,7 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     "pub_name": "Karaoke Night", "port": 5000, "guest_port": 5001, "public_url": "", "max_wait_seconds": 90,
                     "maker_timeout_seconds": 3600, "min_free_gb": 5,
                     "hide_explicit": True, "languages": [], "auto_download": True, "library_max_gb": 20,
+                    "tv_browser": "",  # "brave": the TV opens in Brave, which blocks the ads in YouTube videos; "": Edge, else Chrome
                     "internet_link": True, "look": "stage", "accent": "", "icon": "🎤", "logos": [], "nights": [],
                     "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"],
                     # music between singers: off for a venue updating from before it existed, on in a new settings.json
@@ -91,6 +92,7 @@ def sung_list(v):
     """The night's sung songs as this app writes them, or None."""
     stamp, cheers = number(0, 10**11), number(0, 9999, int)
     ok = lambda s: (isinstance(s, dict) and all(isinstance(s.get(k), str) for k in ("name", "title", "artist"))
+                    and isinstance(s.get("wish", ""), str) and isinstance(s.get("catalog") or "", str)
                     and stamp(s.get("start")) is not None and stamp(s.get("at")) is not None and cheers(s.get("cheers")) is not None)
     return v if isinstance(v, list) and len(v) <= 500 and all(map(ok, v)) else None
 

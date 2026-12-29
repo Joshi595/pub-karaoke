@@ -679,7 +679,7 @@ def create_app(root):
 
     def next_job():
         """Guests' songs first (in singing order), then songs staff asked for, then songs staff want re-timed, then
-        after closing the ones whose words are off, then this pub's favourites."""
+        after closing the ones whose words are off, then the ones sung from a video tonight, then this pub's favourites."""
         given_up = gave_up()
         e = next_to_make(party, given_up)
         if storage()["blocked"]:  # measured a moment ago, by make_next
@@ -700,6 +700,9 @@ def create_app(root):
             return job
         if not (settings["auto_download"] or night) or night.get("off_at"):
             return None
+        s = next((s for s in party.sung if s.get("wish") and s["wish"] not in given_up), None)
+        if s:  # sung from a video tonight: from the library next time
+            return {"wish": s["wish"], "catalog": s.get("catalog"), "prefetch": True}
         old = old_words_job() if spent["old"] <= spent["new"] else None  # at most half of the time, however slow this PC is
         if old:
             return old

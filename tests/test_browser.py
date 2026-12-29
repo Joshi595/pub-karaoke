@@ -184,10 +184,11 @@ def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, st
     p = browser.new_page(reduced_motion="reduce"); errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     fake = """window.log = []; const say = what => log.push([what, scene]);
-      window.YT = { PlayerState: { ENDED: 0 }, Player: class { constructor(at, { videoId, events }) { this.id = videoId; this.t = 0; say("load " + videoId);
+      window.YT = { PlayerState: { ENDED: 0, PLAYING: 1 }, Player: class { constructor(at, { videoId, events }) { this.id = videoId; this.t = 0; say("load " + videoId);
         const frame = document.createElement("iframe"); at.replaceWith(frame); this.destroy = () => { this.gone = true; frame.remove(); };
-        setTimeout(() => { events.onReady({ target: this }); if (videoId === "blocked") events.onError({ target: this, data: 150 }); }, 300); this.end = () => events.onStateChange({ target: this, data: 0 }); }
-        playVideo() { say("play " + this.id); this.on = setInterval(() => this.t += 0.1, 100); setTimeout(this.end, 2500); } pauseVideo() { say("pause"); }
+        setTimeout(() => { events.onReady({ target: this }); if (videoId === "blocked") events.onError({ target: this, data: 150 }); }, 300); this.end = () => events.onStateChange({ target: this, data: 0 }); this.begun = () => events.onStateChange({ target: this, data: 1 }); }
+        unloadModule(name) { say("without " + name); }
+        playVideo() { say("play " + this.id); this.begun(); this.on = setInterval(() => this.t += 0.1, 100); setTimeout(this.end, 2500); } pauseVideo() { say("pause"); }
         setVolume() {} getCurrentTime() { return this.t; } getDuration() { return 3; } } }; onYouTubeIframeAPIReady();"""
     p.route("https://www.youtube.com/iframe_api", lambda route: route.fulfill(content_type="text/javascript", body=fake))
     try:
@@ -195,7 +196,7 @@ def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, st
         web.test_client().post("/api/admin/pause", json={"paused": True}, headers={"X-Pin": "999999"})   # held, and on again: still no start
         wait_js(p, "state.paused"); web.test_client().post("/api/admin/pause", json={"paused": False}, headers={"X-Pin": "999999"})
         wait_js(p, "scene === 'applause'", 20000)
-        assert p.evaluate("log") == [["load blocked", "upnext"], ["load good", "upnext"], ["play good", "video"]]   # the refused one is never seen
+        assert p.evaluate("log") == [["load blocked", "upnext"], ["load good", "upnext"], ["play good", "video"], ["without captions", "video"]]   # the refused one is never seen, nor YouTube's own "[Music]"
         assert web.config["party"].now_playing is None and web.config["party"].summary()["songs"] == 1 and entry and not errors
     finally: p.close()
 
@@ -2926,13 +2927,23 @@ def test_the_tv_names_the_venue_and_the_singer_in_their_own_faces(browser, stage
         tv.evaluate("renderBar(); show('video')")
         seen = """() => { const r = document.getElementById('vidQr').getBoundingClientRect();
           return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#vidQr'); }"""
-        assert tv.evaluate(seen) and tv.locator("#vidCard .lastsongs").is_hidden()  # a wished video: the code stays up, over the player
+        assert tv.evaluate(seen) and tv.locator("#vidCard .lastsongs").is_hidden()  # a wished video: the code stays up, beside the player
+        clear = """() => { const box = s => document.querySelector(s).getBoundingClientRect(), v = box('#ytHolder');  // YouTube: nothing in front of its player
+          const over = b => b.width && b.x < v.right && b.right > v.x && b.y < v.bottom && b.bottom > v.y;
+          return v.width >= 1400 && Math.abs(v.width / v.height - 16 / 9) < 0.01 && getComputedStyle(document.getElementById('video')).backgroundColor === 'rgba(0, 0, 0, 0)'
+            && !['#vidQr', '#vidCard p:not(.lastsongs)', '#vidCard .lastsongs', '.videobar'].some(s => over(box(s))); }"""
+        assert tv.evaluate(clear)                                                   # our backdrop around the video, which nothing covers
         small = tv.locator("#vidQr").bounding_box()["width"]
         web.test_client().post("/api/admin/showcode", headers={"X-Pin": "999999"})
         wait_js(tv, f"document.getElementById('vidQr').getBoundingClientRect().width > {small * 1.5}")  # staff asked: bigger, as during a song
+        tv.wait_for_timeout(700)                                                    # it has finished growing
+        assert tv.evaluate(clear)
         party.event_open = False
         wait_js(tv, "document.documentElement.classList.contains('closed')")
         assert tv.locator("#vidQr").is_hidden() and tv.locator("#vidCard .lastsongs").is_visible()  # requests closed: the room reads why
+        for lang in ("en", "de", "es", "fr"):
+            tv.evaluate("lang => document.querySelector('#vidCard .lastsongs').textContent = WORDS.for('tv', lang).tvLastSongs", lang)
+            assert tv.evaluate(clear), lang
         party.event_open = True
         tv.evaluate("show('lobby')"); tv.route("**/api/state", lambda r: r.abort())
         wait_js(tv, "!document.getElementById('reconnecting').hidden")

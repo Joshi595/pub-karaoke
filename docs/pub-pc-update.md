@@ -82,6 +82,10 @@ They are off after an update. With the app closed:
 whose words are poorly timed or that isn't made yet. YouTube may show ads, and its terms allow private use only. Ask the owner; on a yes,
 set `video_backup=True` the same way.
 
+With `video_backup` on, the TV can open in the Brave browser, which blocks YouTube's ads. That is against YouTube's terms, so ask the owner
+too. On a yes: `winget install --id Brave.Brave -e` if it is missing, and set `tv_browser='brave'` the same way. Brave fetches its block
+lists after its first start, so open the TV once with the internet on before the evening.
+
 The dancers need `motion: full`. With `calm` or `still` somebody chose that on purpose: ask the owner.
 
 Done when all three print `True` and the owner has answered about `video_backup`.

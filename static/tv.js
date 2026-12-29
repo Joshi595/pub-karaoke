@@ -965,7 +965,11 @@ async function playVideo(ids, alive, start) {
         onReady: e => {
           if (alive() && e.target === player) { loaded = true; begin(); }
         },
-        onStateChange: e => { if (e.target === player && e.data === YT.PlayerState.ENDED) stopVideo(""); },
+        onStateChange: e => {
+          if (e.target !== player) return;
+          if (e.data === YT.PlayerState.PLAYING) player.unloadModule?.("captions");  // YouTube writes "[Music]" over many karaoke videos by itself; cc_load_policy: 0 doesn't stop it
+          if (e.data === YT.PlayerState.ENDED) stopVideo("");
+        },
         onError: e => { if (e.target === player) stopVideo(`YouTube error ${e.data} on video ${id}`); },
       } });
     });

@@ -22,7 +22,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .playwright-mcp/
-.tv-profile/
+.tv-profile*/
 .pub-tv/
 Connect-Karaoke-TV.bat
 dist/

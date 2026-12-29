@@ -1674,8 +1674,11 @@ def music_venue(tmp_path, n=4, explicit=(), **settings):
 
 def until(done, seconds=5):
     """Wait for what a thread of the app does."""
+    def happened():
+        try: return done()
+        except json.JSONDecodeError: return False  # a file caught while a test's stand-in writes it
     end = time.monotonic() + seconds
-    while not done():
+    while not happened():
         assert time.monotonic() < end, "it never happened"
         time.sleep(0.02)
 

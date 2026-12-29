@@ -800,6 +800,12 @@ def test_a_venue_can_have_the_tv_in_brave(tmp_path, monkeypatch, asked, installe
     monkeypatch.setattr(run_karaoke.subprocess, "Popen", popen)
     run_karaoke._kiosk(tmp_path)
     assert Path(opened[0]).name == opens and f"--user-data-dir={tmp_path / profile}" in opened
+    state = tmp_path / ".tv-profile-brave" / "Local State"
+    assert state.exists() == (profile == ".tv-profile-brave")
+    if state.exists():                                                  # no notice bar over the first evening, no analytics from the TV
+        assert json.loads(state.read_text())["brave"]["p3a"] == {"enabled": False, "notice_acknowledged": True}
+        state.write_text("{}"); run_karaoke._kiosk(tmp_path)
+        assert state.read_text() == "{}"                                # Brave's own from then on
 
 
 def test_the_tv_browser_can_be_moved_and_runs_without_extensions(tmp_path, monkeypatch):

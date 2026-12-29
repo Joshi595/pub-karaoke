@@ -252,6 +252,10 @@ def _kiosk(root):
     browser = in_brave or installed(candidates)
     if not browser:
         raise SystemExit("Install Microsoft Edge, Google Chrome or Chromium for the TV kiosk")
+    profile = root / (".tv-profile-brave" if in_brave else ".tv-profile")
+    if in_brave and not (profile / "Local State").exists():  # its first start shows a bar about its analytics across the top of the TV: the TV sends none
+        profile.mkdir(exist_ok=True)
+        (profile / "Local State").write_text(json.dumps({"brave": {"p3a": {"enabled": False, "notice_acknowledged": True}}}))
     child = None
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     try:
@@ -262,7 +266,7 @@ def _kiosk(root):
             # no extensions, no sync: Edge signs this profile in by itself, and an extension it brought along covered the TV
             child = subprocess.Popen([browser, f"--app={url}", "--start-fullscreen", "--no-first-run", "--autoplay-policy=no-user-gesture-required",
                                       "--disable-extensions", "--disable-sync",
-                                      f"--user-data-dir={root / ('.tv-profile-brave' if in_brave else '.tv-profile')}", f"--window-position={os.environ.get('TV_X') or 0},0"],
+                                      f"--user-data-dir={profile}", f"--window-position={os.environ.get('TV_X') or 0},0"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      **({"start_new_session": True} if os.name != "nt" else {}))
             if os.name == "nt":

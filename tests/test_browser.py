@@ -2926,13 +2926,23 @@ def test_the_tv_names_the_venue_and_the_singer_in_their_own_faces(browser, stage
         tv.evaluate("renderBar(); show('video')")
         seen = """() => { const r = document.getElementById('vidQr').getBoundingClientRect();
           return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#vidQr'); }"""
-        assert tv.evaluate(seen) and tv.locator("#vidCard .lastsongs").is_hidden()  # a wished video: the code stays up, over the player
+        assert tv.evaluate(seen) and tv.locator("#vidCard .lastsongs").is_hidden()  # a wished video: the code stays up, beside the player
+        clear = """() => { const box = s => document.querySelector(s).getBoundingClientRect(), v = box('#ytHolder');  // YouTube: nothing in front of its player
+          const over = b => b.width && b.x < v.right && b.right > v.x && b.y < v.bottom && b.bottom > v.y;
+          return v.width >= 1400 && Math.abs(v.width / v.height - 16 / 9) < 0.01 && getComputedStyle(document.getElementById('video')).backgroundColor === 'rgba(0, 0, 0, 0)'
+            && !['#vidQr', '#vidCard p:not(.lastsongs)', '#vidCard .lastsongs', '.videobar'].some(s => over(box(s))); }"""
+        assert tv.evaluate(clear)                                                   # our backdrop around the video, which nothing covers
         small = tv.locator("#vidQr").bounding_box()["width"]
         web.test_client().post("/api/admin/showcode", headers={"X-Pin": "999999"})
         wait_js(tv, f"document.getElementById('vidQr').getBoundingClientRect().width > {small * 1.5}")  # staff asked: bigger, as during a song
+        tv.wait_for_timeout(700)                                                    # it has finished growing
+        assert tv.evaluate(clear)
         party.event_open = False
         wait_js(tv, "document.documentElement.classList.contains('closed')")
         assert tv.locator("#vidQr").is_hidden() and tv.locator("#vidCard .lastsongs").is_visible()  # requests closed: the room reads why
+        for lang in ("en", "de", "es", "fr"):
+            tv.evaluate("lang => document.querySelector('#vidCard .lastsongs').textContent = WORDS.for('tv', lang).tvLastSongs", lang)
+            assert tv.evaluate(clear), lang
         party.event_open = True
         tv.evaluate("show('lobby')"); tv.route("**/api/state", lambda r: r.abort())
         wait_js(tv, "!document.getElementById('reconnecting').hidden")

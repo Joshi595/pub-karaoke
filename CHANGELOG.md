@@ -32,6 +32,7 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - *Words are off* on the staff page marks a song whose words run out of time. After closing, the PC times them again or looks for
   a better recording. Without a graphics card, songs with many guessed lines are timed again after closing too.
 - YouTube videos that can't play on the TV are no longer offered, and a video starts at once when the countdown ends.
+  YouTube's automatic captions ("[Music]") no longer cover them.
 - New switch, off: a YouTube video plays instead of a song whose words are poorly timed or that isn't made yet. Read the
   README's *Legal* section first: YouTube's terms don't allow showing videos in public, and ads can appear.
 - While a YouTube video plays, the TV's moving backdrop goes on around it, and the join code stands beside the video instead of on it.

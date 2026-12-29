@@ -184,10 +184,11 @@ def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, st
     p = browser.new_page(reduced_motion="reduce"); errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     fake = """window.log = []; const say = what => log.push([what, scene]);
-      window.YT = { PlayerState: { ENDED: 0 }, Player: class { constructor(at, { videoId, events }) { this.id = videoId; this.t = 0; say("load " + videoId);
+      window.YT = { PlayerState: { ENDED: 0, PLAYING: 1 }, Player: class { constructor(at, { videoId, events }) { this.id = videoId; this.t = 0; say("load " + videoId);
         const frame = document.createElement("iframe"); at.replaceWith(frame); this.destroy = () => { this.gone = true; frame.remove(); };
-        setTimeout(() => { events.onReady({ target: this }); if (videoId === "blocked") events.onError({ target: this, data: 150 }); }, 300); this.end = () => events.onStateChange({ target: this, data: 0 }); }
-        playVideo() { say("play " + this.id); this.on = setInterval(() => this.t += 0.1, 100); setTimeout(this.end, 2500); } pauseVideo() { say("pause"); }
+        setTimeout(() => { events.onReady({ target: this }); if (videoId === "blocked") events.onError({ target: this, data: 150 }); }, 300); this.end = () => events.onStateChange({ target: this, data: 0 }); this.begun = () => events.onStateChange({ target: this, data: 1 }); }
+        unloadModule(name) { say("without " + name); }
+        playVideo() { say("play " + this.id); this.begun(); this.on = setInterval(() => this.t += 0.1, 100); setTimeout(this.end, 2500); } pauseVideo() { say("pause"); }
         setVolume() {} getCurrentTime() { return this.t; } getDuration() { return 3; } } }; onYouTubeIframeAPIReady();"""
     p.route("https://www.youtube.com/iframe_api", lambda route: route.fulfill(content_type="text/javascript", body=fake))
     try:
@@ -195,7 +196,7 @@ def test_a_video_loads_during_the_call_up_and_starts_when_it_is_over(browser, st
         web.test_client().post("/api/admin/pause", json={"paused": True}, headers={"X-Pin": "999999"})   # held, and on again: still no start
         wait_js(p, "state.paused"); web.test_client().post("/api/admin/pause", json={"paused": False}, headers={"X-Pin": "999999"})
         wait_js(p, "scene === 'applause'", 20000)
-        assert p.evaluate("log") == [["load blocked", "upnext"], ["load good", "upnext"], ["play good", "video"]]   # the refused one is never seen
+        assert p.evaluate("log") == [["load blocked", "upnext"], ["load good", "upnext"], ["play good", "video"], ["without captions", "video"]]   # the refused one is never seen, nor YouTube's own "[Music]"
         assert web.config["party"].now_playing is None and web.config["party"].summary()["songs"] == 1 and entry and not errors
     finally: p.close()
 

@@ -234,13 +234,22 @@ def _kiosk(root):
     settings = json.loads((root / "settings.json").read_text(encoding="utf-8-sig"))
     url = f"http://localhost:{settings.get('port', 5000)}/tv"
     candidates = [shutil.which(n) for n in ("msedge", "google-chrome", "chromium", "chromium-browser")]
+    brave = [shutil.which(n) for n in ("brave-browser", "brave")]
     if os.name == "nt":
         for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
             if base:
                 candidates.extend(str(Path(base) / rel) for rel in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"))
+        brave += [Path(base) / "BraveSoftware/Brave-Browser/Application/brave.exe"
+                  for base in map(os.environ.get, ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) if base]
     elif sys.platform == "darwin":
         candidates.append("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-    browser = next((p for p in candidates if p and Path(p).is_file()), None)
+        brave.append("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
+    installed = lambda paths: next((str(p) for p in paths if p and Path(p).is_file()), None)
+    asked = settings.get("tv_browser") == "brave"  # a venue's own choice: it blocks the ads in YouTube videos
+    in_brave = asked and installed(brave)
+    if asked and not in_brave:
+        print("Brave isn't installed: the TV opens in another browser", flush=True)
+    browser = in_brave or installed(candidates)
     if not browser:
         raise SystemExit("Install Microsoft Edge, Google Chrome or Chromium for the TV kiosk")
     child = None
@@ -253,7 +262,7 @@ def _kiosk(root):
             # no extensions, no sync: Edge signs this profile in by itself, and an extension it brought along covered the TV
             child = subprocess.Popen([browser, f"--app={url}", "--start-fullscreen", "--no-first-run", "--autoplay-policy=no-user-gesture-required",
                                       "--disable-extensions", "--disable-sync",
-                                      f"--user-data-dir={root / '.tv-profile'}", f"--window-position={os.environ.get('TV_X') or 0},0"],
+                                      f"--user-data-dir={root / ('.tv-profile-brave' if in_brave else '.tv-profile')}", f"--window-position={os.environ.get('TV_X') or 0},0"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      **({"start_new_session": True} if os.name != "nt" else {}))
             if os.name == "nt":

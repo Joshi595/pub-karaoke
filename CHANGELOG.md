@@ -35,6 +35,7 @@ What changed for venues in each release. Updating keeps your `settings.json`, so
 - New switch, off: a YouTube video plays instead of a song whose words are poorly timed or that isn't made yet. Read the
   README's *Legal* section first: YouTube's terms don't allow showing videos in public, and ads can appear.
 - While a YouTube video plays, the TV's moving backdrop goes on around it, and the join code stands beside the video instead of on it.
+- The TV can open in the Brave browser, which blocks the ads in YouTube videos: `"tv_browser": "brave"` in `settings.json`.
 - *Good night* first makes the songs that were sung from a YouTube video that evening, so next time they come from the library.
 
 **Also new**

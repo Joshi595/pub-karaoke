@@ -780,6 +780,28 @@ def test_the_tv_window_belongs_on_the_tv_and_returns_when_the_plug_is_back():
     assert tv_screen(both, alone, None, "D1") == ("D2", True)            # a TV plugged in during the night
 
 
+@pytest.mark.parametrize("asked, installed, opens, profile", [
+    ("brave", ("msedge", "brave-browser"), "brave-browser", ".tv-profile-brave"),
+    ("", ("msedge", "brave-browser"), "msedge", ".tv-profile"),         # nobody asked for it: Edge, as always
+    ("brave", ("msedge",), "msedge", ".tv-profile"),                    # asked for but not installed: the night goes on
+])
+def test_a_venue_can_have_the_tv_in_brave(tmp_path, monkeypatch, asked, installed, opens, profile):
+    import run_karaoke
+    opened = []
+    def popen(args, **_):
+        opened.extend(args); raise KeyboardInterrupt
+    for name in installed: (tmp_path / name).write_text("")
+    (tmp_path / "settings.json").write_text(json.dumps({"tv_browser": asked}))
+    for base in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"): monkeypatch.setenv(base, str(tmp_path / "none"))
+    monkeypatch.setattr(run_karaoke.sys, "platform", "linux")
+    monkeypatch.setattr(run_karaoke.shutil, "which", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(run_karaoke.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(run_karaoke, "ready", lambda url: True)
+    monkeypatch.setattr(run_karaoke.subprocess, "Popen", popen)
+    run_karaoke._kiosk(tmp_path)
+    assert Path(opened[0]).name == opens and f"--user-data-dir={tmp_path / profile}" in opened
+
+
 def test_the_tv_browser_can_be_moved_and_runs_without_extensions(tmp_path, monkeypatch):
     import run_karaoke
     opened = []

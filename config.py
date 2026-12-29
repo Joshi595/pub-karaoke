@@ -49,6 +49,7 @@ DEFAULT_SETTINGS = {"pin": "1234", "songs_per_singer": 2, "upnext_seconds": 15, 
                     "pub_name": "Karaoke Night", "port": 5000, "guest_port": 5001, "public_url": "", "max_wait_seconds": 90,
                     "maker_timeout_seconds": 3600, "min_free_gb": 5,
                     "hide_explicit": True, "languages": [], "auto_download": True, "library_max_gb": 20,
+                    "tv_browser": "",  # "brave": the TV opens in Brave, which blocks the ads in YouTube videos; "": Edge, else Chrome
                     "internet_link": True, "look": "stage", "accent": "", "icon": "🎤", "logos": [], "nights": [],
                     "shelves": ["ready", "here", "top", "classics", "80s", "rock", "country", "duets"],
                     # music between singers: off for a venue updating from before it existed, on in a new settings.json

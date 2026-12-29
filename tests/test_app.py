@@ -2332,6 +2332,43 @@ def test_good_night_makes_songs_with_every_thread_then_switches_the_pc_off(tmp_p
     web.config["shutdown"]()
 
 
+def test_good_night_first_makes_the_songs_sung_from_a_video(tmp_path, monkeypatch):
+    web, _, switched = night_venue(tmp_path, monkeypatch)
+    c, party = web.test_client(), web.config["party"]
+    folder = tmp_path / "library" / "a-b"
+    folder.mkdir()
+    (folder / "song.json").write_text(json.dumps({"artist": "A", "title": "B", "sync": {"aligned": 0.4}}))
+    complete_fixture(folder)
+    c.get("/api/search?q=B")                                           # a search looks at the library again
+    received = lambda: (tmp_path / "received.txt").read_text().splitlines() if (tmp_path / "received.txt").exists() else []
+    def sing(name, wish, path="/api/done", song_id="", **kw):
+        party.add(name, name, song_id, wish=wish, yt=["v1"], video=not song_id, **kw)
+        entry = c.post("/api/next", json={}).json["entry"]
+        assert entry["name"] == name and c.post(path, json={"id": entry["id"]}, headers=PIN).json["ok"]
+    sing("Anna", "Good - Typed")                                       # not in the song list
+    sing("Ben", "Good - Song 2", catalog="k2")
+    sing("Cara", "Good - Typed")
+    sing("Dan", "Good - Skipped", path="/api/admin/skip")
+    sing("Eve", None, song_id="a-b")                                   # made: a video only because its words are poorly timed
+    saved = json.loads((tmp_path / "state.json").read_text(encoding="utf-8"))["sung"]
+    assert [s.get("wish") for s in saved] == ["Good - Typed", "Good - Song 2", "Good - Typed", None]
+    c.post("/api/admin/retry", json={"id": "x"}, headers=PIN)
+    time.sleep(0.5)
+    assert not received()                                              # the evening goes on: the PC stays quiet
+    assert c.post("/api/admin/goodnight", json={"action": "start", "hours": 1}, headers=PIN).json["ok"]
+    until(lambda: switched, 20)
+    assert received() == ["Good - Typed", "Good - Song 2", "Good - Song 1"]   # tonight's first and once each, then the popular ones
+    assert len(party.sung) == 4 and not any("wish" in s for s in party.sung)
+    web.config["shutdown"]()
+
+
+def test_a_damaged_wish_in_the_nights_list_is_noticed():
+    from config import sung_list
+    song = {"name": "Anna", "title": "A - B", "artist": "", "start": 1, "at": 2, "cheers": 0}
+    assert sung_list([song]) and sung_list([{**song, "wish": "A - B", "catalog": None}]) and sung_list([{**song, "wish": "A - B", "catalog": "k1"}])
+    assert sung_list([{**song, "wish": 5}]) is None and sung_list([{**song, "wish": "A - B", "catalog": 7}]) is None
+
+
 def test_words_that_are_off_are_timed_again_after_closing(tmp_path, monkeypatch):
     web, launched, _ = night_venue(tmp_path, monkeypatch, rows=0)
     (tmp_path / "make_songs.py").write_text(r"""

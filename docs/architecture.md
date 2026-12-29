@@ -107,6 +107,8 @@ song at a time to `make_songs.py` and reads its progress lines.
 *Later*, `off` staff's *Words are off*, and `tried` what was done about it (1: timed again by the big model, 2: another recording too).
 `words_job()` and `old_words_job()` in `app.py` send the work to the song maker as `RETIME <folder>` or `REMAKE <folder>`, only in
 `deep_time()`: Good night, or requests closed and the line empty. `Party.weak()` decides when a video stands in for a song (`video_backup`).
+A song sung from a video that isn't in the library keeps its `wish` in the night's list (`party.sung`); `next_job()` makes those first after
+closing, and `Party.made()` takes the wish off again.
 
 ## Rules that are easy to break
 

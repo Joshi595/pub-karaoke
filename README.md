@@ -213,7 +213,7 @@ A song that isn't in the list is looked up on YouTube (karaoke videos) and LRCLI
 
 Guests are only offered videos the TV can really play: many karaoke channels, KaraFun and Sing King among them, don't allow their videos outside YouTube.
 
-**YouTube as a backup** (`video_backup`, off). Switched on under *Rules* on the staff page, a video also plays for a song that isn't made yet, so the guest doesn't wait and the PC stays quiet, and for a made song whose words are poorly timed (fewer than 70% of the lines timed by ear, or marked by staff). If the video fails or the internet is gone, the made song plays. YouTube may show ads, and its terms allow private use only.
+**YouTube as a backup** (`video_backup`, off). Switched on under *Rules* on the staff page, a video also plays for a song that isn't made yet, so the guest doesn't wait and the PC stays quiet, and for a made song whose words are poorly timed (fewer than 70% of the lines timed by ear, or marked by staff). If the video fails or the internet is gone, the made song plays. The backdrop goes on around the video, but not to its beat: the app can't hear YouTube. YouTube may show ads, and its terms allow private use only.
 
 **While the laptop is idle**, it makes songs your venue is likely to want:
 - songs picked here before
@@ -224,7 +224,7 @@ It stops at the disk limit. Staff can switch this off on the staff page under *R
 
 **Start the app when the venue opens, not when karaoke starts.** Songs are made ahead only while the app is open and nobody is singing. A PC without an NVIDIA graphics card makes about 10 songs an hour (4 to 7 minutes each); with one, about 20 to 30. The staff page's *Songs* section shows the rate measured on your PC, how many of the 500 most popular songs are ready, and offers to raise the disk limit to a tenth of the free disk. Every made song guests can pick is one they never wait for.
 
-**Good night.** At closing time, *Good night* on the staff page makes popular songs for 1, 2 or 4 hours with all of the PC's power, then switches the PC off (on Windows; elsewhere the PC stays on). Requests close and the music stops; the TV says good night and then goes black. In the last minute, any key or click on the TV, or *Stop* on the staff page, keeps the PC on, and so does reopening requests. It works only from the venue's network or the PC itself, never over the internet link. The next evening the staff page says how many songs were made.
+**Good night.** At closing time, *Good night* on the staff page makes songs for 1, 2 or 4 hours (first the ones sung from a YouTube video that evening, then popular ones) with all of the PC's power, then switches the PC off (on Windows; elsewhere the PC stays on). Requests close and the music stops; the TV says good night and then goes black. In the last minute, any key or click on the TV, or *Stop* on the staff page, keeps the PC on, and so does reopening requests. It works only from the venue's network or the PC itself, never over the internet link. The next evening the staff page says how many songs were made.
 
 **Lyrics in time with the singing.** For every song, the maker listens to the separated vocals, finds where each line is sung, and times each word in it.
 - Of several uploads of a song's lyrics, it keeps the one whose lines are heard where they're written.

@@ -50,7 +50,7 @@ class Party:
         self.blocked = []  # phones (device ids and Wi-Fi addresses) staff stopped picking for tonight
         self.failures = []  # songs that couldn't play, {entry, why, at, ahead}: their place is kept (why: only for the TV's)
         self.break_until = 0.0  # staff's "Back in 10 minutes": nobody is called before then
-        self.sung = []  # tonight's finished songs ({name, title, artist, start, at, cheers}), for the night's summary
+        self.sung = []  # tonight's finished songs ({name, title, artist, start, at, cheers}), for the night's summary; wish, catalog: not in the library
 
     def day(self):
         return tonight(datetime.fromtimestamp(self.now())).isoformat()  # the PC's own clock and time zone
@@ -456,6 +456,9 @@ class Party:
             if e.get("wish") == wish and e["song_id"] not in self.songs:
                 e["song_id"] = slug
                 e.pop("video", None)
+        for s in self.sung:
+            if s.get("wish") == wish:  # sung from a video tonight: next time it is ours
+                s.pop("wish"), s.pop("catalog", None)
         self.save()
 
     def unmakeable(self, wish):
@@ -482,7 +485,8 @@ class Party:
         if not skipped and not failed:  # sung: kept for the night's summary
             e, song = self.now_playing, self.songs.get(self.now_playing["song_id"], {})
             self.sung = self.sung[-499:] + [{"name": e["name"], "title": song.get("title") or e.get("wish", ""), "artist": song.get("artist", ""),
-                                             "start": e.get("called", self.now()), "at": self.now(), "cheers": e.get("cheers", 0)}]
+                                             "start": e.get("called", self.now()), "at": self.now(), "cheers": e.get("cheers", 0),
+                                             **({"wish": e["wish"], "catalog": e.get("catalog")} if e.get("wish") and not song else {})}]
         self.now_playing = None
         self.save()
         return True

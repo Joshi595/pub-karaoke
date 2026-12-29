@@ -2333,6 +2333,8 @@ def test_good_night_makes_songs_with_every_thread_then_switches_the_pc_off(tmp_p
 
 
 def test_good_night_first_makes_the_songs_sung_from_a_video(tmp_path, monkeypatch):
+    import app
+    monkeypatch.setattr(app, "graphics_card", lambda: False)           # as on a pub PC: old songs are timed again too
     web, _, switched = night_venue(tmp_path, monkeypatch)
     c, party = web.test_client(), web.config["party"]
     folder = tmp_path / "library" / "a-b"
@@ -2357,7 +2359,7 @@ def test_good_night_first_makes_the_songs_sung_from_a_video(tmp_path, monkeypatc
     assert not received()                                              # the evening goes on: the PC stays quiet
     assert c.post("/api/admin/goodnight", json={"action": "start", "hours": 1}, headers=PIN).json["ok"]
     until(lambda: switched, 20)
-    assert received() == ["Good - Typed", "Good - Song 2", "Good - Song 1"]   # tonight's first and once each, then the popular ones
+    assert received() == ["Good - Typed", "Good - Song 2", "RETIME a-b", "Good - Song 1"]  # tonight's first and once each, then as always
     assert len(party.sung) == 4 and not any("wish" in s for s in party.sung)
     web.config["shutdown"]()
 
